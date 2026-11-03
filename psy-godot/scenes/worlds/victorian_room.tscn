@@ -1,0 +1,91 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/world/room/victorian_room.gd" id="1_room"]
+[ext_resource type="Script" path="res://scripts/world/room/room_shell.gd" id="2_shell"]
+[ext_resource type="Script" path="res://scripts/world/room/bed.gd" id="3_bed"]
+[ext_resource type="Script" path="res://scripts/world/room/nightstand.gd" id="4_nightstand"]
+[ext_resource type="Script" path="res://scripts/world/room/desk.gd" id="5_desk"]
+[ext_resource type="Script" path="res://scripts/world/city/miniature_city.gd" id="6_city"]
+[ext_resource type="Script" path="res://scripts/world/room/chair.gd" id="7_chair"]
+[ext_resource type="Script" path="res://scripts/world/room/armchair.gd" id="8_armchair"]
+[ext_resource type="Script" path="res://scripts/world/room/wardrobe.gd" id="9_wardrobe"]
+[ext_resource type="Script" path="res://scripts/world/room/bookshelf.gd" id="10_bookshelf"]
+[ext_resource type="Script" path="res://scripts/world/room/fireplace.gd" id="11_fireplace"]
+[ext_resource type="Script" path="res://scripts/world/room/grandfather_clock.gd" id="12_clock"]
+[ext_resource type="Script" path="res://scripts/world/room/bedroom_window.gd" id="13_window"]
+[ext_resource type="Script" path="res://scripts/world/room/painting.gd" id="14_painting"]
+
+[node name="VictorianRoom" type="Node3D" node_paths=PackedStringArray("spawn_point")]
+script = ExtResource("1_room")
+world_id = &"room"
+spawn_point = NodePath("SpawnPoint")
+
+[node name="SpawnPoint" type="Marker3D" parent="."]
+position = Vector3(-0.6, 0.05, 0.6)
+rotation = Vector3(0, -0.5, 0)
+
+[node name="RoomShell" type="Node3D" parent="."]
+script = ExtResource("2_shell")
+
+[node name="Bed" type="Node3D" parent="."]
+position = Vector3(-1.9, 0, 1.43)
+rotation = Vector3(0, 3.14159, 0)
+script = ExtResource("3_bed")
+
+[node name="Nightstand" type="Node3D" parent="."]
+position = Vector3(-0.8, 0, 2.26)
+rotation = Vector3(0, 3.14159, 0)
+script = ExtResource("4_nightstand")
+
+[node name="Desk" type="Node3D" parent="."]
+position = Vector3(1.2, 0, -2.14)
+script = ExtResource("5_desk")
+
+[node name="MiniatureCity" type="Node3D" parent="."]
+position = Vector3(0.92, 0.78, -2.14)
+script = ExtResource("6_city")
+
+[node name="Chair" type="Node3D" parent="."]
+position = Vector3(1.25, 0, -1.45)
+rotation = Vector3(0, 2.95, 0)
+script = ExtResource("7_chair")
+
+[node name="Armchair" type="Node3D" parent="."]
+position = Vector3(-1.95, 0, -1.6)
+rotation = Vector3(0, -0.95, 0)
+script = ExtResource("8_armchair")
+
+[node name="Wardrobe" type="Node3D" parent="."]
+position = Vector3(2.66, 0, -1.25)
+rotation = Vector3(0, -1.5708, 0)
+script = ExtResource("9_wardrobe")
+
+[node name="Bookshelf" type="Node3D" parent="."]
+position = Vector3(2.35, 0, 2.33)
+rotation = Vector3(0, 3.14159, 0)
+script = ExtResource("10_bookshelf")
+
+[node name="Fireplace" type="Node3D" parent="."]
+position = Vector3(-3, 0, -0.6)
+rotation = Vector3(0, 1.5708, 0)
+script = ExtResource("11_fireplace")
+
+[node name="GrandfatherClock" type="Node3D" parent="."]
+position = Vector3(0.65, 0, 2.31)
+rotation = Vector3(0, 3.14159, 0)
+script = ExtResource("12_clock")
+
+[node name="Window" type="Node3D" parent="."]
+position = Vector3(1.2, 0, -2.5)
+script = ExtResource("13_window")
+
+[node name="PaintingLandscape" type="Node3D" parent="."]
+position = Vector3(-1.5, 1.75, -2.5)
+script = ExtResource("14_painting")
+
+[node name="PaintingPortrait" type="Node3D" parent="."]
+position = Vector3(-2.75, 2.15, -0.6)
+rotation = Vector3(0, 1.5708, 0)
+script = ExtResource("14_painting")
+kind = 1
+canvas_size = Vector2(0.55, 0.75)

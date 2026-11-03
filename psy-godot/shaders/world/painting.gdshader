@@ -1,0 +1,55 @@
+// Oil paintings on a QuadMesh (UV 0..1).
+// mode 0: a stormy plains landscape with a distant figure; the figure grows
+//         as the real entity approaches (psy_entity).
+// mode 1: a faceless portrait whose eyes open once perception shifts.
+shader_type spatial;
+render_mode diffuse_burley;
+#include "res://shaders/include/psy_common.gdshaderinc"
+
+uniform int mode = 0;
+
+float figure(vec2 uv, vec2 base, float h) {
+	vec2 p = (uv - base) / max(h, 0.0001);
+	float body = step(abs(p.x), 0.06 * (1.0 - p.y * 0.5)) * step(0.0, p.y) * step(p.y, 0.85);
+	float head = step(length((p - vec2(0.0, 0.93)) * vec2(1.0, 0.8)), 0.08);
+	return clamp(body + head, 0.0, 1.0);
+}
+
+void fragment() {
+	vec2 uv = vec2(UV.x, 1.0 - UV.y);
+	float brush = psy_fbm2(uv * vec2(60.0, 25.0)) - 0.5;
+	vec3 col;
+	if (mode == 0) {
+		float horizon = 0.38 + 0.02 * sin(uv.x * 6.0);
+		vec3 sky_low = vec3(0.32, 0.31, 0.24);
+		vec3 sky_high = vec3(0.07, 0.08, 0.09);
+		float clouds = psy_fbm2(uv * vec2(4.0, 7.0) + vec2(psy_breath_phase * 0.01 * psy_intensity, 0.0));
+		col = mix(sky_low, sky_high, smoothstep(horizon, 1.0, uv.y));
+		col = mix(col, vec3(0.05, 0.05, 0.06), smoothstep(0.45, 0.75, clouds) * smoothstep(horizon, horizon + 0.2, uv.y));
+		vec3 grass = mix(vec3(0.20, 0.18, 0.08), vec3(0.06, 0.07, 0.03), smoothstep(horizon, 0.0, uv.y));
+		float trees = step(uv.y, horizon + 0.03 + 0.02 * psy_noise2(vec2(uv.x * 40.0, 0.0))) * step(horizon - 0.005, uv.y);
+		col = mix(col, vec3(0.04, 0.05, 0.04), trees);
+		col = mix(col, grass, step(uv.y, horizon));
+		float h = mix(0.04, 0.55, psy_entity);
+		float base_y = mix(horizon, 0.05, psy_entity);
+		col = mix(col, vec3(0.01), figure(uv, vec2(0.62, base_y), h));
+	} else {
+		vec2 c = uv - vec2(0.5, 0.5);
+		col = vec3(0.05, 0.035, 0.03) + vec3(0.06, 0.04, 0.02) * smoothstep(0.6, 0.0, length(c));
+		float shoulders = step(length((uv - vec2(0.5, -0.05)) * vec2(1.0, 1.6)), 0.42);
+		float head = step(length((uv - vec2(0.5, 0.58)) * vec2(1.25, 1.0)), 0.17);
+		vec3 skin = vec3(0.32, 0.25, 0.2);
+		col = mix(col, vec3(0.03, 0.025, 0.03), shoulders);
+		col = mix(col, skin * (0.7 + 0.3 * uv.y), head);
+		float eye_open = smoothstep(0.05, 0.4, psy_intensity);
+		float eyes = step(length((uv - vec2(0.44, 0.6)) * vec2(1.0, 3.0 / max(eye_open, 0.05))), 0.022)
+				+ step(length((uv - vec2(0.56, 0.6)) * vec2(1.0, 3.0 / max(eye_open, 0.05))), 0.022);
+		col = mix(col, vec3(0.01), clamp(eyes, 0.0, 1.0) * eye_open);
+	}
+	col *= 1.0 + brush * 0.25;
+	// craquelure + dark varnish
+	col *= 0.85 + 0.15 * smoothstep(0.0, 0.05, abs(psy_noise2(uv * 90.0) - 0.5));
+	ALBEDO = col * 0.9;
+	ROUGHNESS = 0.55;
+	SPECULAR = 0.35;
+}

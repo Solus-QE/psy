@@ -1,0 +1,81 @@
+class_name WorldManager
+extends Node3D
+## Owns every GameWorld instance and swaps the active one in response to
+## GameState.world_changed. Worlds share coordinate space; only the active one
+## is in the tree, so physics, lights and environments never overlap.
+
+signal world_entered(world: GameWorld)
+
+@export var world_scenes: Array[PackedScene] = []
+
+var player: Player
+var active: GameWorld
+var _worlds: Dictionary = {} # StringName -> GameWorld
+var _saved_positions: Dictionary = {} # StringName -> Vector3
+
+
+func setup(p: Player) -> void:
+	player = p
+	for scene in world_scenes:
+		var w := scene.instantiate() as GameWorld
+		if w == null:
+			push_error("WorldManager: scene %s does not have a GameWorld root." % scene.resource_path)
+			continue
+		register_world(w)
+	GameState.world_changed.connect(_on_world_changed)
+	_activate(GameState.current_world, true)
+
+
+## Extension point: register additional worlds at runtime (e.g. a memory
+## built by MemoryWorldBuilder). Remember to add its id to GameState.world_cycle
+## or call GameState.request_world() to visit it.
+func register_world(w: GameWorld) -> void:
+	if w.world_id == &"":
+		push_error("WorldManager: world %s has no world_id." % w.name)
+		return
+	_worlds[w.world_id] = w
+
+
+func get_world(id: StringName) -> GameWorld:
+	return _worlds.get(id)
+
+
+func _physics_process(_delta: float) -> void:
+	if active and player:
+		active.constrain_player(player)
+
+
+func _on_world_changed(id: StringName, _previous: StringName) -> void:
+	_activate(id, false)
+
+
+func _activate(id: StringName, initial: bool) -> void:
+	if active and active.world_id == id:
+		return
+	var w: GameWorld = _worlds.get(id)
+	if w == null:
+		push_error("WorldManager: unknown world '%s'." % id)
+		return
+	if active:
+		_saved_positions[active.world_id] = player.global_position
+		active.on_exit()
+		remove_child(active)
+	active = w
+	add_child(w)
+	if _saved_positions.has(id):
+		player.teleport(_saved_positions[id])
+	else:
+		var t := w.get_spawn_transform()
+		player.teleport(t.origin)
+		if initial:
+			player.set_look(t.basis.get_euler().y, 0.0)
+	w.on_enter(player)
+	world_entered.emit(w)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		# Worlds that are not in the tree are not freed with us.
+		for w: GameWorld in _worlds.values():
+			if is_instance_valid(w) and not w.is_inside_tree():
+				w.free()

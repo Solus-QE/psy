@@ -1,0 +1,186 @@
+extends Node
+## Automated playthrough used for validation.
+##   godot --headless --path . -- --smoke-test
+##   godot --path . -- --smoke-test --screenshots=/abs/dir   (needs a GPU/display)
+## Drives the real game: waits for waking, checks pre-watch blinks are
+## cosmetic, winds the watch, blinks until the entity arrives, verifies the
+## ending locks the player in the plains. Exits 0 on success, 1 on failure.
+
+var _main: Node
+var _shots_dir: String = ""
+var _failures: PackedStringArray = []
+var _shot_index: int = 0
+
+
+func _ready() -> void:
+	_main = get_parent()
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--screenshots="):
+			_shots_dir = arg.trim_prefix("--screenshots=")
+	if DisplayServer.get_name() == "headless":
+		_shots_dir = ""
+	if _shots_dir != "":
+		DirAccess.make_dir_recursive_absolute(_shots_dir)
+	_run.call_deferred()
+
+
+func _check(cond: bool, what: String) -> void:
+	if cond:
+		print("  ok   ", what)
+	else:
+		print("  FAIL ", what)
+		_failures.append(what)
+
+
+func _wait(seconds: float) -> void:
+	await get_tree().create_timer(seconds).timeout
+
+
+func _shot(label: String) -> void:
+	if _shots_dir == "":
+		return
+	await RenderingServer.frame_post_draw
+	var img := get_viewport().get_texture().get_image()
+	_shot_index += 1
+	var path := "%s/%02d_%s.png" % [_shots_dir, _shot_index, label]
+	img.save_png(path)
+	print("  shot ", path)
+
+
+func _capture() -> Image:
+	if DisplayServer.get_name() == "headless":
+		return null
+	await RenderingServer.frame_post_draw
+	var img := get_viewport().get_texture().get_image()
+	img.resize(96, 54, Image.INTERPOLATE_BILINEAR)
+	return img
+
+
+## Mean absolute luminance difference between two downscaled frames (0..1).
+func _frame_diff(a: Image, b: Image) -> float:
+	var total := 0.0
+	for y in a.get_height():
+		for x in a.get_width():
+			total += absf(a.get_pixel(x, y).get_luminance() - b.get_pixel(x, y).get_luminance())
+	return total / (a.get_width() * a.get_height())
+
+
+func _blink() -> bool:
+	var bc: BlinkController = _main.blink_controller
+	while not bc.can_blink():
+		await get_tree().process_frame
+	bc.request_blink()
+	await bc.blink_finished
+	return true
+
+
+func _look_at(player: Player, target: Vector3) -> void:
+	var eye := player.get_eye_position()
+	var d := target - eye
+	var yaw := atan2(-d.x, -d.z)
+	var pitch := atan2(d.y, Vector2(d.x, d.z).length())
+	player.set_look(yaw, pitch)
+
+
+func _run() -> void:
+	print("[SmokeTest] start")
+	var cfg := GameState.config
+	var player: Player = _main.player
+	# Ignore the real mouse so the scripted camera angles stay put.
+	player.look_enabled = false
+
+	while GameState.phase == GameState.Phase.AWAKENING:
+		await get_tree().process_frame
+	_check(GameState.current_world == GameState.WORLD_ROOM, "starts in the Victorian room")
+	_check(player.is_on_floor() or player.global_position.y < 0.5, "player stands on the room floor")
+	await _shot("room_wake")
+
+	# Walk forward a bit to prove movement + collision works.
+	var start := player.global_position
+	Input.action_press(&"move_forward")
+	await _wait(1.0)
+	Input.action_release(&"move_forward")
+	_check(player.global_position.distance_to(start) > 0.5, "WASD movement moves the player")
+
+	# Pre-watch blink is cosmetic.
+	await _blink()
+	_check(GameState.current_world == GameState.WORLD_ROOM, "blink before the watch does not shift worlds")
+	_check(is_equal_approx(GameState.entity_distance, cfg.entity_start_distance), "entity distance unchanged before the watch")
+
+	# Look at the city and wind the watch.
+	player.teleport(Vector3(0.95, 0.05, -1.35))
+	_look_at(player, Vector3(0.92, 0.9, -2.14))
+	await _wait(0.3)
+	await _shot("city_before")
+	var base_a := await _capture()
+	await _wait(PerceptionDirector.BREATH_PERIOD * 0.5)
+	var base_b := await _capture()
+	player.wristwatch.set_raised(true)
+	await _wait(0.6)
+	_check(player.wristwatch.can_wind(), "raised watch can be wound")
+	await _shot("watch_raised")
+	player.wristwatch.wind()
+	await player.wristwatch.wound
+	_check(GameState.watch_active and GameState.phase == GameState.Phase.ALTERED, "winding the watch starts the altered phase")
+	player.wristwatch.set_raised(false)
+	await _wait(7.0)
+	var director: PerceptionDirector = _main.director
+	_check(director.onset > 0.9, "city breathing onset ramps up (onset=%.2f)" % director.onset)
+	_check(director.intensity > 0.05, "distortion intensity ramps up (intensity=%.2f)" % director.intensity)
+	await _shot("city_breathing")
+	var city_a := await _capture()
+	# Half a breath later the buildings should be visibly in another pose.
+	await _wait(PerceptionDirector.BREATH_PERIOD * 0.5)
+	var city_b := await _capture()
+	await _shot("city_breathing_b")
+	if city_a and base_a:
+		var still := _frame_diff(base_a, base_b)
+		var breathing := _frame_diff(city_a, city_b)
+		print("       frame diff: still city %.4f, breathing city %.4f" % [still, breathing])
+		_check(breathing > still * 2.0 and breathing > 0.002, "city visibly moves after the watch")
+	player.teleport(Vector3(-0.6, 0.05, 0.6))
+	_look_at(player, Vector3(1.2, 1.2, -2.3))
+	await _wait(0.5)
+	await _shot("room_altered")
+
+	# Blink repeatedly until the entity arrives.
+	var expected_shifts := ceili((cfg.entity_start_distance - cfg.entity_arrival_distance) / cfg.entity_approach_per_blink)
+	var last_distance := GameState.entity_distance
+	var shifts := 0
+	var mid_shot_taken := false
+	while not GameState.is_ending() and shifts < expected_shifts + 3:
+		var world_before := GameState.current_world
+		await _blink()
+		shifts += 1
+		_check(GameState.entity_distance < last_distance, "blink %d: entity closer (%.1f m)" % [shifts, GameState.entity_distance])
+		last_distance = GameState.entity_distance
+		if not GameState.is_ending():
+			_check(GameState.current_world != world_before, "blink %d: world shifted to %s" % [shifts, GameState.current_world])
+		if shifts == 1:
+			_check(GameState.current_world == GameState.WORLD_PLAINS, "first shift lands in the plains")
+			await _wait(1.5)
+			_check(_main.world_manager.active.grass.chunk_count() > 0, "grass chunks streamed in")
+			await _shot("plains_first")
+		elif GameState.current_world == GameState.WORLD_PLAINS and not mid_shot_taken and GameState.entity_distance < cfg.entity_start_distance * 0.5:
+			mid_shot_taken = true
+			await _wait(0.8)
+			await _shot("plains_entity_mid")
+		else:
+			await _wait(0.15)
+	_check(GameState.is_ending(), "entity arrival triggers the ending")
+	_check(shifts == expected_shifts, "ending after %d shifting blinks (expected %d)" % [shifts, expected_shifts])
+	_check(GameState.current_world == GameState.WORLD_PLAINS, "ending confines the player to the plains")
+	await _wait(3.0)
+	await _shot("ending")
+	await _blink()
+	_check(GameState.current_world == GameState.WORLD_PLAINS, "blinking in the ending no longer escapes")
+	await _wait(4.5)
+	await _shot("ending_late")
+	_check(MemoryStore.events_of_kind("entity_arrived").size() > 0, "MemoryStore recorded the arrival")
+
+	if _failures.is_empty():
+		print("[SmokeTest] PASSED")
+		get_tree().quit(0)
+	else:
+		print("[SmokeTest] FAILED: ", ", ".join(_failures))
+		get_tree().quit(1)

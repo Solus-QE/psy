@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="GameConfig" format=3]
+
+[ext_resource type="Script" path="res://scripts/core/game_config.gd" id="1_cfg"]
+
+[resource]
+script = ExtResource("1_cfg")
+entity_start_distance = 150.0
+entity_approach_per_blink = 15.0
+entity_arrival_distance = 5.0
+blink_close_time = 0.11
+blink_hold_time = 0.07
+blink_open_time = 0.2
+blink_cooldown = 0.15
+require_watch_for_world_shift = true
+wake_up_duration = 3.5
+watch_onset_target = 0.35
+watch_onset_duration = 18.0
+perception_per_blink = 0.035
+perception_max_before_ending = 0.75
+storm_per_blink = 0.08
+storm_per_second_in_plains = 0.004
+debug_overlay_visible = true

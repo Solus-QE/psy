@@ -1,0 +1,48 @@
+extends Node
+## Main scene: wires the world manager, player, perception director and UI,
+## runs the waking sequence and handles mouse capture + dev shortcuts.
+
+@onready var world_manager: WorldManager = $WorldManager
+@onready var player: Player = $Player
+@onready var director: PerceptionDirector = $PerceptionDirector
+@onready var blink_controller: BlinkController = $BlinkController
+@onready var blink_overlay: BlinkOverlay = $BlinkOverlay
+@onready var hud: Hud = $HUD
+
+
+func _ready() -> void:
+	world_manager.setup(player)
+	player.prompt_changed.connect(hud.set_prompt)
+	capture_mouse()
+	if "--smoke-test" in OS.get_cmdline_user_args():
+		var test: Node = load("res://tests/smoke_test.gd").new()
+		test.name = "SmokeTest"
+		add_child(test)
+	_wake_up()
+
+
+func _wake_up() -> void:
+	player.movement_enabled = false
+	await blink_overlay.wake_sequence(GameState.config.wake_up_duration)
+	player.movement_enabled = true
+	GameState.finish_waking()
+
+
+func capture_mouse() -> void:
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED \
+			and not get_tree().paused:
+		capture_mouse()
+		get_viewport().set_input_as_handled()
+		return
+	if not OS.is_debug_build():
+		return
+	if event.is_action_pressed(&"debug_activate_watch"):
+		if GameState.phase == GameState.Phase.AWAKENING:
+			GameState.finish_waking()
+		GameState.activate_watch()
+	elif event.is_action_pressed(&"debug_force_ending"):
+		GameState.debug_force_ending()

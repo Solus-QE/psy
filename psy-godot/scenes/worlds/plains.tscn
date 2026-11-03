@@ -1,0 +1,30 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/world/plains/plains_world.gd" id="1_plains"]
+[ext_resource type="Script" path="res://scripts/world/plains/plains_terrain.gd" id="2_terrain"]
+[ext_resource type="Script" path="res://scripts/world/plains/grass_field.gd" id="3_grass"]
+[ext_resource type="Script" path="res://scripts/world/plains/forest.gd" id="4_forest"]
+[ext_resource type="Script" path="res://scripts/world/plains/storm_controller.gd" id="5_storm"]
+[ext_resource type="Script" path="res://scripts/world/plains/plains_entity.gd" id="6_entity"]
+
+[node name="Plains" type="Node3D"]
+script = ExtResource("1_plains")
+world_id = &"plains"
+
+[node name="Terrain" type="Node3D" parent="."]
+script = ExtResource("2_terrain")
+
+[node name="Grass" type="Node3D" parent="." node_paths=PackedStringArray("terrain")]
+script = ExtResource("3_grass")
+terrain = NodePath("../Terrain")
+
+[node name="Forest" type="Node3D" parent="." node_paths=PackedStringArray("terrain")]
+script = ExtResource("4_forest")
+terrain = NodePath("../Terrain")
+
+[node name="Storm" type="Node3D" parent="."]
+script = ExtResource("5_storm")
+
+[node name="Entity" type="Node3D" parent="."]
+position = Vector3(0, 0, -150)
+script = ExtResource("6_entity")

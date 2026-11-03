@@ -1,0 +1,46 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/fx/post_effect.gd" id="1_post"]
+[ext_resource type="Shader" path="res://shaders/post/wave_warp.gdshader" id="2_warp"]
+[ext_resource type="Shader" path="res://shaders/post/chromatic_aberration.gdshader" id="3_ca"]
+[ext_resource type="Shader" path="res://shaders/post/vignette_grade.gdshader" id="4_grade"]
+[ext_resource type="Shader" path="res://shaders/post/ending_distortion.gdshader" id="5_ending"]
+
+[node name="PerceptionFX" type="CanvasLayer"]
+layer = 1
+
+[node name="CopyWarp" type="BackBufferCopy" parent="."]
+copy_mode = 2
+
+[node name="WaveWarp" type="ColorRect" parent="."]
+mouse_filter = 2
+script = ExtResource("1_post")
+shader = ExtResource("2_warp")
+driver = 3
+
+[node name="CopyChromatic" type="BackBufferCopy" parent="."]
+copy_mode = 2
+
+[node name="ChromaticAberration" type="ColorRect" parent="."]
+mouse_filter = 2
+script = ExtResource("1_post")
+shader = ExtResource("3_ca")
+driver = 3
+
+[node name="CopyGrade" type="BackBufferCopy" parent="."]
+copy_mode = 2
+
+[node name="VignetteGrade" type="ColorRect" parent="."]
+mouse_filter = 2
+script = ExtResource("1_post")
+shader = ExtResource("4_grade")
+driver = 0
+
+[node name="CopyEnding" type="BackBufferCopy" parent="."]
+copy_mode = 2
+
+[node name="EndingDistortion" type="ColorRect" parent="."]
+mouse_filter = 2
+script = ExtResource("1_post")
+shader = ExtResource("5_ending")
+driver = 2

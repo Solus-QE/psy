@@ -10,3 +10,9 @@ __pycache__/
 .env
 .env.*
 !.env.example
+
+# Voice director runtime state (credentials, relay DB, TTS cache, session logs)
+tools/voice_director/.relay/
+tools/voice_director/.cache/
+tools/voice_director/.sessions/
+tools/voice_director/.venv/

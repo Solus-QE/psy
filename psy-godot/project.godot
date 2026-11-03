@@ -21,6 +21,7 @@ config/icon="res://icon.svg"
 Controls="*res://scripts/autoload/controls.gd"
 GameState="*res://scripts/autoload/game_state.gd"
 MemoryStore="*res://scripts/autoload/memory_store.gd"
+AudioSettings="*res://scripts/autoload/audio_settings.gd"
 
 [display]
 

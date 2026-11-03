@@ -26,7 +26,7 @@ var _path: String = SAVE_PATH
 
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
-	if "--smoke-test" in args or "--memory-test" in args:
+	if "--smoke-test" in args or "--memory-test" in args or "--voice-test" in args:
 		_path = TEST_SAVE_PATH
 	load_store()
 	data["sessions"] = int(data.get("sessions", 0)) + 1

@@ -22,7 +22,12 @@ proxy is a convenience, not a trust boundary.
 
 Endpoints:
     POST /v1/memory   {"description": "..."} -> {"ok": true, "spec": {...}, "model": "..."}
-    GET  /health      -> {"ok": true, "mock": bool, "model": "..."}
+    POST /v1/chat     {"messages": [...], "max_tokens": n, "json": bool}
+                      -> {"ok": true, "content": "...", "model": "..."}
+                      Short, capped chat completions for the voice director
+                      (tools/voice_director). Model: VOICE_LLM_MODEL, default
+                      MEMORY_LLM_MODEL. Never changes memory generation.
+    GET  /health      -> {"ok": true, "mock": bool, "model": "...", "chat_model": "..."}
 
 Standard library only.
 """
@@ -36,6 +41,8 @@ import logging
 import os
 import re
 import sys
+import threading
+import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
@@ -52,6 +59,11 @@ MAX_REQUEST_BYTES = 16 * 1024
 MAX_DESCRIPTION = 4000
 MAX_SPEC_BYTES = 64 * 1024
 MAX_UPSTREAM_BYTES = 512 * 1024
+# /v1/chat (voice dialogue): small, cheap, bounded.
+MAX_CHAT_MESSAGES = 16
+MAX_CHAT_CHARS = 16000
+MAX_CHAT_TOKENS = 200
+DEFAULT_CHAT_RPM = 40
 
 log = logging.getLogger("memory_proxy")
 
@@ -145,6 +157,8 @@ class Config:
     referer: str = ""
     response_format: str = "json_object"
     schema: dict = field(default_factory=dict)
+    chat_model: str = ""
+    chat_rpm: int = DEFAULT_CHAT_RPM
 
     @staticmethod
     def from_env(mock: bool = False, model: str | None = None) -> "Config":
@@ -157,7 +171,12 @@ class Config:
             referer=os.environ.get("MEMORY_LLM_REFERER", ""),
             response_format=_response_format(os.environ.get("MEMORY_LLM_RESPONSE_FORMAT", "json_object")),
             schema=load_schema(),
+            chat_model=os.environ.get("VOICE_LLM_MODEL", ""),
+            chat_rpm=int(os.environ.get("VOICE_CHAT_RPM", str(DEFAULT_CHAT_RPM)) or DEFAULT_CHAT_RPM),
         )
+
+    def dialogue_model(self) -> str:
+        return self.chat_model or self.model
 
     def scrub(self, text: str) -> str:
         """Remove the API key from any text that might be logged or returned."""
@@ -366,11 +385,79 @@ def mock_spec(description: str) -> tuple[dict, str]:
     return spec, f"mock:{name}"
 
 
+# --- Voice dialogue (/v1/chat) ------------------------------------------------------
+
+class RateLimiter:
+    """Sliding one-minute window. Thread-safe."""
+
+    def __init__(self, per_minute: int):
+        self.per_minute = max(1, per_minute)
+        self._times: list[float] = []
+        self._lock = threading.Lock()
+
+    def allow(self, now: float | None = None) -> bool:
+        now = time.monotonic() if now is None else now
+        with self._lock:
+            self._times = [t for t in self._times if now - t < 60.0]
+            if len(self._times) >= self.per_minute:
+                return False
+            self._times.append(now)
+            return True
+
+
+MOCK_CHAT_LINE = {"text": "You were not supposed to hear this part.", "to": "player",
+                  "delivery": "whisper", "end": False}
+
+
+def validate_chat_request(req) -> tuple[list[dict] | None, str]:
+    """Return (messages, "") or (None, reason)."""
+    if not isinstance(req, dict):
+        return None, "body must be an object"
+    messages = req.get("messages")
+    if not isinstance(messages, list) or not messages:
+        return None, "'messages' must be a non-empty list"
+    if len(messages) > MAX_CHAT_MESSAGES:
+        return None, f"at most {MAX_CHAT_MESSAGES} messages"
+    out, total = [], 0
+    for m in messages:
+        if not isinstance(m, dict) or m.get("role") not in ("system", "user", "assistant") \
+                or not isinstance(m.get("content"), str):
+            return None, "each message needs a role (system/user/assistant) and string content"
+        total += len(m["content"])
+        out.append({"role": m["role"], "content": m["content"]})
+    if total > MAX_CHAT_CHARS:
+        return None, f"messages exceed {MAX_CHAT_CHARS} characters"
+    return out, ""
+
+
+def chat_completion(cfg: Config, messages: list[dict], max_tokens: int, temperature: float,
+                    want_json: bool) -> tuple[str, str]:
+    """One short completion for a voice line. Returns (content, model)."""
+    body = {
+        "model": cfg.dialogue_model(),
+        "messages": messages,
+        "temperature": min(max(temperature, 0.0), 1.5),
+        "max_tokens": min(max(int(max_tokens), 16), MAX_CHAT_TOKENS),
+    }
+    if want_json:
+        body["response_format"] = {"type": "json_object"}
+    try:
+        resp = _post(cfg, body)
+    except ProxyError as e:
+        rejected = e.status == 400 and any(w in e.message for w in ("response_format", "json_object"))
+        if not (want_json and rejected):
+            raise
+        body.pop("response_format", None)
+        resp = _post(cfg, body)
+    return _content(resp), str(resp.get("model") or cfg.dialogue_model())
+
+
 # --- HTTP server --------------------------------------------------------------------
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "psy-memory-proxy/1"
     cfg: Config  # set on the subclass created by make_server()
+    chat_limiter: "RateLimiter"
 
     def log_message(self, fmt: str, *args) -> None:  # never log bodies or headers
         log.info("%s %s", self.address_string(), fmt % args)
@@ -385,25 +472,35 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:
         if self.path.rstrip("/") == "/health":
-            self._send(200, {"ok": True, "mock": self.cfg.mock, "model": self.cfg.model})
+            self._send(200, {"ok": True, "mock": self.cfg.mock, "model": self.cfg.model,
+                             "chat_model": self.cfg.dialogue_model()})
         else:
             self._send(404, {"ok": False, "error": "not found"})
 
-    def do_POST(self) -> None:
-        if self.path.rstrip("/") != "/v1/memory":
-            self._send(404, {"ok": False, "error": "not found"})
-            return
+    def _read_json(self, limit: int) -> tuple[bool, object]:
         try:
             length = int(self.headers.get("Content-Length", "0"))
         except ValueError:
             length = -1
-        if length < 0 or length > MAX_REQUEST_BYTES:
-            self._send(413, {"ok": False, "error": f"request body must be at most {MAX_REQUEST_BYTES} bytes"})
-            return
+        if length < 0 or length > limit:
+            self._send(413, {"ok": False, "error": f"request body must be at most {limit} bytes"})
+            return False, None
         try:
-            req = json.loads(self.rfile.read(length) or b"null")
+            return True, json.loads(self.rfile.read(length) or b"null")
         except (json.JSONDecodeError, UnicodeDecodeError):
             self._send(400, {"ok": False, "error": "body is not JSON"})
+            return False, None
+
+    def do_POST(self) -> None:
+        path = self.path.rstrip("/")
+        if path == "/v1/chat":
+            self._chat()
+            return
+        if path != "/v1/memory":
+            self._send(404, {"ok": False, "error": "not found"})
+            return
+        ok, req = self._read_json(MAX_REQUEST_BYTES)
+        if not ok:
             return
         description = req.get("description") if isinstance(req, dict) else None
         if not isinstance(description, str) or not description.strip():
@@ -422,9 +519,41 @@ class Handler(BaseHTTPRequestHandler):
             return
         self._send(200, {"ok": True, "spec": spec, "model": model})
 
+    def _chat(self) -> None:
+        ok, req = self._read_json(MAX_CHAT_CHARS * 2 + 4096)
+        if not ok:
+            return
+        messages, err = validate_chat_request(req)
+        if messages is None:
+            self._send(400, {"ok": False, "error": err})
+            return
+        if self.cfg.mock:
+            self._send(200, {"ok": True, "content": json.dumps(MOCK_CHAT_LINE), "model": "mock"})
+            return
+        if not self.chat_limiter.allow():
+            self._send(429, {"ok": False, "error": "chat rate limit reached; try again shortly"})
+            return
+        try:
+            max_tokens = int(req.get("max_tokens", 120))
+            temperature = float(req.get("temperature", 0.9))
+        except (TypeError, ValueError):
+            self._send(400, {"ok": False, "error": "max_tokens/temperature must be numbers"})
+            return
+        try:
+            content, model = chat_completion(self.cfg, messages, max_tokens, temperature, bool(req.get("json", False)))
+        except ProxyError as e:
+            log.warning("chat failed: %s", self.cfg.scrub(e.message))
+            self._send(502, {"ok": False, "error": self.cfg.scrub(e.message)})
+            return
+        except Exception as e:  # noqa: BLE001
+            log.exception("unexpected chat error")
+            self._send(500, {"ok": False, "error": self.cfg.scrub(f"internal error: {type(e).__name__}")})
+            return
+        self._send(200, {"ok": True, "content": content[:4000], "model": model})
+
 
 def make_server(cfg: Config, host: str = "127.0.0.1", port: int = 8765) -> ThreadingHTTPServer:
-    handler = type("BoundHandler", (Handler,), {"cfg": cfg})
+    handler = type("BoundHandler", (Handler,), {"cfg": cfg, "chat_limiter": RateLimiter(cfg.chat_rpm)})
     return ThreadingHTTPServer((host, port), handler)
 
 
@@ -457,6 +586,8 @@ def main(argv: list[str] | None = None) -> int:
     server = make_server(cfg, args.host, args.port)
     log.info("memory proxy on http://%s:%d/v1/memory  (%s)", args.host, args.port,
              "mock" if cfg.mock else f"model {cfg.model} via {cfg.base_url}")
+    log.info("voice chat on http://%s:%d/v1/chat  (model %s, %d/min)", args.host, args.port,
+             cfg.dialogue_model(), cfg.chat_rpm)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

@@ -31,6 +31,8 @@ static func _create(id: StringName) -> AudioStreamWAV:
 		&"thunder": return _to_wav(_thunder(6.0))
 		&"fire": return _to_wav(_fire(4.0), true)
 		&"drone": return _to_wav(_drone(6.0), true)
+		&"phone_ring": return _to_wav(_phone_ring(), true)
+		&"line_hiss": return _to_wav(_line_hiss(4.0), true)
 	push_warning("ProcAudio: unknown sound '%s'" % id)
 	return _to_wav(PackedFloat32Array([0.0]))
 
@@ -203,3 +205,38 @@ static func _drone(length: float) -> PackedFloat32Array:
 				+ sin(TAU * 110.5 * t) * 0.12 * (0.5 + 0.5 * sin(TAU * t / length * 2.0))
 		s[i] = v * 0.5
 	return s
+
+
+## Old electromechanical bell: two seconds of a 20 Hz hammered bell, four of silence.
+static func _phone_ring() -> PackedFloat32Array:
+	var n := int(6.0 * RATE)
+	var s := PackedFloat32Array()
+	s.resize(n)
+	for i in n:
+		var t := float(i) / RATE
+		var cycle := fmod(t, 6.0)
+		if cycle > 2.0:
+			continue
+		var strike := fmod(t * 20.0, 1.0)
+		var env := exp(-strike * 5.0) * minf(1.0, cycle / 0.02) * minf(1.0, (2.0 - cycle) / 0.05)
+		var v := sin(TAU * 1130.0 * t) * 0.5 + sin(TAU * 1690.0 * t) * 0.3 + sin(TAU * 2610.0 * t) * 0.15
+		s[i] = v * env * 0.55
+	return s
+
+
+## Telephone line: band-limited hiss with sparse crackle.
+static func _line_hiss(length: float) -> PackedFloat32Array:
+	var n := int(length * RATE)
+	var s := PackedFloat32Array()
+	s.resize(n)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4242
+	var lp := 0.0
+	var hp := 0.0
+	for i in n:
+		var w := rng.randf_range(-1.0, 1.0)
+		lp += (w - lp) * 0.25
+		hp = lp - hp * 0.0 - (lp * 0.02)
+		var crackle := rng.randf_range(-1.0, 1.0) * 0.6 if rng.randf() < 0.0008 else 0.0
+		s[i] = hp * 0.08 + crackle
+	return _make_loopable(s, 0.2)

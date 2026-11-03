@@ -172,6 +172,60 @@ class ProxyTest(unittest.TestCase):
         with urllib.request.urlopen(self.url + "/health", timeout=5) as r:
             self.assertTrue(json.loads(r.read())["mock"])
 
+    def chat(self, payload) -> tuple[int, dict, str]:
+        req = urllib.request.Request(self.url + "/v1/chat", data=json.dumps(payload).encode(), method="POST",
+                                     headers={"Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=10) as r:
+                text = r.read().decode()
+                return r.status, json.loads(text), text
+        except urllib.error.HTTPError as e:
+            with e:
+                text = e.read().decode()
+            return e.code, json.loads(text), text
+
+    def test_chat_uses_voice_model_and_caps_tokens(self):
+        self.cfg.chat_model = "fake/voice"
+        self.up.replies.append(self.up.chat('{"text":"hello"}', model="fake/voice"))
+        status, body, text = self.chat({"messages": [{"role": "system", "content": "s"}, {"role": "user", "content": "u"}],
+                                        "max_tokens": 9999, "json": True})
+        self.assertEqual(status, 200)
+        self.assertEqual(body["content"], '{"text":"hello"}')
+        sent = self.up.requests[0]
+        self.assertEqual(sent["model"], "fake/voice")
+        self.assertEqual(sent["max_tokens"], mp.MAX_CHAT_TOKENS)
+        self.assertEqual(sent["response_format"], {"type": "json_object"})
+        self.assertNotIn(SECRET, text)
+
+    def test_chat_defaults_to_memory_model_and_rejects_bad_input(self):
+        self.up.replies.append(self.up.chat("plain line"))
+        status, body, _ = self.chat({"messages": [{"role": "user", "content": "u"}]})
+        self.assertEqual(status, 200)
+        self.assertEqual(self.up.requests[0]["model"], "fake/model")
+        self.assertNotIn("response_format", self.up.requests[0])
+        self.assertEqual(self.chat({"messages": []})[0], 400)
+        self.assertEqual(self.chat({"messages": [{"role": "tool", "content": "x"}]})[0], 400)
+        self.assertEqual(self.chat({"messages": [{"role": "user", "content": "x" * (mp.MAX_CHAT_CHARS + 1)}]})[0], 400)
+        self.assertEqual(len(self.up.requests), 1)
+
+    def test_chat_rate_limit_and_mock(self):
+        limiter = mp.RateLimiter(2)
+        self.assertTrue(limiter.allow(0.0))
+        self.assertTrue(limiter.allow(1.0))
+        self.assertFalse(limiter.allow(2.0))
+        self.assertTrue(limiter.allow(61.0))
+        self.cfg.mock = True
+        status, body, _ = self.chat({"messages": [{"role": "user", "content": "u"}]})
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body["content"])["to"], "player")
+        self.assertEqual(len(self.up.requests), 0)
+
+    def test_chat_does_not_touch_memory_route(self):
+        self.up.replies.append(self.up.chat(json.dumps(SPEC)))
+        status, body, _ = self.post({"description": "a cathedral"})
+        self.assertEqual(status, 200)
+        self.assertEqual(self.up.requests[0]["max_tokens"], 8000)
+
     def test_extract_json_helper(self):
         self.assertEqual(mp.extract_json('{"a": 1}')[0], {"a": 1})
         self.assertEqual(mp.extract_json('text {"a": 1} text')[0], {"a": 1})

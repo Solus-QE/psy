@@ -1,0 +1,280 @@
+class_name OfflineVoiceBackend
+extends VoiceBackend
+## Scripted voices with no network: the same personas, interests and turn
+## limits as the director, using each persona's fallback_lines and replies.
+## Keeps the game atmospheric when the voice director is not running.
+
+var _rng := RandomNumberGenerator.new()
+var _used: Dictionary = {}
+var _counter: int = 0
+var _conv_counter: int = 0
+## Active conversation: {id, topic, data, participants, turns_left, last, address, background, next_at, importance}
+var _conv: Dictionary = {}
+var _silence_until: float = 0.0
+var _call: Dictionary = {}
+var lines_spoken: int = 0
+
+
+func backend_name() -> String:
+	return "offline"
+
+
+func is_ready() -> bool:
+	return true
+
+
+func _now() -> float:
+	return Time.get_ticks_msec() / 1000.0
+
+
+func start_session(_context: Dictionary) -> void:
+	_conv = {}
+	_used.clear()
+	_silence_until = 0.0
+
+
+func send_event(kind: String, detail: String = "", data: Dictionary = {}, importance: float = -1.0) -> void:
+	var imp := importance if importance >= 0.0 else _default_importance(kind)
+	if kind == "entity_arrived":
+		_end("entity_arrived")
+		var best: VoicePersona = null
+		for p: VoicePersona in personas.values():
+			if best == null or p.interest(kind) > best.interest(kind):
+				best = p
+		if best:
+			_open(kind, detail, data, [best.id], 1, imp, false)
+		_silence_until = _now() + 20.0
+		return
+	if not _call.is_empty() or _now() < _silence_until:
+		return
+	if not _conv.is_empty():
+		if imp < float(_conv.importance):
+			return
+		_end("preempted")
+	var scored: Array = []
+	for p: VoicePersona in personas.values():
+		scored.append([p.interest(kind) * (0.6 + 0.8 * _rng.randf()), p.id])
+	scored.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+	var responders: Array = []
+	for s: Array in scored:
+		if s[0] >= 0.35 and responders.size() < 2:
+			responders.append(s[1])
+	if responders.is_empty() and imp >= 0.7 and not scored.is_empty():
+		responders.append(scored[0][1])
+	if responders.is_empty():
+		return
+	var turns := clampi(responders.size() + roundi(imp * 2.0) + _rng.randi_range(0, 1), 1, config.offline_max_turns if config else 4)
+	var addr := imp >= 0.7 or kind == "player_said" or _rng.randf() < 0.2
+	_open(kind, detail, data, responders, turns, imp, addr)
+
+
+func _default_importance(kind: String) -> float:
+	match kind:
+		"watch_activated", "entity_arrived": return 1.0
+		"memory_entered": return 0.9
+		"memory_left", "memory_formed", "player_said": return 0.8
+		"memory_deteriorating", "entity_approach": return 0.7
+		"session_started": return 0.5
+		"world_shift": return 0.4
+		"interaction": return 0.3
+		"idle": return 0.25
+	return 0.6
+
+
+func _open(kind: String, detail: String, data: Dictionary, participants: Array, turns: int, imp: float, addr: bool) -> void:
+	_conv_counter += 1
+	_conv = {"id": "oc%d" % _conv_counter, "topic": kind, "detail": detail, "data": data,
+		"participants": participants, "turns_left": turns, "last": &"", "address": addr,
+		"addressed": false, "background": imp < 0.5, "next_at": _now() + _rng.randf_range(0.3, 1.0), "importance": imp}
+	conversation_changed.emit({"event": "start", "id": _conv.id, "topic": kind, "participants": participants})
+
+
+func _end(reason: String) -> void:
+	if _conv.is_empty():
+		return
+	conversation_changed.emit({"event": "end", "id": _conv.id, "topic": _conv.topic, "end_reason": reason})
+	_conv = {}
+
+
+func start_conversation(topic: String, participants: Array = [], turns: int = 4, background: bool = false) -> void:
+	var ids: Array = participants.filter(func(x: Variant) -> bool: return personas.has(StringName(str(x)))).map(
+		func(x: Variant) -> StringName: return StringName(str(x)))
+	if ids.is_empty():
+		var all: Array = personas.keys()
+		all.shuffle()
+		ids = all.slice(0, 2)
+	_end("replaced")
+	_silence_until = 0.0
+	_open("custom", topic, {}, ids, clampi(turns, 1, 8), 0.3 if background else 0.6, false)
+
+
+func stop_all() -> void:
+	_end("stopped")
+
+
+func silence(seconds: float) -> void:
+	_end("silence")
+	_silence_until = _now() + seconds
+
+
+func address(agent: StringName, prompt: String = "") -> void:
+	if not personas.has(agent):
+		error_reported.emit("offline", "unknown voice %s" % agent)
+		return
+	_end("preempted")
+	_silence_until = 0.0
+	_open("custom", prompt, {}, [agent], 1, 0.8, true)
+
+
+func _process(_delta: float) -> void:
+	if _conv.is_empty() or _now() < float(_conv.next_at):
+		return
+	if int(_conv.turns_left) <= 0:
+		_end("finished")
+		return
+	var speaker := _next_speaker()
+	if speaker == &"":
+		_end("no speaker")
+		return
+	var u := _line_for(speaker)
+	_conv.turns_left = int(_conv.turns_left) - 1
+	_conv.last = speaker
+	if u.is_to_player():
+		_conv.addressed = true
+	var gap := (config.offline_turn_gap if config else 1.2) + u.reading_time() * (0.5 if _conv.background else 0.85)
+	_conv.next_at = _now() + gap
+	lines_spoken += 1
+	utterance.emit(u)
+	if int(_conv.turns_left) <= 0:
+		_end("finished")
+
+
+func _next_speaker() -> StringName:
+	var parts: Array = _conv.participants
+	if _conv.last == &"":
+		return parts[0]
+	var others := parts.filter(func(p: StringName) -> bool: return p != _conv.last)
+	if others.is_empty():
+		others = personas.keys().filter(func(p: StringName) -> bool: return p != _conv.last)
+	if others.is_empty():
+		return &""
+	return others[_rng.randi() % others.size()]
+
+
+func _pick(pool: Array) -> Variant:
+	if pool.is_empty():
+		return null
+	var fresh := pool.filter(func(x: Variant) -> bool: return not _used.has(str(x)))
+	var choice: Variant = (fresh if not fresh.is_empty() else pool)[_rng.randi() % (fresh if not fresh.is_empty() else pool).size()]
+	_used[str(choice)] = true
+	return choice
+
+
+func _fill(template: String, other: VoicePersona) -> String:
+	var values := {
+		"blink_count": str(GameState.blink_count),
+		"entity_distance": str(roundi(GameState.entity_distance)),
+		"other": other.short_name() if other else "you",
+	}
+	if template.begins_with("{other}") and other:
+		template = other.display_name + template.substr(7)
+	return template.format(values)
+
+
+func _line_for(speaker: StringName) -> VoiceUtterance:
+	var p: VoicePersona = personas[speaker]
+	var other: VoicePersona = personas.get(_conv.last)
+	var want_player: bool = bool(_conv.address) and not bool(_conv.addressed) \
+			and (int(_conv.turns_left) == 1 or _conv.participants.size() == 1 or _conv.last == &"")
+	var choice: Variant = null
+	if other != null and not p.replies.is_empty() and not want_player:
+		choice = _pick(p.replies)
+	if choice == null:
+		var pool: Array = p.fallback_lines.get(_conv.topic, p.fallback_lines.get("idle", []))
+		if want_player:
+			var direct := pool.filter(func(x: Variant) -> bool: return x is Dictionary and x.get("to") == "player")
+			if direct.is_empty():
+				# Anything this voice ever says to the player.
+				for lines: Variant in p.fallback_lines.values():
+					if lines is Array:
+						direct.append_array((lines as Array).filter(func(x: Variant) -> bool: return x is Dictionary and x.get("to") == "player"))
+			if not direct.is_empty():
+				pool = direct
+		choice = _pick(pool)
+	if choice == null:
+		choice = _pick(p.replies) if not p.replies.is_empty() else "..."
+	var line: Dictionary = choice if choice is Dictionary else {"text": str(choice)}
+	var to := str(line.get("to", "all"))
+	if want_player:
+		to = "player"
+	elif to == "all" and other != null:
+		to = String(other.id)
+	return _make(p, _fill(str(line.get("text", "...")), other), to, str(line.get("delivery", p.delivery_default)),
+			"bg" if _conv.background else "fg")
+
+
+func _make(p: VoicePersona, text: String, to: String, delivery: String, priority: String) -> VoiceUtterance:
+	_counter += 1
+	var u := VoiceUtterance.from_dict({"id": "off-%d" % _counter, "agent": String(p.id), "name": p.display_name,
+		"color": p.color.to_html(false), "text": text, "to": to, "delivery": delivery, "priority": priority,
+		"conversation_id": _conv.get("id", "") if not _conv.is_empty() else "", "topic": _conv.get("topic", "") if not _conv.is_empty() else "phone_call",
+		"tier": "flash" if to == "player" else "lite", "source": "offline", "audio": "none"})
+	var target: VoicePersona = personas.get(StringName(to))
+	u.to_name = target.display_name if target else to
+	return u
+
+
+# --- Phone ----------------------------------------------------------------------------
+
+func _caller(agent: StringName) -> VoicePersona:
+	if personas.has(agent):
+		return personas[agent]
+	for p: VoicePersona in personas.values():
+		if p.has_phone():
+			return p
+	return personas.values()[0] if not personas.is_empty() else null
+
+
+func _phone_line(stage: String) -> VoiceUtterance:
+	var p: VoicePersona = personas[_call.agent]
+	var defaults := {"opening": ["Describe a place for me. Somewhere you imagined once. Go ahead."],
+		"follow_up": ["And the light? What was the light like?"],
+		"closing": ["Thank you. It's filed. You'll find it somewhere familiar."]}
+	var pool: Array = p.phone.get(stage, defaults[stage])
+	var u := _make(p, str(_pick(pool)), "player", "speak", "phone")
+	u.call_id = _call.id
+	u.tier = "flash"
+	return u
+
+
+func call_start(agent: StringName = &"") -> Dictionary:
+	var p := _caller(agent)
+	if p == null:
+		return {"ok": false, "error": "no voices"}
+	_end("phone call")
+	_call = {"id": "offcall-%d" % Time.get_ticks_msec(), "agent": p.id, "answers": []}
+	return {"ok": true, "call_id": _call.id, "agent": p.id, "line": _phone_line("opening")}
+
+
+func call_reply(call_id: String, text: String) -> Dictionary:
+	if _call.is_empty() or _call.id != call_id:
+		return {"ok": false, "error": "no such call"}
+	var clean := text.strip_edges().left(1500)
+	if clean == "":
+		return {"ok": false, "error": "the reply is empty"}
+	(_call.answers as Array).append(clean)
+	var stage := "follow_up" if (_call.answers as Array).size() == 1 and clean.split(" ", false).size() < 12 else "closing"
+	return {"ok": true, "line": _phone_line(stage), "done": stage == "closing"}
+
+
+func call_end(call_id: String) -> Dictionary:
+	if _call.is_empty() or _call.id != call_id:
+		return {"ok": false, "error": "no such call"}
+	var answers: Array = _call.answers
+	_call = {}
+	return {"ok": true, "transcript": "\n".join(PackedStringArray(answers)), "answers": answers}
+
+
+func status() -> Dictionary:
+	return {"backend": "offline", "conversation": _conv.get("id", "") if not _conv.is_empty() else "",
+		"lines": lines_spoken, "silenced": _now() < _silence_until}

@@ -14,8 +14,10 @@ signal watch_activated
 signal blink_committed(blink_count: int, shifted_world: bool)
 signal entity_distance_changed(distance: float)
 signal entity_arrived
-## Narrative text for subtitles/voice. Later, VoiceAgents speak through this.
+## Narrative text for subtitles (the game's own voice; AI voices have their own).
 signal narration(text: String, duration: float)
+## The player used an Interactable. Observers only (the AI voices react to it).
+signal player_interacted(subject: String, text: String)
 signal state_reset
 
 enum Phase { AWAKENING, NORMAL, ALTERED, ENDING }
@@ -73,6 +75,8 @@ func _exit_tree() -> void:
 	MatLib.clear_cache()
 	MemoryMaterials.clear_cache()
 	HeuristicMemoryGenerator.clear_cache()
+	VoiceSynth.clear_cache()
+	SoundLibrary.clear_cache()
 
 
 func _process(delta: float) -> void:
@@ -211,6 +215,10 @@ func _set_phase(p: Phase) -> void:
 
 func narrate(text: String, duration: float = 4.0) -> void:
 	narration.emit(text, duration)
+
+
+func notify_interaction(subject: String, text: String = "") -> void:
+	player_interacted.emit(subject, text)
 
 
 # --- Development helpers ----------------------------------------------------

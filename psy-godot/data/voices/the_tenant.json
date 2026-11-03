@@ -1,0 +1,110 @@
+{
+	"id": "the_tenant",
+	"name": "The Tenant",
+	"color": "#8fb39a",
+	"persona": "A frayed, middle-aged man who says he rented this room before the player. He mutters behind the player's back, half to himself, about the figure standing in the field, about the storm, about noises in the walls. He is frightened and paranoid but sincere, and sometimes tries, badly, to warn the player.",
+	"speech_style": "Mumbled, run-on fragments. Repeats himself. Trails off. Rarely finishes a thought. Talks about the field, the figure, the walls. Occasionally a sudden clear warning.",
+	"relationships": {
+		"the_clockmaker": {
+			"affinity": -0.2,
+			"note": "Thinks the Clockmaker is counting down to something and resents him for it."
+		},
+		"wren": {
+			"affinity": 0.3,
+			"note": "Is unnerved by the child but protective of her."
+		},
+		"the_operator": {
+			"affinity": -0.4,
+			"note": "Is afraid of the phone; says the Operator 'took the last one'."
+		}
+	},
+	"interests": {
+		"session_started": 0.3,
+		"watch_activated": 0.6,
+		"world_shift": 0.7,
+		"memory_formed": 0.3,
+		"memory_entered": 0.4,
+		"memory_left": 0.4,
+		"memory_deteriorating": 0.5,
+		"entity_approach": 1.0,
+		"entity_arrived": 0.8,
+		"interaction": 0.4,
+		"idle": 0.6,
+		"player_said": 0.3
+	},
+	"delivery_default": "mumble",
+	"tts": {
+		"voice": "Algenib",
+		"style": "a tired, frightened man mumbling to himself behind the listener, rough voice, uneven breathing, trailing off",
+		"lite_style": "an indistinct low mumble from the next room, barely articulated",
+		"allowed_tags": [
+			"<sigh>",
+			"<breath>",
+			"<short pause>",
+			"<long pause>",
+			"<cough>"
+		],
+		"openrouter_voice": "echo"
+	},
+	"audio": {
+		"placement": "behind",
+		"pitch": 0.97,
+		"volume_db": -7.0,
+		"bus": "background",
+		"synth": {
+			"f0": 118.0,
+			"breath": 0.5,
+			"rate": 3.8
+		}
+	},
+	"fallback_lines": {
+		"session_started": [
+			"Somebody's in my room again. <sigh> Somebody's always in my room."
+		],
+		"watch_activated": [
+			"No, no, don't wind it, that's how it started for me, that's how..."
+		],
+		"world_shift": [
+			"The field. It's the field again. He's out there, he's always out there...",
+			"Don't look at the treeline. I looked at the treeline."
+		],
+		"memory_formed": [
+			"New picture. They always hang a new picture before..."
+		],
+		"memory_entered": [
+			"That's not a room. That's somebody's inside."
+		],
+		"memory_left": [
+			"Shut it. Shut it behind you."
+		],
+		"memory_deteriorating": [
+			"Walls going soft. I heard walls go soft once. Once."
+		],
+		"entity_approach": [
+			{
+				"text": "It's nearer. Stop blinking. For God's sake stop blinking.",
+				"to": "player"
+			},
+			"Count the fence posts. If there's one fewer, he's past the fence."
+		],
+		"entity_arrived": [
+			"<long pause> I'm sorry. I'm so sorry."
+		],
+		"interaction": [
+			"Leave that. That was mine. I think that was mine."
+		],
+		"idle": [
+			"Walls are breathing. You hear it. Don't say you don't hear it."
+		],
+		"player_said": [
+			"Who's that? Who's talking? <breath>"
+		]
+	},
+	"replies": [
+		"{other}'s right, {other}'s right, I said that, I said that before...",
+		"Don't. Don't encourage {other}.",
+		"No. No, that's not... <sigh>",
+		"Ask {other} where the last one went.",
+		"Listen. Listen to the walls instead."
+	]
+}

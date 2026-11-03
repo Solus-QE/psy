@@ -1,0 +1,6 @@
+# Optional: only needed for VOICE_TTS_PROVIDER=gemini. Install into a
+# project-local virtualenv, never system-wide:
+#   uv venv tools/voice_director/.venv
+#   uv pip install --python tools/voice_director/.venv/bin/python -r tools/voice_director/requirements-tts.txt
+# The director itself is standard library only.
+google-genai==2.31.0

@@ -15,10 +15,15 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/ending_overlay.tscn" id="13_ending"]
 [ext_resource type="PackedScene" path="res://scenes/ui/pause_menu.tscn" id="14_pause"]
 [ext_resource type="PackedScene" path="res://scenes/ui/debug_overlay.tscn" id="15_debug"]
-[ext_resource type="Script" path="res://scripts/integrations/voice_agent_registry.gd" id="16_voices"]
-[ext_resource type="Script" path="res://scripts/integrations/null_telephony_bridge.gd" id="17_phone"]
+[ext_resource type="Script" path="res://scripts/voice/voice_system.gd" id="16_voices"]
+[ext_resource type="Script" path="res://scripts/voice/phone/in_game_telephony_bridge.gd" id="17_phone"]
 [ext_resource type="Script" path="res://scripts/memory/memory_system.gd" id="18_memory"]
 [ext_resource type="PackedScene" path="res://scenes/ui/memory_dev_panel.tscn" id="19_memory_panel"]
+[ext_resource type="Script" path="res://scripts/voice/audio/voice_stage.gd" id="20_stage"]
+[ext_resource type="PackedScene" path="res://scenes/ui/voice_subtitles.tscn" id="21_subs"]
+[ext_resource type="PackedScene" path="res://scenes/ui/phone_call_ui.tscn" id="22_phone_ui"]
+[ext_resource type="PackedScene" path="res://scenes/ui/voice_dev_panel.tscn" id="23_voice_panel"]
+[ext_resource type="Script" path="res://scripts/voice/phone/phone_memory_handoff.gd" id="24_handoff"]
 
 [node name="Main" type="Node"]
 script = ExtResource("1_main")
@@ -64,10 +69,38 @@ blink_controller = NodePath("../BlinkController")
 [node name="MemoryDevPanel" parent="." node_paths=PackedStringArray("memory_system") instance=ExtResource("19_memory_panel")]
 memory_system = NodePath("../MemorySystem")
 
+[node name="VoiceStage" type="Node3D" parent="." node_paths=PackedStringArray("listener")]
+script = ExtResource("20_stage")
+listener = NodePath("../Player")
+
+[node name="VoiceSubtitles" parent="." instance=ExtResource("21_subs")]
+
+[node name="PhoneCallUI" parent="." instance=ExtResource("22_phone_ui")]
+
 [node name="Integrations" type="Node" parent="."]
 
-[node name="VoiceAgents" type="Node" parent="Integrations"]
+[node name="VoiceAgents" type="Node" parent="Integrations" node_paths=PackedStringArray("memory_system", "player", "stage", "subtitles", "telephony")]
 script = ExtResource("16_voices")
+memory_system = NodePath("../../MemorySystem")
+player = NodePath("../../Player")
+stage = NodePath("../../VoiceStage")
+subtitles = NodePath("../../VoiceSubtitles")
+telephony = NodePath("../Telephony")
 
-[node name="Telephony" type="Node" parent="Integrations"]
+[node name="PhoneMemoryHandoff" type="Node" parent="Integrations" node_paths=PackedStringArray("memory_system")]
+script = ExtResource("24_handoff")
+memory_system = NodePath("../../MemorySystem")
+
+[node name="Telephony" type="Node" parent="Integrations" node_paths=PackedStringArray("voice_system", "ui", "handoff", "player")]
 script = ExtResource("17_phone")
+voice_system = NodePath("../VoiceAgents")
+ui = NodePath("../../PhoneCallUI")
+handoff = NodePath("../PhoneMemoryHandoff")
+player = NodePath("../../Player")
+
+[node name="VoiceDevPanel" parent="." node_paths=PackedStringArray("voice_system", "telephony", "handoff", "memory_system", "player") instance=ExtResource("23_voice_panel")]
+voice_system = NodePath("../Integrations/VoiceAgents")
+telephony = NodePath("../Integrations/Telephony")
+handoff = NodePath("../Integrations/PhoneMemoryHandoff")
+memory_system = NodePath("../MemorySystem")
+player = NodePath("../Player")

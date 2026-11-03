@@ -43,3 +43,13 @@ func interact(by: Node) -> void:
 	var text := altered_message if (GameState.watch_active and altered_message != "") else message
 	if text != "":
 		GameState.narrate(text)
+	GameState.notify_interaction(subject_name(), text)
+
+
+## What the player touched, for listeners such as the AI voices.
+func subject_name() -> String:
+	var p := get_parent()
+	var n := String(p.name) if p and p.name != &"Generated" else String(name)
+	if p and p.get_parent() and (n == "Generated" or n == "Interactable"):
+		n = String(p.get_parent().name)
+	return n.capitalize() if n != "Interactable" else prompt

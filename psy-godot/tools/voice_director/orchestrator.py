@@ -1,0 +1,772 @@
+"""The voice director: independent voice agents talking over a relay.
+
+    game event ──POST /v1/events──▶ Director.submit_event
+        └─ relay.post(psy-world, #psy-world)            the game is an agent too
+    relay poller ─▶ world event ─▶ every AgentWorker scores its interest
+        └─ responders ─▶ Conversation (turn budget, fg/bg) ─▶ scheduler
+    scheduler ─▶ turn: dialogue (LLM via memory proxy | mock) ─▶ sanitize
+        └─ relay.post(agent, #psy-voices) or relay.dm(agent ─▶ agent)
+    relay poller ─▶ utterance ─▶ stream for the game + TTS (eager) + agents observe
+        └─ next speaker: whoever was addressed / named, else by relationship
+
+Everything is event-driven: with no events there are no model calls. Limits:
+concurrent model calls, requests per minute, calls per session, conversations
+(one foreground + one background), turns per conversation, line length.
+When a limit is hit or the model fails, the mock generator speaks instead, so
+the voices never go silent because of the backend.
+"""
+
+from __future__ import annotations
+
+import itertools
+import logging
+import random
+import re
+import threading
+import time
+import uuid
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from dialogue import DialogueError, MockDialogue, TurnRequest
+from personas import Persona, sanitize_line, strip_tags
+from relay import CH_VOICES, CH_WORLD, WORLD_AGENT, MemoryRelay, RelayBus, RelayError, RelayMessage
+from session_log import PersistentMemory, SessionLog
+
+log = logging.getLogger("voice_director")
+
+KIND_RE = re.compile(r"^[a-z][a-z0-9_]{1,31}$")
+IMPORTANCE = {
+    "session_started": 0.5, "watch_activated": 1.0, "world_shift": 0.4, "memory_formed": 0.8,
+    "memory_entered": 0.9, "memory_left": 0.8, "memory_deteriorating": 0.7, "entity_approach": 0.7,
+    "entity_arrived": 1.0, "interaction": 0.3, "idle": 0.25, "player_said": 0.8, "phone_call_ended": 0.6,
+    "custom": 0.6,
+}
+DEFAULT_SUMMARY = {
+    "session_started": "The listener woke up in the Victorian bedroom.",
+    "watch_activated": "The listener wound the old wristwatch. Its hands now run backwards and the voices became audible.",
+    "world_shift": "The listener blinked and the world changed.",
+    "memory_formed": "A new memory has formed; the landscape painting in the bedroom now leads into it.",
+    "memory_entered": "The listener stepped into a memory through the painting.",
+    "memory_left": "The memory the listener was in has closed.",
+    "memory_deteriorating": "The memory the listener is in is coming apart.",
+    "entity_approach": "The tall figure in the field came closer.",
+    "entity_arrived": "The figure has reached the listener.",
+    "interaction": "The listener touched something.",
+    "idle": "The listener has been standing quietly for a while.",
+    "player_said": "The listener spoke.",
+}
+
+
+@dataclass
+class Limits:
+    max_concurrent_llm: int = 2
+    max_conversations: int = 2
+    max_turns: int = 6
+    llm_rpm: int = 20
+    llm_session_cap: int = 300
+    max_line_chars: int = 200
+    max_words: int = 32
+    max_responders: int = 2
+    player_address_gap: float = 45.0
+    agent_cooldown: float = 3.0
+    pacing: bool = True
+    turn_gap: float = 1.0
+    chars_per_second: float = 15.0
+    poll_interval: float = 0.3
+
+
+@dataclass
+class Conversation:
+    id: str
+    topic: dict
+    participants: list
+    turns_left: int
+    background: bool
+    importance: float
+    address_player: bool = False
+    addressed_player: bool = False
+    transcript: list = field(default_factory=list)
+    last_speaker: str = ""
+    preferred_next: str = ""
+    pending: bool = False
+    next_due: float = 0.0
+    ended: bool = False
+    end_reason: str = ""
+    player_text: str = ""
+    turns_taken: int = 0
+
+    def summary(self) -> dict:
+        return {"id": self.id, "topic": self.topic.get("kind", ""), "participants": list(self.participants),
+                "turns_left": self.turns_left, "background": self.background, "ended": self.ended,
+                "end_reason": self.end_reason}
+
+
+@dataclass
+class CallSession:
+    id: str
+    agent: str
+    started: float = field(default_factory=time.monotonic)
+    answers: list = field(default_factory=list)
+    lines: list = field(default_factory=list)
+    done: bool = False
+
+
+class AgentWorker:
+    """One voice. Decides for itself whether an event or a line is worth answering."""
+
+    def __init__(self, persona: Persona, relay_name: str):
+        self.persona = persona
+        self.relay_name = relay_name
+        self.cooldown_until = 0.0
+        self.lines = 0
+        self.persistent = ""
+
+    def score(self, kind: str, rng: random.Random, now: float) -> float:
+        s = self.persona.interest(kind) * (0.6 + 0.8 * rng.random())
+        if now < self.cooldown_until:
+            s *= 0.4
+        return s
+
+    def is_named_in(self, text: str) -> bool:
+        name = self.persona.name.lower().removeprefix("the ").strip()
+        return bool(name) and re.search(r"\b" + re.escape(name) + r"\b", text.lower()) is not None
+
+
+class Director:
+    def __init__(self, personas: dict[str, Persona], relay: RelayBus, dialogue, tts=None,
+                 limits: Limits | None = None, log_dir: Path | None = None,
+                 persistent: PersistentMemory | None = None, seed: int | None = None, mock: MockDialogue | None = None):
+        self.personas = personas
+        self.relay = relay
+        self.primary = dialogue
+        self.mock = mock or MockDialogue(seed)
+        self.tts = tts
+        self.limits = limits or Limits()
+        self.log_dir = log_dir
+        self.persistent = persistent or PersistentMemory()
+        self.rng = random.Random(seed)
+        self.workers = {pid: AgentWorker(p, pid.replace("_", "-")) for pid, p in personas.items()}
+        self._by_relay = {w.relay_name: pid for pid, w in self.workers.items()}
+        self.lock = threading.RLock()
+        self.cond = threading.Condition(self.lock)
+        self.stream_items: list[dict] = []
+        self._seq = itertools.count(1)
+        self.seq = 0
+        self.conversations: dict[str, Conversation] = {}
+        self.silence_until = 0.0
+        self.call: CallSession | None = None
+        self.session_context: dict = {}
+        self.session = SessionLog(log_dir, self._new_session_id())
+        self.llm_calls = 0
+        self.llm_errors = 0
+        self.llm_fail_streak = 0
+        self.llm_paused_until = 0.0
+        self.llm_last_error = ""
+        self._llm_times: list[float] = []
+        self.suppressed = 0
+        self.last_player_address = -1e9
+        self.relay_degraded = ""
+        self._relay_fail_streak = 0
+        self._posted: dict[str, dict] = {}
+        self._pool = ThreadPoolExecutor(max_workers=max(1, self.limits.max_concurrent_llm), thread_name_prefix="turn")
+        self._stop = threading.Event()
+        self._threads: list[threading.Thread] = []
+        self._utt_counter = itertools.count(1)
+        self._conv_counter = itertools.count(1)
+
+    # --- Lifecycle --------------------------------------------------------------------
+    def _new_session_id(self) -> str:
+        return time.strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:4]
+
+    def setup_relay(self) -> None:
+        names = [WORLD_AGENT] + [w.relay_name for w in self.workers.values()]
+        try:
+            self.relay.setup(names)
+        except RelayError as e:
+            if isinstance(self.relay, MemoryRelay):
+                raise
+            self._degrade_relay(f"setup failed: {e}")
+
+    def start(self) -> None:
+        self.setup_relay()
+        for target, name in ((self._poll_loop, "relay-poll"), (self._schedule_loop, "scheduler")):
+            t = threading.Thread(target=target, name=name, daemon=True)
+            t.start()
+            self._threads.append(t)
+
+    def stop_threads(self) -> None:
+        self._stop.set()
+        for w in self.workers:
+            self.persistent.save(w, self.session)
+        self._pool.shutdown(wait=False, cancel_futures=True)
+
+    def now(self) -> float:
+        return time.monotonic()
+
+    # --- Relay ------------------------------------------------------------------------
+    def _degrade_relay(self, reason: str) -> None:
+        log.warning("relay degraded to in-memory bus: %s", reason)
+        self.relay_degraded = reason
+        self._report_error("relay", f"AgentRelay unavailable, using the in-memory bus ({reason})")
+        fallback = MemoryRelay()
+        fallback.setup([WORLD_AGENT] + [w.relay_name for w in self.workers.values()])
+        self.relay = fallback
+
+    def _relay_send(self, sender: str, text: str, data: dict, channel: str = CH_VOICES, to: str = "") -> None:
+        for attempt in range(2):
+            try:
+                mid = self.relay.dm(sender, to, text, data) if to else self.relay.post(sender, channel, text, data)
+                self._relay_fail_streak = 0
+                if mid:
+                    with self.lock:
+                        self._posted[mid] = data
+                        if len(self._posted) > 2000:
+                            for k in list(self._posted)[:1000]:
+                                self._posted.pop(k, None)
+                else:
+                    # The relay accepted it but gave no id; deliver locally so nothing is lost.
+                    self._dispatch(RelayMessage(f"local-{uuid.uuid4().hex[:8]}", sender, text, channel, to, data))
+                return
+            except RelayError as e:
+                self._relay_fail_streak += 1
+                if attempt == 0 and not isinstance(self.relay, MemoryRelay):
+                    self._degrade_relay(str(e))
+                    continue
+                self._report_error("relay", str(e))
+                return
+
+    def _poll_loop(self) -> None:
+        while not self._stop.is_set():
+            if self.poll_once() < 0:
+                time.sleep(min(5.0, 0.5 * 2 ** self._relay_fail_streak))
+                continue
+            self._stop.wait(self.limits.poll_interval)
+
+    def poll_once(self) -> int:
+        """Pump the relay once. Returns the number of messages, or -1 on error."""
+        try:
+            msgs = self.relay.poll()
+            self._relay_fail_streak = 0
+        except RelayError as e:
+            self._relay_fail_streak += 1
+            if self._relay_fail_streak >= 3 and not isinstance(self.relay, MemoryRelay):
+                self._degrade_relay(str(e))
+            return -1
+        for m in msgs:
+            try:
+                self._dispatch(m)
+            except Exception:  # noqa: BLE001 - one bad message must not stop the bus
+                log.exception("dispatch failed")
+        return len(msgs)
+
+    def _dispatch(self, m: RelayMessage) -> None:
+        data = m.data if m.data.get("kind") else self._posted.get(m.id, {})
+        kind = data.get("kind", "")
+        if kind == "world_event":
+            self._on_world_event(data.get("event", {}))
+        elif kind == "utterance":
+            self._on_utterance(data.get("utterance", {}), m)
+        elif m.sender in self._by_relay and m.text:
+            # A line posted to the relay from outside (another tool, a human
+            # typing as that agent): the game hears it too.
+            pid = self._by_relay[m.sender]
+            utt = self._make_utterance(pid, {"text": m.text, "to": "all", "delivery": self.personas[pid].delivery_default,
+                                             "source": "relay"}, None, "fg")
+            self._on_utterance(utt, m)
+
+    # --- Events -----------------------------------------------------------------------
+    def normalize_event(self, ev: dict) -> dict:
+        if not isinstance(ev, dict):
+            raise ValueError("event must be an object")
+        kind = str(ev.get("kind", "")).strip().lower()
+        if not KIND_RE.match(kind):
+            raise ValueError("event 'kind' must match [a-z][a-z0-9_]{1,31}")
+        detail = str(ev.get("detail", "") or "").strip()[:300]
+        data = ev.get("data", {})
+        if not isinstance(data, dict):
+            data = {}
+        data = {str(k)[:32]: (v if isinstance(v, (int, float, bool)) else str(v)[:200])
+                for k, v in list(data.items())[:16]}
+        try:
+            importance = float(ev.get("importance", IMPORTANCE.get(kind, 0.5)))
+        except (TypeError, ValueError):
+            importance = IMPORTANCE.get(kind, 0.5)
+        return {"id": f"e{uuid.uuid4().hex[:8]}", "kind": kind, "detail": detail, "data": data,
+                "importance": max(0.0, min(1.0, importance)),
+                "summary": detail or DEFAULT_SUMMARY.get(kind, kind.replace("_", " ")), "t": time.time()}
+
+    def submit_event(self, ev: dict) -> dict:
+        event = self.normalize_event(ev)
+        self._relay_send(WORLD_AGENT, event["summary"], {"kind": "world_event", "event": event}, channel=CH_WORLD)
+        return event
+
+    def _on_world_event(self, event: dict) -> None:
+        if not event.get("kind"):
+            return
+        self.session.write("event", event=event)
+        kind, importance, now = event["kind"], float(event.get("importance", 0.5)), self.now()
+        with self.lock:
+            if kind == "entity_arrived":
+                self._end_all("entity_arrived")
+                best = max(self.workers.values(), key=lambda w: w.persona.interest(kind))
+                self._open_conversation(event, [best.persona.id], 1, False, importance, address=False)
+                self.silence_until = now + 20.0
+                return
+            if self.call is not None or now < self.silence_until:
+                self.suppressed += 1
+                return
+            scored = sorted(((w.score(kind, self.rng, now), pid) for pid, w in self.workers.items()), reverse=True)
+            responders = [pid for s, pid in scored if s >= 0.35][: self.limits.max_responders]
+            if not responders and importance >= 0.7:
+                responders = [scored[0][1]]
+            if not responders:
+                return
+            background = importance < 0.5
+            fg = self._active(background=False)
+            bg = self._active(background=True)
+            if not background and fg is not None:
+                if importance >= fg.importance:
+                    self._end(fg, "preempted")
+                elif bg is None:
+                    background = True
+                else:
+                    self.suppressed += 1
+                    return
+            if background:
+                bg = self._active(background=True)
+                if bg is not None:
+                    if importance > bg.importance:
+                        self._end(bg, "replaced")
+                    else:
+                        self.suppressed += 1
+                        return
+            if self._active_count() >= self.limits.max_conversations:
+                self.suppressed += 1
+                return
+            turns = len(responders) + round(importance * 3) + self.rng.randint(0, 1)
+            turns = max(1, min(self.limits.max_turns, turns))
+            address = (importance >= 0.7 and now - self.last_player_address > self.limits.player_address_gap) \
+                or kind == "player_said" or self.rng.random() < 0.2
+            conv = self._open_conversation(event, responders, turns, background, importance, address)
+            if kind == "player_said":
+                conv.player_text = str(event.get("data", {}).get("text", event.get("detail", "")))[:400]
+
+    # --- Conversations ----------------------------------------------------------------
+    def _active(self, background: bool) -> Conversation | None:
+        for c in self.conversations.values():
+            if not c.ended and c.background == background:
+                return c
+        return None
+
+    def _active_count(self) -> int:
+        return sum(1 for c in self.conversations.values() if not c.ended)
+
+    def _open_conversation(self, topic: dict, participants: list, turns: int, background: bool,
+                           importance: float, address: bool) -> Conversation:
+        cid = f"c{next(self._conv_counter)}"
+        delay = 0.0 if not self.limits.pacing else self.rng.uniform(0.4, 1.4)
+        conv = Conversation(cid, topic, list(participants), turns, background, importance, address_player=address,
+                            next_due=self.now() + delay)
+        self.conversations[cid] = conv
+        while len(self.conversations) > 40:
+            oldest = next(iter(self.conversations))
+            if not self.conversations[oldest].ended:
+                break
+            self.conversations.pop(oldest)
+        self.session.write("conversation_start", conversation=conv.summary())
+        self._push({"type": "conversation", "event": "start", **conv.summary()})
+        return conv
+
+    def _end(self, conv: Conversation, reason: str) -> None:
+        if conv.ended:
+            return
+        conv.ended = True
+        conv.end_reason = reason
+        self.session.write("conversation_end", conversation=conv.summary())
+        self._push({"type": "conversation", "event": "end", **conv.summary()})
+
+    def _end_all(self, reason: str) -> int:
+        n = 0
+        for c in list(self.conversations.values()):
+            if not c.ended:
+                self._end(c, reason)
+                n += 1
+        return n
+
+    def start_conversation(self, topic: str = "", participants: list | None = None, turns: int | None = None,
+                           background: bool = False) -> dict:
+        participants = [p for p in (participants or []) if p in self.workers]
+        if not participants:
+            participants = self.rng.sample(list(self.workers), k=min(2, len(self.workers)))
+        event = {"id": f"e{uuid.uuid4().hex[:8]}", "kind": "custom", "detail": topic[:300], "data": {},
+                 "importance": 0.6, "summary": topic[:300] or "The voices start talking among themselves."}
+        with self.lock:
+            existing = self._active(background)
+            if existing:
+                self._end(existing, "replaced")
+            if self._active_count() >= self.limits.max_conversations:
+                raise ValueError("too many conversations; stop one first")
+            t = max(1, min(self.limits.max_turns, int(turns or 4)))
+            conv = self._open_conversation(event, participants, t, background, 0.6, address=False)
+            self.silence_until = 0.0
+        return conv.summary()
+
+    def address(self, agent: str, prompt: str = "") -> dict:
+        if agent not in self.workers:
+            raise ValueError(f"unknown agent {agent}")
+        event = {"id": f"e{uuid.uuid4().hex[:8]}", "kind": "custom", "detail": prompt[:300], "data": {},
+                 "importance": 0.8, "summary": prompt[:300] or "Something about the listener needs saying."}
+        with self.lock:
+            fg = self._active(False)
+            if fg:
+                self._end(fg, "preempted")
+            conv = self._open_conversation(event, [agent], 1, False, 0.8, address=True)
+            self.silence_until = 0.0
+        return conv.summary()
+
+    def stop(self, conversation_id: str = "") -> int:
+        with self.lock:
+            if conversation_id:
+                c = self.conversations.get(conversation_id)
+                if c and not c.ended:
+                    self._end(c, "stopped")
+                    return 1
+                return 0
+            return self._end_all("stopped")
+
+    def silence(self, seconds: float) -> None:
+        with self.lock:
+            self.silence_until = self.now() + max(0.0, min(600.0, seconds))
+            self._end_all("silence")
+
+    # --- Scheduler --------------------------------------------------------------------
+    def _schedule_loop(self) -> None:
+        while not self._stop.is_set():
+            self.tick()
+            self._stop.wait(0.1)
+
+    def tick(self) -> int:
+        """Start every due turn. Returns how many were started."""
+        started = 0
+        now = self.now()
+        with self.lock:
+            for conv in list(self.conversations.values()):
+                if conv.ended or conv.pending or conv.next_due > now:
+                    continue
+                if conv.turns_left <= 0:
+                    self._end(conv, "budget")
+                    continue
+                speaker = self._next_speaker(conv)
+                if speaker is None:
+                    self._end(conv, "no speaker")
+                    continue
+                req = self._turn_request(conv, speaker)
+                conv.pending = True
+                self._pool.submit(self._run_turn, conv, speaker, req)
+                started += 1
+        return started
+
+    def _next_speaker(self, conv: Conversation) -> str | None:
+        if not conv.transcript:
+            return conv.participants[0] if conv.participants else None
+        last = conv.last_speaker
+        if conv.preferred_next and conv.preferred_next != last and conv.preferred_next in self.workers:
+            return conv.preferred_next
+        last_to = conv.transcript[-1].get("to", "")
+        if last_to in self.workers and last_to != last:
+            return last_to
+        candidates = [p for p in conv.participants if p != last]
+        if not candidates:
+            candidates = [p for p in self.workers if p != last]
+        if not candidates:
+            return None
+        weights = []
+        for p in candidates:
+            per = self.personas[p]
+            weights.append(0.4 + abs(per.affinity(last)) + 0.5 * per.interest(conv.topic.get("kind", "")))
+        return self.rng.choices(candidates, weights=weights, k=1)[0]
+
+    def _turn_request(self, conv: Conversation, speaker: str) -> TurnRequest:
+        first = not conv.transcript
+        address = conv.address_player and not conv.addressed_player and (
+            conv.turns_left == 1 or (first and conv.importance >= 0.9) or len(conv.participants) == 1)
+        w = self.workers[speaker]
+        return TurnRequest(
+            speaker=self.personas[speaker], roster=self.personas, events=self.session.recent_events(8),
+            transcript=list(conv.transcript), background=self.session.recent_lines(4, exclude_conversation=conv.id),
+            topic=conv.topic, reply_to=conv.last_speaker if not first else "", address_player=address,
+            closing=conv.turns_left == 1 and not first, player_text=conv.player_text,
+            session_context=self.session_context, persistent=w.persistent, max_words=self.limits.max_words)
+
+    def _llm_allowed(self) -> tuple[bool, str]:
+        if isinstance(self.primary, MockDialogue):
+            return False, "mock"
+        now = self.now()
+        with self.lock:
+            if now < self.llm_paused_until:
+                return False, "model paused after errors"
+            if self.llm_calls >= self.limits.llm_session_cap:
+                return False, "session model-call cap reached"
+            self._llm_times = [t for t in self._llm_times if now - t < 60]
+            if len(self._llm_times) >= self.limits.llm_rpm:
+                return False, "model rate limit"
+            self._llm_times.append(now)
+            self.llm_calls += 1
+            return True, ""
+
+    def generate_line(self, req: TurnRequest) -> dict:
+        ok, why = self._llm_allowed()
+        out = None
+        if ok:
+            try:
+                out = self.primary.generate(req)
+                self.llm_fail_streak = 0
+            except DialogueError as e:
+                with self.lock:
+                    self.llm_errors += 1
+                    self.llm_fail_streak += 1
+                    self.llm_last_error = str(e)[:300]
+                    if self.llm_fail_streak >= 3:
+                        self.llm_paused_until = self.now() + 60.0
+                self._report_error("llm", str(e))
+        p = req.speaker
+        cap = self.limits.max_line_chars * (2 if req.phone else 1)
+        if out is not None:
+            out["text"] = sanitize_line(out.get("text", ""), p.allowed_tags(), cap, (p.name,))
+            if out["text"].lstrip().startswith("{"):
+                out["text"] = ""
+        if out is None or not out.get("text"):
+            out = self.mock.generate(req)
+            out["text"] = sanitize_line(out["text"], p.allowed_tags(), cap, (p.name,)) or "..."
+            if not ok and why not in ("mock", ""):
+                out["source"] = f"mock ({why})"
+        return out
+
+    def _run_turn(self, conv: Conversation, speaker: str, req: TurnRequest) -> None:
+        try:
+            line = self.generate_line(req)
+        except Exception as e:  # noqa: BLE001
+            log.exception("turn failed")
+            self._report_error("director", f"turn failed: {type(e).__name__}")
+            line = {"text": "...", "to": "all", "delivery": "murmur", "end": True, "source": "error"}
+        with self.lock:
+            conv.pending = False
+            if conv.ended:
+                return  # stopped while the model was thinking: discard the line
+            tier = "flash" if (line["to"] == "player" or (not conv.transcript and not conv.background)) else "lite"
+            utt = self._make_utterance(speaker, line, conv, "bg" if conv.background else "fg", tier=tier)
+            conv.turns_left -= 1
+            conv.turns_taken += 1
+            conv.last_speaker = speaker
+            conv.preferred_next = ""
+            conv.transcript.append({"agent": speaker, "name": utt["name"], "to": utt["to"], "text": utt["subtitle"]})
+            if utt["to"] == "player":
+                conv.addressed_player = True
+                self.last_player_address = self.now()
+            for pid, w in self.workers.items():
+                if pid != speaker and pid not in conv.participants and w.is_named_in(utt["subtitle"]) \
+                        and len(conv.participants) < 3:
+                    conv.participants.append(pid)
+                    conv.preferred_next = pid
+                    conv.turns_left = max(conv.turns_left, 1)
+            w = self.workers[speaker]
+            w.cooldown_until = self.now() + self.limits.agent_cooldown
+            w.lines += 1
+            gap = 0.0
+            if self.limits.pacing:
+                gap = self.limits.turn_gap + len(utt["subtitle"]) / self.limits.chars_per_second * (0.5 if conv.background else 0.8)
+            conv.next_due = self.now() + gap
+            finished = (line.get("end") and conv.turns_taken >= 2) or conv.turns_left <= 0
+            if finished:
+                conv.pending = True  # no further turns while the last line is delivered
+        # A whisper meant for another voice is an aside: a direct message.
+        aside = utt["to"] in self.workers and utt["delivery"] == "whisper"
+        self._relay_send(self.workers[speaker].relay_name, utt["subtitle"], {"kind": "utterance", "utterance": utt},
+                         to=self.workers[utt["to"]].relay_name if aside else "")
+        if finished:
+            with self.lock:
+                conv.pending = False
+                self._end(conv, "finished")
+
+    def _make_utterance(self, speaker: str, line: dict, conv: Conversation | None, priority: str,
+                        tier: str = "lite") -> dict:
+        p = self.personas[speaker]
+        text = line.get("text", "")
+        return {
+            "id": f"u{next(self._utt_counter)}-{uuid.uuid4().hex[:6]}",
+            "agent": speaker, "name": p.name, "color": p.color,
+            "text": text, "subtitle": strip_tags(text),
+            "to": line.get("to", "all"), "to_name": self.personas[line["to"]].name if line.get("to") in self.personas else line.get("to", "all"),
+            "delivery": line.get("delivery", p.delivery_default),
+            "conversation_id": conv.id if conv else "", "event_id": conv.topic.get("id", "") if conv else "",
+            "topic": conv.topic.get("kind", "") if conv else "",
+            "priority": priority, "tier": tier, "source": line.get("source", "?"), "t": time.time(),
+        }
+
+    def _on_utterance(self, utt: dict, m: RelayMessage) -> None:
+        if not utt.get("id") or utt.get("agent") not in self.personas:
+            return
+        utt = dict(utt)
+        utt["relay_id"] = m.id
+        utt["via"] = "dm" if m.to else (m.channel or "relay")
+        if self.tts is not None:
+            job = self.tts.get(utt["id"]) or self.tts.submit(utt, self.personas[utt["agent"]])
+            utt["audio"] = job.status if job.status != "running" else "pending"
+            utt["tts_model"] = job.model
+        else:
+            utt["audio"] = "none"
+        self.session.write("utterance", utterance=utt)
+        self._push({"type": "utterance", **utt})
+
+    # --- Phone calls ------------------------------------------------------------------
+    def _caller(self, agent: str = "") -> str:
+        if agent in self.workers:
+            return agent
+        with_phone = [pid for pid, p in self.personas.items() if p.phone]
+        if with_phone:
+            return with_phone[0]
+        return max(self.personas, key=lambda pid: self.personas[pid].interest("phone_call"))
+
+    def _phone_line(self, call: CallSession, stage: str, player_text: str = "") -> dict:
+        req = TurnRequest(speaker=self.personas[call.agent], roster=self.personas, events=self.session.recent_events(6),
+                          topic={"kind": "phone_call", "summary": "A telephone call to the listener."},
+                          phone=stage, player_text=player_text, session_context=self.session_context,
+                          persistent=self.workers[call.agent].persistent, max_words=60)
+        line = self.generate_line(req)
+        line["to"] = "player"
+        utt = self._make_utterance(call.agent, line, None, "phone", tier="flash")
+        utt["call_id"] = call.id
+        utt["phone_stage"] = stage
+        # Start the voice now: the game asks for this line's audio as soon as the
+        # call request returns, before the relay has delivered the line.
+        if self.tts is not None:
+            job = self.tts.submit(utt, self.personas[call.agent])
+            utt["audio"] = job.status if job.status != "running" else "pending"
+            utt["tts_model"] = job.model
+        else:
+            utt["audio"] = "none"
+        call.lines.append(utt["subtitle"])
+        self._relay_send(self.workers[call.agent].relay_name, utt["subtitle"], {"kind": "utterance", "utterance": utt})
+        return utt
+
+    def call_start(self, agent: str = "") -> dict:
+        with self.lock:
+            if self.call is not None and not self.call.done and time.monotonic() - self.call.started < 180:
+                raise ValueError("a call is already in progress")
+            self._end_all("phone call")
+            self.call = CallSession(f"call-{uuid.uuid4().hex[:8]}", self._caller(agent))
+            call = self.call
+        self.session.write("call_start", call_id=call.id, agent=call.agent)
+        utt = self._phone_line(call, "opening")
+        return {"call_id": call.id, "agent": call.agent, "line": utt}
+
+    def call_reply(self, call_id: str, text: str) -> dict:
+        call = self._get_call(call_id)
+        text = re.sub(r"\s+", " ", str(text or "")).strip()[:1500]
+        if not text:
+            raise ValueError("the reply is empty")
+        call.answers.append(text)
+        self.session.write("call_answer", call_id=call.id, text=text)
+        stage = "follow_up" if len(call.answers) == 1 and len(text.split()) < 12 else "closing"
+        utt = self._phone_line(call, stage, " / ".join(call.answers))
+        if stage == "closing":
+            call.done = True
+        return {"call_id": call.id, "line": utt, "done": call.done}
+
+    def call_end(self, call_id: str) -> dict:
+        call = self._get_call(call_id)
+        transcript = "\n".join(call.answers)
+        with self.lock:
+            self.call = None
+        self.session.write("call_end", call_id=call.id, agent=call.agent, answers=call.answers, lines=call.lines)
+        if call.answers:
+            self.submit_event({"kind": "phone_call_ended", "detail": "The listener described a place on the telephone: "
+                               + transcript[:200], "importance": 0.6})
+        return {"call_id": call.id, "agent": call.agent, "transcript": transcript, "answers": call.answers}
+
+    def _get_call(self, call_id: str) -> CallSession:
+        with self.lock:
+            if self.call is None or self.call.id != call_id:
+                raise ValueError("no such call in progress")
+            return self.call
+
+    # --- Session / stream / status ----------------------------------------------------
+    def start_session(self, context: dict | None = None) -> dict:
+        ctx = context if isinstance(context, dict) else {}
+        clean = {
+            "session_count": int(ctx.get("session_count", 0) or 0),
+            "known_memories": [str(x)[:120] for x in (ctx.get("known_memories") or [])[:6]],
+            "previous_answers": [str(x)[:300] for x in (ctx.get("previous_answers") or [])[:3]],
+        }
+        with self.lock:
+            self._end_all("new session")
+            for w in self.workers:
+                self.persistent.save(w, self.session)
+            self.session = SessionLog(self.log_dir, self._new_session_id())
+            self.session_context = clean
+            self.silence_until = 0.0
+            self.llm_calls = 0
+            self.suppressed = 0
+            self.last_player_address = -1e9
+            for w in self.workers.values():
+                w.persistent = self.persistent.load(w.persona.id)
+                w.lines = 0
+        if self.tts is not None:
+            self.tts.reset_session()
+        self.session.write("session_start", context=clean)
+        return {"session_id": self.session.session_id,
+                "agents": [{**p.summary(), "relay_name": self.workers[pid].relay_name} for pid, p in self.personas.items()]}
+
+    def _push(self, item: dict) -> None:
+        with self.cond:
+            self.seq = next(self._seq)
+            item["seq"] = self.seq
+            self.stream_items.append(item)
+            del self.stream_items[:-500]
+            self.cond.notify_all()
+
+    def _report_error(self, source: str, message: str) -> None:
+        self.session.write("error", source=source, message=message[:300])
+        self._push({"type": "error", "source": source, "message": message[:300], "t": time.time()})
+
+    def stream(self, after: int, wait: float) -> dict:
+        deadline = self.now() + max(0.0, min(wait, 25.0))
+        with self.cond:
+            while self.seq <= after:
+                left = deadline - self.now()
+                if left <= 0:
+                    break
+                self.cond.wait(left)
+            items = [i for i in self.stream_items if i["seq"] > after]
+            return {"seq": self.seq, "items": items}
+
+    def audio_status(self, utt_id: str) -> str:
+        if self.tts is None:
+            return "none"
+        job = self.tts.get(utt_id)
+        return job.status if job else "unknown"
+
+    def health(self) -> dict:
+        with self.lock:
+            convs = [c.summary() for c in self.conversations.values() if not c.ended]
+            llm_name = getattr(self.primary, "name", "?")
+            return {
+                "ok": True,
+                "session_id": self.session.session_id,
+                "agents": [p.summary() for p in self.personas.values()],
+                "llm": {"mode": llm_name, "model": getattr(self.primary, "model", "mock"), "calls": self.llm_calls,
+                        "cap": self.limits.llm_session_cap, "rpm": self.limits.llm_rpm, "errors": self.llm_errors,
+                        "paused": self.now() < self.llm_paused_until, "last_error": self.llm_last_error},
+                "relay": {**self.relay.status(), "degraded": self.relay_degraded},
+                "tts": self.tts.status() if self.tts else {"provider": "none", "ready": False},
+                "conversations": convs,
+                "call": self.call.id if self.call else "",
+                "silenced": self.now() < self.silence_until,
+                "suppressed_events": self.suppressed,
+                "limits": {"max_conversations": self.limits.max_conversations, "max_turns": self.limits.max_turns,
+                           "max_concurrent_llm": self.limits.max_concurrent_llm,
+                           "max_line_chars": self.limits.max_line_chars},
+                "seq": self.seq,
+            }

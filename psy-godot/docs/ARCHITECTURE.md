@@ -1,4 +1,4 @@
-# psy-godot — architecture (Milestones 1–2)
+# psy-godot — architecture (Milestones 1–3A)
 
 Godot 4.7 · Forward+ · GDScript · no third-party assets or plugins. Everything
 visible (geometry, materials, sky, audio) is procedural.
@@ -10,6 +10,8 @@ visible (geometry, materials, sky, audio) is procedural.
 - **Smoke test (render + screenshots):** `godot --path . -- --smoke-test --screenshots=/abs/dir`
 - **Memory system test:** `godot --headless --path . -- --memory-test` (add `--screenshots=/abs/dir` in a window)
 - **Memory generator in-game:** F6 (debug builds). Full guide: [`docs/MEMORY_SYSTEM.md`](MEMORY_SYSTEM.md)
+- **Voice system test:** `godot --headless --path . -- --voice-test` (add `--voice-url=http://127.0.0.1:8766` to use the voice director)
+- **AI voices in-game:** F7 (debug builds). Full guide: [`docs/VOICE_SYSTEM.md`](VOICE_SYSTEM.md)
 
 ## Controls
 
@@ -22,7 +24,8 @@ visible (geometry, materials, sky, audio) is procedural.
 | Left mouse | blink |
 | Esc | pause menu (releases the mouse) |
 | R | restart (in the ending) |
-| F3 / F4 / F6 / F8 | dev only: debug overlay · wind watch instantly · memory generator panel · force ending |
+| E / X (phone ringing) | answer / let it ring |
+| F3 / F4 / F6 / F7 / F8 | dev only: debug overlay · wind watch instantly · memory generator panel · voice panel · force ending |
 
 ## Layers
 
@@ -68,11 +71,26 @@ reopen onto the plains, with the entity in front of you.
 |---|---|
 | New psychedelic shader | Add a `BackBufferCopy` and a `PostEffect` (ColorRect) to `scenes/fx/perception_fx.tscn`, then read the `psy_*` globals in the shader. For non-screen effects, add any node with `update_effect(director, delta)` to the `perception_effect` group. |
 | Object/world deformation | Include `psy_common.gdshaderinc` and use `psy_breathe_model()` or the globals. |
-| AI voice agents | Subclass `VoiceAgent` (`scripts/integrations/voice_agent.gd`), override `receive()`, call `speak()`, and register it with the `Integrations/VoiceAgents` node (`VoiceAgentRegistry`). Speech goes out through `GameState.narration`. |
-| Real phone calls | Subclass `TelephonyBridge` and replace the `Integrations/Telephony` node (`NullTelephonyBridge`). Feed `call_ended(transcript)` into the generator below. |
+| AI voice character | Add `data/voices/<id>.json` (persona, relationships, interests, TTS voice/style, placement, fallback lines). Both the voice director and the game load it. See `docs/VOICE_SYSTEM.md`. |
+| Voice backend | Subclass `VoiceBackend` (`scripts/voice/backends/`). `VoiceSystem` (`Integrations/VoiceAgents`, still a `VoiceAgentRegistry`) switches between `DirectorVoiceBackend` and `OfflineVoiceBackend`. |
+| TTS provider / relay transport | `TtsProvider` in `tools/voice_director/tts.py` (Gemini, OpenRouter, mock). `RelayBus` in `tools/voice_director/relay.py` (Relaycast, memory). |
+| Real phone calls | Subclass `TelephonyBridge` and replace the `Integrations/Telephony` node (now `InGameTelephonyBridge`). Answers come from a `PhoneInputSource` (text today, microphone stub). `call_ended(transcript)` goes to `PhoneMemoryHandoff`, then to the memory generator. |
+| Voice memory across restarts | `PersistentMemory` in `tools/voice_director/session_log.py`, plus the `MemoryStore` `voice/*` namespaces. |
 | Memories from descriptions | `MemorySystem.load_spec(json)` validates (`MemorySpecValidator` against `MemorySchema`), builds (`MemoryWorldBuilder`) and registers a `MemoryWorld`; the landscape painting becomes its entrance. Text → JSON comes from a `MemoryGenerator` (`HeuristicMemoryGenerator` offline, `LlmMemoryGenerator` via `tools/memory_proxy`). See `docs/MEMORY_SYSTEM.md`. |
 | New memory object / behaviour / instability effect | `MemoryObjectLibrary` + `MemorySchema.OBJECT_KINDS`; `MemoryBehavior.create()`; subclass `MemoryInstabilityEffect` and add it in `MemoryWorldBuilder._build_instability()`. |
 | Persistence | `MemoryStore` (autoload) keeps `user://memories.json` across sessions: session count, events, per-agent namespaces (`remember/recall`) and generated specs. |
+
+## AI voices (Milestone 3A)
+
+```
+GameState / MemorySystem signals ─▶ VoiceEventBridge ─▶ VoiceSystem ─▶ backend
+  DirectorVoiceBackend ─HTTP─▶ tools/voice_director ─▶ AgentRelay (Relaycast) · memory proxy /v1/chat · TTS
+  OfflineVoiceBackend  (scripted fallback, no network)
+lines ─▶ VoiceStage (3D placement, voice buses, overlap) + VoiceSubtitles
+phone ─▶ InGameTelephonyBridge ─▶ PhoneMemoryHandoff ─▶ MemoryGenerator ─▶ MemorySystem (M2)
+```
+
+Voices are independent agents in the voice director. Each one is registered in AgentRelay with its own token, and they talk over the relay. The game only sends events and plays the lines back. It holds no credentials and runs without any backend. The voices never change game state. `GameState.player_interacted` is the only new signal, and it is emitted by `Interactable`.
 
 ## Generated memories (Milestone 2)
 
@@ -107,7 +125,13 @@ scripts/world/room/              room shell + furniture builders, VictorianRoom
 scripts/world/city/              MiniatureCity
 scripts/world/plains/            terrain, grass streaming, forest, storm, entity, PlainsWorld
 scripts/util/                    ProcGeo, MeshBuilder, MatLib (materials), ProcAudio (synth sounds)
-scripts/integrations/            voice and telephony interfaces (stubs)
+scripts/integrations/            VoiceAgent, VoiceAgentRegistry, TelephonyBridge (+ Null) interfaces
+scripts/voice/                   VoiceSystem, personas, utterances, config, event bridge, session log
+scripts/voice/backends/          VoiceBackend, DirectorVoiceBackend, OfflineVoiceBackend
+scripts/voice/audio/             VoiceStage, VoiceBuses, VoiceSynth (placeholder), streamer, SoundLibrary
+scripts/voice/phone/             InGameTelephonyBridge, PhoneMemoryHandoff, PhoneInputSource (+ text, mic stub)
+data/voices/                     voice personas (shared with the director)
+config/voice_config.tres         voice tunables
 scripts/memory/                  schema, validator, spec, MemorySystem
 scripts/memory/generation/       MemoryGenerator, HeuristicMemoryGenerator, LlmMemoryGenerator
 scripts/memory/build/            world builder + layout, objects, placement, lighting, weather, materials
@@ -117,8 +141,10 @@ scripts/memory/instability/      MemoryInstability, profile, effects/
 config/memory_instability_default.tres   instability tunables
 data/memories/examples/          example scene specifications
 schemas/memory_scene.schema.json JSON Schema (generated from MemorySchema)
-tools/                           export_memory_schema.gd, memory_proxy/ (LLM proxy + tests)
+tools/                           export_memory_schema.gd, memory_proxy/ (LLM proxy + /v1/chat + tests),
+                                 voice_director/ (agents, relay, TTS, HTTP API + tests, start_relay.sh)
 shaders/include|world|post|ui    shared include, surfaces, post FX, eyelids
 tests/smoke_test.gd              scripted playthrough + assertions + screenshots
 tests/memory_test.gd             memory system: validation, fuzzing, exploration, blink loop, instability
+tests/voice_test.gd              voices: watch -> dialogue -> world event -> direct address -> phone -> memory
 ```

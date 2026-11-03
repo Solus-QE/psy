@@ -65,3 +65,9 @@ func _play_sound() -> void:
 	get_tree().create_timer(3.0).timeout.connect(func() -> void:
 		if is_instance_valid(_audio):
 			_audio.stop())
+
+
+func subject_name() -> String:
+	if target and target.display_name != "":
+		return target.display_name
+	return super.subject_name()

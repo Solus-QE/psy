@@ -23,6 +23,10 @@ func _ready() -> void:
 		var mtest: Node = load("res://tests/memory_test.gd").new()
 		mtest.name = "MemoryTest"
 		add_child(mtest)
+	elif "--voice-test" in args:
+		var vtest: Node = load("res://tests/voice_test.gd").new()
+		vtest.name = "VoiceTest"
+		add_child(vtest)
 	_wake_up()
 
 

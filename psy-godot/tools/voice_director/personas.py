@@ -112,6 +112,23 @@ def strip_tags(text: str) -> str:
     return re.sub(r"\s{2,}", " ", TAG_RE.sub(" ", text)).strip()
 
 
+_DASH = r"(?:[\u2014\u2013\u2012\u2015]|(?<!-)--(?!-))"
+_DASH_TRAIL = re.compile(r"\s*" + _DASH + r"+\s*(?=<|$)")
+_DASH_MID = re.compile(r"\s*" + _DASH + r"+\s*")
+
+
+def replace_dashes(text: str) -> str:
+    """No em/en dashes: a dash where speech breaks off becomes an ellipsis,
+    one inside a sentence becomes a comma ("Go ahead, describe it")."""
+    t = re.sub(r"([.!?])\s*" + _DASH + r"+\s*", r"\1 ", text)  # "then.—" -> "then."
+    t = _DASH_TRAIL.sub("... ", t)
+    t = _DASH_MID.sub(", ", t)
+    t = re.sub(r",\s*([,.!?;:])", r"\1", t)       # ", ." -> "."
+    t = re.sub(r"\.\.\.\s*,", "...", t)
+    t = re.sub(r"^\s*,\s*", "", t)
+    return re.sub(r"[ \t]{2,}", " ", t).strip()
+
+
 def sanitize_line(text: str, allowed_tags: set[str], max_chars: int = 200, speaker_names: tuple = ()) -> str:
     """Clean an LLM line: one line, no markdown/stage directions/name prefix,
     only whitelisted vocal tags, capped at a word boundary."""
@@ -124,6 +141,7 @@ def sanitize_line(text: str, allowed_tags: set[str], max_chars: int = 200, speak
     if m and (not speaker_names or any(m.group(0).strip().rstrip(":").lower() == n.lower() for n in speaker_names)):
         t = t[m.end():].strip().strip('"\u201c\u201d').strip()
     t = _STAGE.sub(" ", t)
+    t = replace_dashes(t)
 
     def keep(match: re.Match) -> str:
         tag = "<" + re.sub(r"\s+", " ", match.group(1).strip().lower()) + ">"

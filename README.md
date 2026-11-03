@@ -262,6 +262,8 @@ Notes for Windows:
 
 ## 8. Optional: AgentRelay (Relaycast) for the voices
 
+[AgentRelay](https://github.com/AgentWorkforce/relay) is an open-source messaging system for AI agents. Its messaging server is the **Relaycast engine** (`@relaycast/engine`), and that engine is the only part this project uses: the voice director talks to its HTTP API directly. You don't need the `agent-relay` CLI or its SDK.
+
 Without it, the voices use an in-memory message bus with identical behaviour. With it, every voice is a registered AgentRelay agent with its own token, lines go through relay channels (`#psy-world`, `#psy-voices`) and private asides are direct messages, so you can watch or join the conversation with other AgentRelay tools.
 
 **Install the engine once**, in a folder outside the repo. It needs Node 22.

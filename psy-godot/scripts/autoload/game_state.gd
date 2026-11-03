@@ -214,7 +214,8 @@ func _set_phase(p: Phase) -> void:
 # --- Narrative --------------------------------------------------------------
 
 func narrate(text: String, duration: float = 4.0) -> void:
-	narration.emit(text, duration)
+	# Covers LLM-written memory text (titles, interaction messages) too.
+	narration.emit(TextUtil.replace_dashes(text), duration)
 
 
 func notify_interaction(subject: String, text: String = "") -> void:

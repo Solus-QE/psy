@@ -95,6 +95,25 @@ class PersonaTest(unittest.TestCase):
         self.assertEqual(sanitize_line(None, tags), "")
         self.assertEqual(strip_tags("a <short pause> b"), "a b")
 
+    def test_no_dashes(self):
+        from personas import replace_dashes
+        tags = {"<breath>"}
+        self.assertEqual(sanitize_line("Go ahead \u2014 describe it for me.", tags), "Go ahead, describe it for me.")
+        self.assertEqual(sanitize_line("I did latch it, I did\u2014 <breath> the grass came up", tags),
+                         "I did latch it, I did... <breath> the grass came up")
+        self.assertEqual(sanitize_line("Wait\u2014", tags), "Wait...")
+        self.assertEqual(sanitize_line("the light\u2013the weather\u2014what stood there", tags),
+                         "the light, the weather, what stood there")
+        self.assertEqual(replace_dashes("one -- two"), "one, two")
+        self.assertEqual(replace_dashes("\u2014 and then.\u2014"), "and then.")
+        self.assertEqual(replace_dashes("Stop.\u2014Listen."), "Stop. Listen.")
+        self.assertEqual(replace_dashes("twenty-eight visits"), "twenty-eight visits")
+        for p in PERSONAS.values():
+            for lines in list(p.fallback_lines.values()) + [p.replies] + list((p.phone or {}).values()):
+                for line in lines:
+                    text = line["text"] if isinstance(line, dict) else line
+                    self.assertNotRegex(text, "[\u2014\u2013]", p.id)
+
 
 class DialogueTest(unittest.TestCase):
     def req(self, **kw) -> TurnRequest:

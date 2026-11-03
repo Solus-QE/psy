@@ -106,6 +106,11 @@ func _run() -> void:
 	for bus: String in ["Voices", "VoiceWhisper", "VoiceDistort", "VoiceBackground", "VoicePhone"]:
 		_check(AudioServer.get_bus_index(bus) != -1, "audio bus %s exists" % bus)
 	_check(_vs.get_agent(&"wren") != null, "VoiceAgentRegistry API still works (get_agent)")
+	_check(TextUtil.replace_dashes("Go ahead — describe it.") == "Go ahead, describe it.", "mid-sentence dash becomes a comma")
+	_check(TextUtil.replace_dashes("I did— <breath> the grass") == "I did... <breath> the grass", "trailing dash becomes an ellipsis")
+	_check(TextUtil.replace_dashes("twenty-eight") == "twenty-eight", "hyphens are left alone")
+	var dash_line := VoiceUtterance.from_dict({"id": "x", "agent": "wren", "text": "Wait—", "subtitle": "Wait—"})
+	_check(dash_line.subtitle == "Wait..." and not dash_line.text.contains("—"), "voice lines from any source lose their dashes")
 
 	if _director_mode:
 		await _wait_until(func() -> bool: return _vs.backend_name() == "director", 10.0)

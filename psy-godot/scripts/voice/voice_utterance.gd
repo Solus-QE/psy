@@ -49,8 +49,8 @@ static func from_dict(d: Dictionary) -> VoiceUtterance:
 	u.agent = StringName(str(d.get("agent", "")))
 	u.speaker_name = str(d.get("name", String(u.agent).capitalize()))
 	u.color = Color.from_string(str(d.get("color", "#ffffff")), Color.WHITE)
-	u.text = str(d.get("text", "")).left(600)
-	u.subtitle = str(d.get("subtitle", "")).left(600)
+	u.text = TextUtil.replace_dashes(str(d.get("text", "")).left(600))
+	u.subtitle = TextUtil.replace_dashes(str(d.get("subtitle", "")).left(600))
 	if u.subtitle == "":
 		u.subtitle = strip_tags(u.text)
 	u.to = str(d.get("to", "all"))

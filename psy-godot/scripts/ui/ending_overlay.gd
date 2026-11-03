@@ -22,7 +22,7 @@ func _ready() -> void:
 	_title.offset_bottom = 10
 	_title.modulate.a = 0.0
 	root.add_child(_title)
-	_sub = UiStyle.label("R — begin again", 20, Color(0.7, 0.6, 0.55))
+	_sub = UiStyle.label("[R] begin again", 20, Color(0.7, 0.6, 0.55))
 	_sub.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_sub.offset_left = -300

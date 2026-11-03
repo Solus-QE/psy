@@ -88,7 +88,7 @@ func _on_phase_changed(phase: GameState.Phase) -> void:
 		GameState.Phase.NORMAL:
 			show_hint("WASD move  ·  Mouse look  ·  E interact  ·  Q check your watch  ·  Esc pause", 10.0, 0.5)
 		GameState.Phase.ALTERED:
-			show_hint("Left mouse — blink", 10.0, 5.0)
+			show_hint("Left mouse: blink", 10.0, 5.0)
 		GameState.Phase.ENDING:
 			_crosshair.visible = false
 			_hint.modulate.a = 0.0

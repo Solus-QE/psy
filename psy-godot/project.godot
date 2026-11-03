@@ -73,3 +73,7 @@ psy_lightning={
 "type": "float",
 "value": 0.0
 }
+psy_memory_instability={
+"type": "float",
+"value": 0.0
+}

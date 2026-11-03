@@ -1,0 +1,834 @@
+{
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1,
+      "default": 1,
+      "description": "Must be 1."
+    },
+    "title": {
+      "type": "string",
+      "maxLength": 80,
+      "description": "Short evocative title."
+    },
+    "source_description": {
+      "type": "string",
+      "maxLength": 1200,
+      "description": "The description this memory was generated from."
+    },
+    "seed": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 2147483647,
+      "default": 0,
+      "description": "Random seed; 0 derives one from the text."
+    },
+    "mood": {
+      "type": "string",
+      "enum": [
+        "calm",
+        "melancholy",
+        "uneasy",
+        "dread",
+        "nostalgic",
+        "serene",
+        "feverish"
+      ],
+      "default": "uneasy",
+      "description": "Overall emotional tone; tints light and colour."
+    },
+    "layout": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "hall",
+            "room",
+            "corridor",
+            "cave",
+            "field",
+            "courtyard",
+            "shore"
+          ],
+          "default": "field",
+          "description": "hall/room/corridor/cave are interiors; field/courtyard/shore are exteriors."
+        },
+        "size": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3,
+          "description": "[width, height, depth] in metres. Height is wall height for interiors. Omit for a sensible default."
+        },
+        "terrain": {
+          "type": "string",
+          "enum": [
+            "flat",
+            "hills",
+            "dunes"
+          ],
+          "default": "flat",
+          "description": "Ground shape for exteriors (interiors are always flat)."
+        },
+        "ground_material": {
+          "type": "string",
+          "enum": [
+            "default",
+            "stone",
+            "marble",
+            "brick",
+            "plaster",
+            "wood",
+            "dark_wood",
+            "metal",
+            "rust",
+            "concrete",
+            "tile",
+            "grass",
+            "dirt",
+            "mud",
+            "sand",
+            "snow",
+            "ice",
+            "water",
+            "moss",
+            "fabric",
+            "bone",
+            "glass_dark",
+            "gold",
+            "victorian_wallpaper",
+            "victorian_floor",
+            "victorian_mahogany",
+            "victorian_rug"
+          ],
+          "default": "default",
+          "description": "Ground/floor material for exteriors."
+        }
+      },
+      "additionalProperties": false,
+      "description": "The overall space."
+    },
+    "architecture": {
+      "type": "object",
+      "properties": {
+        "style": {
+          "type": "string",
+          "enum": [
+            "gothic",
+            "victorian",
+            "rustic",
+            "industrial",
+            "ruined",
+            "modern",
+            "natural"
+          ],
+          "default": "gothic",
+          "description": "Architectural style."
+        },
+        "wall_material": {
+          "type": "string",
+          "enum": [
+            "default",
+            "stone",
+            "marble",
+            "brick",
+            "plaster",
+            "wood",
+            "dark_wood",
+            "metal",
+            "rust",
+            "concrete",
+            "tile",
+            "grass",
+            "dirt",
+            "mud",
+            "sand",
+            "snow",
+            "ice",
+            "water",
+            "moss",
+            "fabric",
+            "bone",
+            "glass_dark",
+            "gold",
+            "victorian_wallpaper",
+            "victorian_floor",
+            "victorian_mahogany",
+            "victorian_rug"
+          ],
+          "default": "default",
+          "description": "Walls."
+        },
+        "floor_material": {
+          "type": "string",
+          "enum": [
+            "default",
+            "stone",
+            "marble",
+            "brick",
+            "plaster",
+            "wood",
+            "dark_wood",
+            "metal",
+            "rust",
+            "concrete",
+            "tile",
+            "grass",
+            "dirt",
+            "mud",
+            "sand",
+            "snow",
+            "ice",
+            "water",
+            "moss",
+            "fabric",
+            "bone",
+            "glass_dark",
+            "gold",
+            "victorian_wallpaper",
+            "victorian_floor",
+            "victorian_mahogany",
+            "victorian_rug"
+          ],
+          "default": "default",
+          "description": "Interior floor."
+        },
+        "roof": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "none",
+                "flat",
+                "vaulted",
+                "gabled",
+                "broken"
+              ],
+              "default": "flat",
+              "description": "Roof shape. broken is a vaulted roof with holes."
+            },
+            "material": {
+              "type": "string",
+              "enum": [
+                "default",
+                "stone",
+                "marble",
+                "brick",
+                "plaster",
+                "wood",
+                "dark_wood",
+                "metal",
+                "rust",
+                "concrete",
+                "tile",
+                "grass",
+                "dirt",
+                "mud",
+                "sand",
+                "snow",
+                "ice",
+                "water",
+                "moss",
+                "fabric",
+                "bone",
+                "glass_dark",
+                "gold",
+                "victorian_wallpaper",
+                "victorian_floor",
+                "victorian_mahogany",
+                "victorian_rug"
+              ],
+              "default": "default",
+              "description": "Roof material."
+            },
+            "holes": {
+              "type": "number",
+              "minimum": 0.0,
+              "maximum": 0.9,
+              "default": 0.0,
+              "description": "Fraction of the roof missing (0..0.9). Rain/snow falls through holes."
+            }
+          },
+          "additionalProperties": false,
+          "description": "Interior roof."
+        },
+        "columns": {
+          "type": "object",
+          "properties": {
+            "rows": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4,
+              "default": 0,
+              "description": "Rows of columns along the length (halls)."
+            },
+            "per_row": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 16,
+              "default": 0,
+              "description": "Columns per row; 0 picks from the length."
+            },
+            "material": {
+              "type": "string",
+              "enum": [
+                "default",
+                "stone",
+                "marble",
+                "brick",
+                "plaster",
+                "wood",
+                "dark_wood",
+                "metal",
+                "rust",
+                "concrete",
+                "tile",
+                "grass",
+                "dirt",
+                "mud",
+                "sand",
+                "snow",
+                "ice",
+                "water",
+                "moss",
+                "fabric",
+                "bone",
+                "glass_dark",
+                "gold",
+                "victorian_wallpaper",
+                "victorian_floor",
+                "victorian_mahogany",
+                "victorian_rug"
+              ],
+              "default": "default",
+              "description": "Column material."
+            }
+          },
+          "additionalProperties": false,
+          "description": "Colonnades."
+        },
+        "windows": {
+          "type": "object",
+          "properties": {
+            "per_side": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 12,
+              "default": 0,
+              "description": "Windows on each long wall."
+            },
+            "style": {
+              "type": "string",
+              "enum": [
+                "none",
+                "square",
+                "arched",
+                "slit"
+              ],
+              "default": "arched",
+              "description": "Window shape."
+            },
+            "stained": {
+              "type": "boolean",
+              "default": false,
+              "description": "Stained glass that glows."
+            },
+            "glow_color": {
+              "type": "string",
+              "pattern": "^#[0-9a-fA-F]{6}$",
+              "description": "Glass colour #rrggbb."
+            }
+          },
+          "additionalProperties": false,
+          "description": "Wall openings."
+        }
+      },
+      "additionalProperties": false,
+      "description": "Built structure (interiors and courtyards)."
+    },
+    "lighting": {
+      "type": "object",
+      "properties": {
+        "time_of_day": {
+          "type": "string",
+          "enum": [
+            "dawn",
+            "day",
+            "dusk",
+            "night",
+            "void"
+          ],
+          "default": "dusk",
+          "description": "Sun/sky preset. void is a black sky with no sun."
+        },
+        "ambient_color": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "description": "Fill-light colour."
+        },
+        "ambient_energy": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 2.0,
+          "default": 0.4,
+          "description": "Fill-light strength."
+        },
+        "sun_color": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "description": "Override the sun/moon colour."
+        },
+        "sun_energy": {
+          "type": "number",
+          "minimum": -1.0,
+          "maximum": 3.0,
+          "default": -1.0,
+          "description": "Override sun/moon brightness; -1 uses the preset."
+        },
+        "sky_top_color": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "description": "Sky zenith colour."
+        },
+        "sky_horizon_color": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "description": "Sky horizon colour."
+        },
+        "lights": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "candle",
+                  "lamp",
+                  "fire",
+                  "glow",
+                  "shaft"
+                ],
+                "default": "candle",
+                "description": "candle/lamp/fire are warm point lights, glow is a coloured point light, shaft is a beam from above."
+              },
+              "position": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3,
+                "description": "Optional [x, height, z]; omitted lights are spread along the space."
+              },
+              "color": {
+                "type": "string",
+                "pattern": "^#[0-9a-fA-F]{6}$",
+                "description": "Optional colour #rrggbb."
+              },
+              "energy": {
+                "type": "number",
+                "minimum": -1.0,
+                "maximum": 8.0,
+                "default": -1.0,
+                "description": "Brightness; -1 uses the kind's preset."
+              },
+              "range": {
+                "type": "number",
+                "minimum": 0.5,
+                "maximum": 30.0,
+                "default": 6.0,
+                "description": "Reach in metres."
+              },
+              "flicker": {
+                "type": "number",
+                "minimum": 0.0,
+                "maximum": 1.0,
+                "default": 0.2,
+                "description": "0 steady, 1 guttering."
+              }
+            },
+            "additionalProperties": false,
+            "description": "An extra light source."
+          },
+          "maxItems": 12,
+          "description": "Extra point lights (budget 12 including lit objects)."
+        }
+      },
+      "additionalProperties": false,
+      "description": "Lighting."
+    },
+    "weather": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "none",
+            "rain",
+            "drizzle",
+            "storm",
+            "snow",
+            "ash",
+            "dust",
+            "leaves"
+          ],
+          "default": "none",
+          "description": "Precipitation or airborne particles."
+        },
+        "intensity": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 1.0,
+          "default": 0.5,
+          "description": "0..1."
+        },
+        "through_roof": {
+          "type": "boolean",
+          "default": true,
+          "description": "Interiors: let precipitation fall through roof holes."
+        }
+      },
+      "additionalProperties": false,
+      "description": "Weather."
+    },
+    "atmosphere": {
+      "type": "object",
+      "properties": {
+        "fog_density": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 0.2,
+          "default": 0.02,
+          "description": "0 clear, 0.05 thick, 0.2 opaque."
+        },
+        "fog_color": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "description": "Fog colour."
+        },
+        "saturation": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 2.0,
+          "default": 1.0,
+          "description": "Colour saturation."
+        },
+        "contrast": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 1.5,
+          "default": 1.0,
+          "description": "Contrast."
+        },
+        "tint": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "description": "Whole-screen colour tint."
+        },
+        "sound": {
+          "type": "string",
+          "enum": [
+            "none",
+            "rain",
+            "wind",
+            "fire",
+            "drone",
+            "breath",
+            "tick"
+          ],
+          "default": "none",
+          "description": "Ambient loop."
+        },
+        "sound_volume": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 1.0,
+          "default": 0.5,
+          "description": "Ambient loop volume."
+        }
+      },
+      "additionalProperties": false,
+      "description": "Air, colour grading and ambience."
+    },
+    "objects": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "statue",
+              "pew",
+              "altar",
+              "column",
+              "broken_pillar",
+              "candle",
+              "candelabra",
+              "chandelier",
+              "lantern",
+              "lamp_post",
+              "bonfire",
+              "tree_bare",
+              "tree_leafy",
+              "tree_pine",
+              "rock",
+              "bench",
+              "table",
+              "well",
+              "fence",
+              "gravestone",
+              "crate",
+              "barrel",
+              "swing",
+              "boat",
+              "rubble",
+              "fountain",
+              "door",
+              "mirror",
+              "chair",
+              "bed",
+              "armchair",
+              "bookshelf",
+              "wardrobe",
+              "grandfather_clock"
+            ],
+            "description": "Object type (whitelisted)."
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 48,
+            "description": "Optional display name, e.g. 'weeping angel'."
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 40,
+            "default": 1,
+            "description": "How many instances to place."
+          },
+          "placement": {
+            "type": "string",
+            "enum": [
+              "scatter",
+              "explicit",
+              "rows",
+              "ring",
+              "along_walls",
+              "center",
+              "path"
+            ],
+            "default": "scatter",
+            "description": "scatter: random free spots; rows: in rows facing the far end (pews, orchards); ring: circle facing the centre; along_walls: lining the perimeter facing in; center: at the middle; path: along the walk from spawn to the far end; explicit: at `position`."
+          },
+          "position": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "Metres from the layout centre: [x, height above floor, z]. -z is the far end, +z is behind the spawn. Only used with placement 'explicit' (or as the centre of a ring)."
+          },
+          "rotation_y": {
+            "type": "number",
+            "minimum": -360.0,
+            "maximum": 360.0,
+            "default": 0.0,
+            "description": "Extra rotation around the vertical axis in degrees."
+          },
+          "scale": {
+            "type": "number",
+            "minimum": 0.2,
+            "maximum": 4.0,
+            "default": 1.0,
+            "description": "Uniform size multiplier (ignored for Victorian furniture)."
+          },
+          "material": {
+            "type": "string",
+            "enum": [
+              "default",
+              "stone",
+              "marble",
+              "brick",
+              "plaster",
+              "wood",
+              "dark_wood",
+              "metal",
+              "rust",
+              "concrete",
+              "tile",
+              "grass",
+              "dirt",
+              "mud",
+              "sand",
+              "snow",
+              "ice",
+              "water",
+              "moss",
+              "fabric",
+              "bone",
+              "glass_dark",
+              "gold",
+              "victorian_wallpaper",
+              "victorian_floor",
+              "victorian_mahogany",
+              "victorian_rug"
+            ],
+            "default": "default",
+            "description": "Surface material."
+          },
+          "color": {
+            "type": "string",
+            "pattern": "^#[0-9a-fA-F]{6}$",
+            "description": "Optional tint as #rrggbb."
+          },
+          "anchored": {
+            "type": "boolean",
+            "default": false,
+            "description": "If true the object never drifts when the memory destabilises."
+          },
+          "interaction": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "inspect",
+                  "none",
+                  "toggle_light",
+                  "open",
+                  "sound",
+                  "pick_up"
+                ],
+                "default": "inspect",
+                "description": "What pressing E on the object does. toggle_light only works on light objects, open on door/crate."
+              },
+              "prompt": {
+                "type": "string",
+                "maxLength": 48,
+                "description": "Short verb phrase under the crosshair, e.g. 'Touch the statue'."
+              },
+              "message": {
+                "type": "string",
+                "maxLength": 300,
+                "description": "Narrated when interacting. Second person, past or present tense."
+              },
+              "altered_message": {
+                "type": "string",
+                "maxLength": 300,
+                "description": "Used instead of message after the wristwatch has been wound."
+              },
+              "sound": {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "rain",
+                  "wind",
+                  "fire",
+                  "drone",
+                  "breath",
+                  "tick"
+                ],
+                "default": "none",
+                "description": "Sound played by the 'sound' interaction."
+              }
+            },
+            "additionalProperties": false,
+            "description": "Optional interaction. Defaults to inspect with a generic description."
+          },
+          "behaviors": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "watch_player",
+                "sway",
+                "bob",
+                "flicker",
+                "slow_turn"
+              ]
+            },
+            "maxItems": 4,
+            "uniqueItems": true,
+            "description": "Ambient behaviours: watch_player (turns to face the player while unseen), sway, bob (floats), flicker (lights or the object itself), slow_turn."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "kind"
+        ],
+        "description": "A group of objects of one kind."
+      },
+      "maxItems": 48,
+      "description": "Object groups (max 48 entries, 300 instances in total)."
+    },
+    "instability": {
+      "type": "object",
+      "properties": {
+        "rate": {
+          "type": "number",
+          "minimum": 0.25,
+          "maximum": 4.0,
+          "default": 1.0,
+          "description": "How fast the memory decays relative to the default."
+        },
+        "collapse": {
+          "type": "boolean",
+          "default": true,
+          "description": "Whether the memory collapses when fully unstable."
+        },
+        "max_level": {
+          "type": "number",
+          "minimum": 0.2,
+          "maximum": 1.0,
+          "default": 1.0,
+          "description": "Ceiling of the instability level."
+        }
+      },
+      "additionalProperties": false,
+      "description": "Decay of the memory over time."
+    },
+    "spawn": {
+      "type": "object",
+      "properties": {
+        "position": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3,
+          "description": "Where the player appears [x, height, z]; omit for the near end."
+        },
+        "facing_deg": {
+          "type": "number",
+          "minimum": -360.0,
+          "maximum": 360.0,
+          "default": 0.0,
+          "description": "Initial yaw in degrees; 0 looks toward -z (the far end)."
+        }
+      },
+      "additionalProperties": false,
+      "description": "Player entry point."
+    }
+  },
+  "additionalProperties": false,
+  "description": "A generated, explorable memory.",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "res://schemas/memory_scene.schema.json",
+  "title": "Memory scene specification v1",
+  "required": [
+    "schema_version",
+    "title",
+    "layout",
+    "objects"
+  ]
+}

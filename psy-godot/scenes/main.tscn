@@ -17,6 +17,8 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/debug_overlay.tscn" id="15_debug"]
 [ext_resource type="Script" path="res://scripts/integrations/voice_agent_registry.gd" id="16_voices"]
 [ext_resource type="Script" path="res://scripts/integrations/null_telephony_bridge.gd" id="17_phone"]
+[ext_resource type="Script" path="res://scripts/memory/memory_system.gd" id="18_memory"]
+[ext_resource type="PackedScene" path="res://scenes/ui/memory_dev_panel.tscn" id="19_memory_panel"]
 
 [node name="Main" type="Node"]
 script = ExtResource("1_main")
@@ -53,6 +55,14 @@ overlay = NodePath("../BlinkOverlay")
 
 [node name="DebugOverlay" parent="." node_paths=PackedStringArray("director") instance=ExtResource("15_debug")]
 director = NodePath("../PerceptionDirector")
+
+[node name="MemorySystem" type="Node" parent="." node_paths=PackedStringArray("world_manager", "blink_controller")]
+script = ExtResource("18_memory")
+world_manager = NodePath("../WorldManager")
+blink_controller = NodePath("../BlinkController")
+
+[node name="MemoryDevPanel" parent="." node_paths=PackedStringArray("memory_system") instance=ExtResource("19_memory_panel")]
+memory_system = NodePath("../MemorySystem")
 
 [node name="Integrations" type="Node" parent="."]
 

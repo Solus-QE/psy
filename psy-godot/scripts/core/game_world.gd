@@ -8,6 +8,9 @@ extends Node3D
 ## Optional Marker3D used for the first entry. Override get_spawn_transform()
 ## for computed spawns (e.g. terrain height).
 @export var spawn_point: Marker3D
+## When true, the player is turned to the spawn's facing on the first entry
+## (worlds without a saved position). Generated memories use this.
+@export var orient_on_first_entry: bool = false
 
 var player: Player
 

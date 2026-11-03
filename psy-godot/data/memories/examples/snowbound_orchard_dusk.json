@@ -1,0 +1,51 @@
+{
+	"schema_version": 1,
+	"title": "The Orchard Under Snow",
+	"source_description": "I remember my grandmother's orchard at dusk in winter: bare apple trees in rows, snow falling, a swing moving on its own, lanterns along the path and an old well at the bottom of the hill.",
+	"seed": 2207,
+	"mood": "nostalgic",
+	"layout": { "kind": "field", "size": [72, 30, 72], "terrain": "hills", "ground_material": "snow" },
+	"lighting": {
+		"time_of_day": "dusk",
+		"ambient_color": "#5a5470",
+		"ambient_energy": 0.55,
+		"sun_color": "#ffb07a",
+		"sun_energy": 0.9,
+		"sky_top_color": "#1d2340",
+		"sky_horizon_color": "#e08a5a"
+	},
+	"weather": { "kind": "snow", "intensity": 0.6 },
+	"atmosphere": {
+		"fog_density": 0.025,
+		"fog_color": "#b8b4c4",
+		"saturation": 0.9,
+		"tint": "#fff0e0",
+		"sound": "wind",
+		"sound_volume": 0.45
+	},
+	"objects": [
+		{ "kind": "tree_bare", "name": "apple tree", "count": 20, "placement": "rows", "material": "dark_wood",
+		  "behaviors": ["sway"],
+		  "interaction": { "type": "inspect", "message": "An apple tree. One frozen apple is still hanging on, exactly where you left it." } },
+		{ "kind": "fence", "count": 14, "placement": "along_walls", "material": "wood", "color": "#8a8580" },
+		{ "kind": "swing", "placement": "explicit", "position": [7, 0, 18], "rotation_y": 20, "behaviors": ["sway"],
+		  "interaction": { "type": "inspect", "prompt": "Stop the swing",
+		    "message": "You catch the seat. It is warm, as if someone just got off.",
+		    "altered_message": "You catch the seat. It keeps swinging, with you holding it." } },
+		{ "kind": "lantern", "count": 5, "placement": "path",
+		  "interaction": { "type": "toggle_light", "message": "The wick catches on the first try. It always did, here." } },
+		{ "kind": "well", "placement": "explicit", "position": [-9, 0, -16],
+		  "interaction": { "type": "sound", "sound": "breath", "prompt": "Lean over the well",
+		    "message": "Far below, something breathes in time with you." } },
+		{ "kind": "bench", "placement": "explicit", "position": [-4, 0, 22], "rotation_y": 160 },
+		{ "kind": "rock", "count": 8, "placement": "scatter", "material": "stone", "color": "#d8dce6" },
+		{ "kind": "crate", "name": "apple crate", "count": 2, "placement": "scatter",
+		  "interaction": { "type": "open", "message": "Empty, except for the smell of apples and a child's mitten." } },
+		{ "kind": "gravestone", "name": "small grave", "placement": "explicit", "position": [-15, 0, -24], "scale": 0.7,
+		  "interaction": { "type": "inspect", "message": "A small stone with no name. You know whose it is." } },
+		{ "kind": "bed", "placement": "explicit", "position": [12, 0, -22], "rotation_y": 35,
+		  "interaction": { "type": "inspect", "message": "Your bed, out in the snow. The sheets are turned down." } }
+	],
+	"instability": { "rate": 1.0, "collapse": true },
+	"spawn": { "facing_deg": 0 }
+}

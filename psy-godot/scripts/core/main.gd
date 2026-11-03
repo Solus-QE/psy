@@ -14,10 +14,15 @@ func _ready() -> void:
 	world_manager.setup(player)
 	player.prompt_changed.connect(hud.set_prompt)
 	capture_mouse()
-	if "--smoke-test" in OS.get_cmdline_user_args():
+	var args := OS.get_cmdline_user_args()
+	if "--smoke-test" in args:
 		var test: Node = load("res://tests/smoke_test.gd").new()
 		test.name = "SmokeTest"
 		add_child(test)
+	elif "--memory-test" in args:
+		var mtest: Node = load("res://tests/memory_test.gd").new()
+		mtest.name = "MemoryTest"
+		add_child(mtest)
 	_wake_up()
 
 

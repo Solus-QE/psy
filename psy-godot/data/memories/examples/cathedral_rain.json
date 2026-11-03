@@ -1,0 +1,64 @@
+{
+	"schema_version": 1,
+	"title": "The Cathedral Where It Rained Inside",
+	"source_description": "I remember wandering through an abandoned cathedral while rain fell through the ceiling and statues watched me.",
+	"seed": 1311,
+	"mood": "dread",
+	"layout": { "kind": "hall", "size": [22, 14, 46] },
+	"architecture": {
+		"style": "gothic",
+		"wall_material": "stone",
+		"floor_material": "tile",
+		"roof": { "kind": "broken", "material": "stone", "holes": 0.38 },
+		"columns": { "rows": 2, "per_row": 7, "material": "marble" },
+		"windows": { "per_side": 5, "style": "arched", "stained": true, "glow_color": "#6a3a8c" }
+	},
+	"lighting": {
+		"time_of_day": "dusk",
+		"ambient_color": "#3a3e4c",
+		"ambient_energy": 0.35,
+		"sun_color": "#9aa6c0",
+		"sun_energy": 0.7,
+		"sky_top_color": "#1c1f2a",
+		"sky_horizon_color": "#55596a",
+		"lights": [
+			{ "kind": "shaft", "position": [0, 0, -18], "color": "#b9c4ff", "energy": 5 }
+		]
+	},
+	"weather": { "kind": "rain", "intensity": 0.85, "through_roof": true },
+	"atmosphere": {
+		"fog_density": 0.035,
+		"fog_color": "#5b6070",
+		"saturation": 0.85,
+		"contrast": 1.05,
+		"tint": "#d8dcf0",
+		"sound": "drone",
+		"sound_volume": 0.3
+	},
+	"objects": [
+		{ "kind": "pew", "count": 14, "placement": "rows", "material": "dark_wood",
+		  "interaction": { "type": "inspect", "message": "Rainwater has pooled in the seat. Someone's prayer book is open to a blank page." } },
+		{ "kind": "statue", "name": "weeping saint", "count": 8, "placement": "ring", "material": "marble",
+		  "behaviors": ["watch_player"],
+		  "interaction": { "type": "inspect", "prompt": "Look at the saint",
+		    "message": "Its head is turned toward the place you were standing a moment ago.",
+		    "altered_message": "It is closer than it was. You did not hear it move." } },
+		{ "kind": "altar", "placement": "explicit", "position": [0, 0, -19], "anchored": true,
+		  "interaction": { "type": "inspect", "message": "Wax has run down the front of the altar and set like tears. The cloth is dry. Only the cloth." } },
+		{ "kind": "candelabra", "placement": "explicit", "position": [-3, 0, -18.5], "behaviors": ["flicker"],
+		  "interaction": { "type": "toggle_light", "message": "The flames bend toward your hand." } },
+		{ "kind": "candelabra", "placement": "explicit", "position": [3, 0, -18.5], "behaviors": ["flicker"],
+		  "interaction": { "type": "toggle_light" } },
+		{ "kind": "candle", "count": 6, "placement": "along_walls", "behaviors": ["flicker"],
+		  "interaction": { "type": "toggle_light" } },
+		{ "kind": "chandelier", "placement": "center", "behaviors": ["sway"],
+		  "interaction": { "type": "inspect", "message": "It turns very slowly, though there is no wind in here. Only rain." } },
+		{ "kind": "broken_pillar", "count": 2, "placement": "scatter" },
+		{ "kind": "rubble", "count": 4, "placement": "scatter" },
+		{ "kind": "grandfather_clock", "placement": "explicit", "position": [-7, 0, 16], "rotation_y": 180,
+		  "interaction": { "type": "sound", "sound": "tick", "prompt": "Listen to the clock",
+		    "message": "The clock from your bedroom. It is ticking backwards." } }
+	],
+	"instability": { "rate": 1.0, "collapse": true },
+	"spawn": { "facing_deg": 0 }
+}

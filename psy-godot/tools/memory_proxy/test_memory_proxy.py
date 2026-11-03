@@ -1,0 +1,182 @@
+"""Tests for memory_proxy.py against a fake OpenAI-compatible upstream.
+
+    python3 -m unittest discover -s tools/memory_proxy -p "test_*.py"
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+import threading
+import unittest
+import urllib.error
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import memory_proxy as mp  # noqa: E402
+
+SECRET = "sk-test-SECRET-should-never-leak"
+SPEC = {"schema_version": 1, "title": "Test", "layout": {"kind": "hall"}, "objects": [{"kind": "statue", "count": 3}]}
+
+
+class FakeUpstream:
+    """Replies to /chat/completions with queued (status, body) pairs and records requests."""
+
+    def __init__(self):
+        self.replies: list[tuple[int, dict | str]] = []
+        self.requests: list[dict] = []
+        self.headers: list[dict] = []
+        outer = self
+
+        class H(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                outer.requests.append(body)
+                outer.headers.append(dict(self.headers))
+                status, reply = outer.replies.pop(0) if outer.replies else (500, {"error": "no reply queued"})
+                data = (reply if isinstance(reply, str) else json.dumps(reply)).encode()
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.url = f"http://127.0.0.1:{self.server.server_address[1]}"
+
+    def chat(self, content: str, model: str = "fake/model") -> tuple[int, dict]:
+        return 200, {"model": model, "choices": [{"message": {"role": "assistant", "content": content}}]}
+
+    def close(self):
+        self.server.shutdown()
+        self.server.server_close()
+
+
+class ProxyTest(unittest.TestCase):
+    def setUp(self):
+        self.up = FakeUpstream()
+        self.cfg = mp.Config(base_url=self.up.url, api_key=SECRET, model="fake/model", timeout=5,
+                             schema=mp.load_schema())
+        self.proxy = mp.make_server(self.cfg, "127.0.0.1", 0)
+        threading.Thread(target=self.proxy.serve_forever, daemon=True).start()
+        self.url = f"http://127.0.0.1:{self.proxy.server_address[1]}"
+
+    def tearDown(self):
+        self.proxy.shutdown()
+        self.proxy.server_close()
+        self.up.close()
+
+    def post(self, payload, raw: bytes | None = None) -> tuple[int, dict, str]:
+        data = raw if raw is not None else json.dumps(payload).encode()
+        req = urllib.request.Request(self.url + "/v1/memory", data=data, method="POST",
+                                     headers={"Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=10) as r:
+                text = r.read().decode()
+                return r.status, json.loads(text), text
+        except urllib.error.HTTPError as e:
+            with e:
+                text = e.read().decode()
+            return e.code, json.loads(text), text
+
+    def test_success_uses_schema_and_key(self):
+        self.up.replies.append(self.up.chat(json.dumps(SPEC)))
+        status, body, text = self.post({"description": "a cathedral with statues"})
+        self.assertEqual(status, 200)
+        self.assertTrue(body["ok"])
+        self.assertEqual(body["spec"]["title"], "Test")
+        self.assertEqual(body["spec"]["source_description"], "a cathedral with statues")
+        sent = self.up.requests[0]
+        self.assertEqual(sent["response_format"]["type"], "json_schema")
+        self.assertIn("objects", sent["response_format"]["json_schema"]["schema"]["properties"])
+        self.assertEqual(self.up.headers[0]["Authorization"], f"Bearer {SECRET}")
+        self.assertNotIn(SECRET, text)
+
+    def test_fenced_json_is_extracted(self):
+        self.up.replies.append(self.up.chat("Here you go:\n```json\n" + json.dumps(SPEC) + "\n```"))
+        status, body, _ = self.post({"description": "x"})
+        self.assertEqual(status, 200)
+        self.assertEqual(body["spec"]["layout"]["kind"], "hall")
+
+    def test_invalid_json_gets_one_correction_round(self):
+        self.up.replies.append(self.up.chat("{ not json"))
+        self.up.replies.append(self.up.chat(json.dumps(SPEC)))
+        status, body, _ = self.post({"description": "x"})
+        self.assertEqual(status, 200)
+        self.assertEqual(len(self.up.requests), 2)
+        self.assertIn("not a single valid JSON object", self.up.requests[1]["messages"][-1]["content"])
+
+    def test_twice_invalid_json_fails_cleanly(self):
+        self.up.replies += [self.up.chat("nope"), self.up.chat("still nope")]
+        status, body, _ = self.post({"description": "x"})
+        self.assertEqual(status, 502)
+        self.assertFalse(body["ok"])
+
+    def test_json_schema_unsupported_falls_back_to_json_object(self):
+        self.up.replies.append((400, {"error": {"message": "response_format json_schema is not supported"}}))
+        self.up.replies.append(self.up.chat(json.dumps(SPEC)))
+        status, body, _ = self.post({"description": "x"})
+        self.assertEqual(status, 200)
+        self.assertEqual(self.up.requests[1]["response_format"], {"type": "json_object"})
+
+    def test_upstream_error_never_leaks_key(self):
+        self.up.replies.append((401, {"error": f"bad key {SECRET}"}))
+        status, body, text = self.post({"description": "x"})
+        self.assertEqual(status, 502)
+        self.assertFalse(body["ok"])
+        self.assertNotIn(SECRET, text)
+        self.assertIn("[redacted]", body["error"])
+
+    def test_bad_requests(self):
+        self.assertEqual(self.post({"description": ""})[0], 400)
+        self.assertEqual(self.post({"nope": 1})[0], 400)
+        self.assertEqual(self.post(None, raw=b"{not json")[0], 400)
+        self.assertEqual(self.post({"description": "x" * (mp.MAX_REQUEST_BYTES + 10)})[0], 413)
+        self.assertEqual(len(self.up.requests), 0)
+
+    def test_oversized_spec_rejected(self):
+        big = dict(SPEC, title="t", padding="x" * (mp.MAX_SPEC_BYTES + 1))
+        self.up.replies.append(self.up.chat(json.dumps(big)))
+        self.assertEqual(self.post({"description": "x"})[0], 502)
+
+    def test_mock_mode_and_health(self):
+        self.cfg.mock = True
+        status, body, _ = self.post({"description": "an abandoned cathedral in the rain"})
+        self.assertEqual(status, 200)
+        self.assertEqual(body["model"], "mock:cathedral_rain.json")
+        self.assertEqual(len(self.up.requests), 0)
+        with urllib.request.urlopen(self.url + "/health", timeout=5) as r:
+            self.assertTrue(json.loads(r.read())["mock"])
+
+    def test_extract_json_helper(self):
+        self.assertEqual(mp.extract_json('{"a": 1}')[0], {"a": 1})
+        self.assertEqual(mp.extract_json('text {"a": 1} text')[0], {"a": 1})
+        self.assertIsNone(mp.extract_json("[1, 2]")[0])
+        self.assertIsNone(mp.extract_json("")[0])
+
+
+class EnvFileTest(unittest.TestCase):
+    def test_parsing_and_precedence(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / ".env"
+            f.write_text('# comment\n\nexport OPENROUTER_API_KEY="sk-abc"\nMEMORY_LLM_MODEL=a/b # note\n'
+                         "MEMORY_LLM_REFERER='x y'\nnot a line\nMEMORY_LLM_TIMEOUT=30\n")
+            env = {"MEMORY_LLM_TIMEOUT": "99"}
+            loaded = mp.load_env_file(f, env)
+            self.assertEqual(env["OPENROUTER_API_KEY"], "sk-abc")
+            self.assertEqual(env["MEMORY_LLM_MODEL"], "a/b")
+            self.assertEqual(env["MEMORY_LLM_REFERER"], "x y")
+            self.assertEqual(env["MEMORY_LLM_TIMEOUT"], "99")  # real env wins
+            self.assertNotIn("MEMORY_LLM_TIMEOUT", loaded)
+            self.assertEqual(mp.load_env_file(Path(d) / "missing", env), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

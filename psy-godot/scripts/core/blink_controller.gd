@@ -5,6 +5,8 @@ extends Node
 
 signal blink_started
 signal blink_finished(shifted: bool)
+## Emitted after request_transition() reopens the eyes.
+signal transition_finished
 
 @export var overlay: BlinkOverlay
 
@@ -44,3 +46,25 @@ func _run_blink() -> void:
 	busy = false
 	_cooldown_until = Time.get_ticks_msec() / 1000.0 + cfg.blink_cooldown
 	blink_finished.emit(shifted)
+
+
+## A slow, deliberate blink that runs `action` while the eyes are closed
+## instead of resolving a normal blink (no entity approach, no world cycle).
+## Used to step into and out of generated memories. Returns false if busy.
+func request_transition(action: Callable, close_time: float = 0.7, hold_time: float = 0.45,
+		open_time: float = 1.3) -> bool:
+	if not can_blink():
+		return false
+	_run_transition(action, close_time, hold_time, open_time)
+	return true
+
+
+func _run_transition(action: Callable, close_time: float, hold_time: float, open_time: float) -> void:
+	busy = true
+	await overlay.close(close_time)
+	action.call()
+	await get_tree().create_timer(hold_time).timeout
+	await overlay.open(open_time)
+	busy = false
+	_cooldown_until = Time.get_ticks_msec() / 1000.0 + GameState.config.blink_cooldown
+	transition_finished.emit()

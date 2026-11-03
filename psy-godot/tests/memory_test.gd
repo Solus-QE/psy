@@ -1,0 +1,634 @@
+extends Node
+## Automated validation of the Milestone 2 memory system.
+##   godot --headless --path . -- --memory-test
+##   godot --path . -- --memory-test --screenshots=/abs/dir   (needs a GPU/display)
+## Covers: schema validation and graceful failure (malformed/hostile/fuzzed
+## input), schema export drift, the offline generator, building and exploring
+## both example memories (spawn, floor, walking, wall collision, content vs
+## spec, interaction, behaviours), instability (ramp, freeze outside, collapse),
+## the memory <-> plains blink loop, and the ending lockout.
+## Exits 0 on success, 1 on failure.
+
+const EXAMPLES := ["cathedral_rain.json", "snowbound_orchard_dusk.json"]
+const SAMPLE := "I remember wandering through an abandoned cathedral while rain fell through the ceiling and statues watched me."
+
+var _main: Node
+var _shots_dir: String = ""
+var _failures: PackedStringArray = []
+var _shot_index: int = 0
+var _player: Player
+var _ms: MemorySystem
+var _bc: BlinkController
+var _last_narration: String = ""
+## Each test section marks itself done on its last line; a runtime error
+## aborts the section and its marker is missing, which fails the run.
+var _completed: Dictionary = {}
+
+
+func _ready() -> void:
+	_main = get_parent()
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--screenshots="):
+			_shots_dir = arg.trim_prefix("--screenshots=")
+	if DisplayServer.get_name() == "headless":
+		_shots_dir = ""
+	if _shots_dir != "":
+		DirAccess.make_dir_recursive_absolute(_shots_dir)
+	_run.call_deferred()
+
+
+func _check(cond: bool, what: String) -> bool:
+	if cond:
+		print("  ok   ", what)
+	else:
+		print("  FAIL ", what)
+		_failures.append(what)
+	return cond
+
+
+func _wait(seconds: float) -> void:
+	await get_tree().create_timer(seconds).timeout
+
+
+func _physics_frames(n: int) -> void:
+	for i in n:
+		await get_tree().physics_frame
+
+
+func _shot(label: String) -> void:
+	if _shots_dir == "":
+		return
+	await RenderingServer.frame_post_draw
+	var img := get_viewport().get_texture().get_image()
+	_shot_index += 1
+	var path := "%s/%02d_%s.png" % [_shots_dir, _shot_index, label]
+	img.save_png(path)
+	print("  shot ", path)
+
+
+func _look_at(target: Vector3) -> void:
+	var d := target - _player.get_eye_position()
+	_player.set_look(atan2(-d.x, -d.z), atan2(d.y, Vector2(d.x, d.z).length()))
+
+
+func _blink() -> void:
+	while not _bc.can_blink():
+		await get_tree().process_frame
+	_bc.request_blink()
+	await _bc.blink_finished
+
+
+## Waits for the eye-close transition to finish (or `limit` seconds).
+func _await_transition(limit: float = 8.0) -> void:
+	var t := 0.0
+	await get_tree().process_frame
+	while (_bc.busy or t < 0.05) and t < limit:
+		await get_tree().process_frame
+		t += get_process_delta_time()
+
+
+func _slow_profile() -> MemoryInstabilityProfile:
+	var p := MemoryInstabilityProfile.new()
+	p.grace_seconds = 10000.0
+	return p
+
+
+func _fast_profile() -> MemoryInstabilityProfile:
+	var p := MemoryInstabilityProfile.new()
+	p.grace_seconds = 0.5
+	p.ramp_seconds = 5.0
+	p.curve_exponent = 1.0
+	p.collapse_hold_seconds = 1.0
+	return p
+
+
+func _run() -> void:
+	print("[MemoryTest] start")
+	_player = _main.player
+	_ms = _main.get_node("MemorySystem")
+	_bc = _main.blink_controller
+	_player.look_enabled = false
+	GameState.narration.connect(func(t: String, _d: float) -> void: _last_narration = t)
+	while GameState.phase == GameState.Phase.AWAKENING:
+		await get_tree().process_frame
+
+	print("-- validation")
+	_test_validator()
+	_test_schema_file()
+	_test_fuzz()
+	print("-- offline generator")
+	_test_heuristic()
+	print("-- LLM client")
+	await _test_llm_client()
+	_ms.profile_override = _slow_profile()
+	for ex: String in EXAMPLES:
+		print("-- explore ", ex)
+		await _test_explore(ex)
+	print("-- heuristic memory, end to end")
+	await _test_heuristic_world()
+	print("-- dev panel")
+	await _test_dev_panel()
+	print("-- blink loop + instability")
+	await _test_blink_loop_and_instability()
+	print("-- ending lockout")
+	await _test_ending_lockout()
+	var sections := ["validator", "schema_file", "fuzz", "heuristic", "llm_client", "explore_" + EXAMPLES[0], "explore_" + EXAMPLES[1],
+		"heuristic_world", "dev_panel", "blink_loop", "ending"]
+	for sec: String in sections:
+		_check(_completed.has(sec), "section '%s' ran to completion" % sec)
+
+	if _failures.is_empty():
+		print("[MemoryTest] PASSED")
+		get_tree().quit(0)
+	else:
+		print("[MemoryTest] FAILED (%d): %s" % [_failures.size(), ", ".join(_failures)])
+		get_tree().quit(1)
+
+
+# --- Validation ----------------------------------------------------------------------
+
+func _example_text(file: String) -> String:
+	return FileAccess.get_file_as_string(MemorySystem.EXAMPLES_DIR.path_join(file))
+
+
+func _test_validator() -> void:
+	for ex: String in EXAMPLES:
+		var r := MemorySpecValidator.validate(_example_text(ex))
+		_check(r.ok and r.warnings.is_empty(), "%s validates cleanly (%d warnings: %s)" % [ex, r.warnings.size(), " | ".join(r.warnings)])
+
+	var bad := MemorySpecValidator.validate("{ this is not json")
+	_check(not bad.ok and bad.errors[0].contains("JSON"), "malformed JSON is rejected with a parse error")
+	_check(not MemorySpecValidator.validate("[1, 2, 3]").ok, "non-object root is rejected")
+	_check(not MemorySpecValidator.validate({"schema_version": 7}).ok, "unsupported schema_version is rejected")
+	_check(not MemorySpecValidator.validate(42).ok, "a bare number is rejected")
+	var huge := "{\"title\": \"%s\"}" % "x".repeat(MemorySchema.MAX_JSON_BYTES + 10)
+	_check(not MemorySpecValidator.validate(huge).ok, "oversized JSON text is rejected")
+
+	var fenced := MemorySpecValidator.validate("Here is your memory:\n```json\n{\"schema_version\": 1, \"title\": \"x\"}\n```")
+	_check(fenced.ok and fenced.warnings.size() >= 1, "JSON wrapped in prose/code fences is recovered with a warning")
+
+	var types := MemorySpecValidator.validate({"schema_version": 1, "layout": "cathedral", "objects": "many",
+		"lighting": {"ambient_energy": "bright", "lights": {"kind": "candle"}}, "weather": {"intensity": NAN},
+		"mood": 5, "title": ["not", "a", "string"]})
+	_check(types.ok and types.spec.layout.kind == "field" and types.spec.objects.is_empty()
+			and is_equal_approx(types.spec.weather.intensity, 0.5) and types.spec.title == "Untitled memory",
+			"wrong types and NaN fall back to defaults (%d warnings)" % types.warnings.size())
+
+	var many: Array = []
+	for i in 60:
+		many.append({"kind": "rock", "count": 999})
+	var budget := MemorySpecValidator.validate({"schema_version": 1, "objects": many})
+	var total := 0
+	for o: Dictionary in budget.spec.objects:
+		total += int(o.count)
+	_check(budget.ok and budget.spec.objects.size() == MemorySchema.MAX_OBJECT_ENTRIES and total <= MemorySchema.MAX_TOTAL_INSTANCES,
+			"object budgets enforced (%d entries, %d instances)" % [budget.spec.objects.size(), total])
+
+	var kinds := MemorySpecValidator.validate({"schema_version": 1, "layout": {"kind": "Graveyard", "size": [500, -3, 2]},
+		"objects": [{"kind": "spaceship"}, {"kind": "Statues", "count": 2}, {"kind": "pine"},
+			{"kind": "res://scripts/core/main.gd"}, {"kind": "statue", "material": "res://icon.svg", "script": "OS.execute()",
+			"interaction": {"type": "toggle_light"}}, {"kind": "candle", "placement": "explicit"}]})
+	var got: Array = kinds.spec.objects.map(func(o: Dictionary) -> String: return o.kind)
+	_check(kinds.ok and got == ["statue", "tree_pine", "statue", "candle"], "unknown/path-like kinds dropped, aliases mapped (%s)" % str(got))
+	_check(kinds.spec.layout.kind == "courtyard" and kinds.spec.layout.size == [120.0, 2.5, 6.0], "layout alias + size clamped")
+	_check(kinds.spec.objects[2].material == "default" and kinds.spec.objects[2].interaction.type == "inspect",
+			"path-like material ignored, toggle_light on a statue downgraded to inspect")
+	_check(kinds.spec.objects[3].placement == "scatter", "explicit placement without a position falls back to scatter")
+	var long_title := MemorySpecValidator.validate({"schema_version": 1, "title": "y".repeat(1_000_000)})
+	_check(long_title.ok and long_title.spec.title.length() == 80, "1 MB string field is truncated")
+	_completed["validator"] = true
+
+
+func _test_schema_file() -> void:
+	var path := "res://schemas/memory_scene.schema.json"
+	var on_disk: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	var generated: Variant = JSON.parse_string(JSON.stringify(MemorySchema.to_json_schema()))
+	_check(on_disk is Dictionary and JSON.stringify(on_disk, "", true) == JSON.stringify(generated, "", true),
+			"schemas/memory_scene.schema.json matches MemorySchema (regenerate with tools/export_memory_schema.gd)")
+	var missing: Array = []
+	for k: String in MemorySchema.OBJECT_KINDS:
+		if not MemoryObjectLibrary.has_kind(k):
+			missing.append(k)
+	_check(missing.is_empty(), "every schema object kind has a builder %s" % str(missing))
+
+
+## Random hostile structures: the validator must never crash, and anything it
+## accepts must build.
+	_completed["schema_file"] = true
+
+
+func _test_fuzz() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 99
+	var keys := ["schema_version", "layout", "kind", "size", "objects", "count", "placement", "position", "lighting",
+		"lights", "weather", "atmosphere", "architecture", "roof", "holes", "interaction", "type", "behaviors",
+		"color", "material", "spawn", "instability", "rate", "terrain", "windows", "per_side", "columns", "rows"]
+	var accepted := 0
+	var built := 0
+	for i in 150:
+		var d := {"schema_version": 1} if rng.randf() < 0.85 else {}
+		for j in rng.randi_range(1, 10):
+			d[keys[rng.randi() % keys.size()]] = _rand_value(rng, keys, 3)
+		var r := MemorySpecValidator.validate(d)
+		if r.ok:
+			accepted += 1
+			if built < 25:
+				var w := MemoryWorldBuilder.build(MemorySpec.from_result(r), &"fuzz")
+				if w:
+					built += 1
+					w.free()
+	_check(accepted > 50 and built == 25, "fuzzed specs never crash validation; %d accepted, %d built" % [accepted, built])
+	_completed["fuzz"] = true
+
+
+func _rand_value(rng: RandomNumberGenerator, keys: Array, depth: int) -> Variant:
+	var pick := rng.randi() % (8 if depth > 0 else 5)
+	match pick:
+		0: return rng.randf_range(-1e6, 1e6)
+		1: return rng.randi_range(-5, 500)
+		2: return ["hall", "cave", "shore", "statue", "rain", "#ff00ff", "pew", "rows", "", "zzz"][rng.randi() % 10]
+		3: return rng.randf() < 0.5
+		4: return null
+		5:
+			var a: Array = []
+			for k in rng.randi_range(0, 6):
+				a.append(_rand_value(rng, keys, depth - 1))
+			return a
+		_:
+			var o := {}
+			for k in rng.randi_range(0, 6):
+				o[keys[rng.randi() % keys.size()]] = _rand_value(rng, keys, depth - 1)
+			return o
+
+
+func _test_heuristic() -> void:
+	var raw := HeuristicMemoryGenerator.build_spec(SAMPLE)
+	var r := MemorySpecValidator.validate(raw)
+	_check(r.ok, "heuristic spec validates (%d warnings)" % r.warnings.size())
+	var s := r.spec
+	var statue: Dictionary = {}
+	for o: Dictionary in s.objects:
+		if o.kind == "statue":
+			statue = o
+	_check(s.layout.kind == "hall" and s.architecture.roof.kind == "broken" and s.architecture.roof.holes > 0.0,
+			"cathedral sentence -> hall with a broken roof")
+	_check(s.weather.kind == "rain" and s.weather.through_roof, "rain falling through the roof")
+	_check(not statue.is_empty() and "watch_player" in statue.behaviors, "statues that watch the player")
+	var snow := MemorySpecValidator.validate(HeuristicMemoryGenerator.build_spec("A frozen lake at night with a rowboat and lanterns on the pier"))
+	_check(snow.ok and snow.spec.layout.kind == "shore" and snow.spec.lighting.time_of_day == "night" and snow.spec.weather.kind == "snow",
+			"a different sentence gives a different memory (shore, night, snow)")
+
+
+## The game-side LLM client must fail gracefully without a proxy. With
+## `--with-proxy=<url>` (e.g. the proxy in --mock mode) it also round-trips a
+## real HTTP request and builds the result.
+func _test_llm_client() -> void:
+	var dead := LlmMemoryGenerator.new("http://127.0.0.1:9/v1/memory")
+	dead.timeout_seconds = 5.0
+	var r: Dictionary = await dead.generate(SAMPLE, self)
+	_check(not r.ok and String(r.error).contains("unreachable"), "unreachable proxy -> clean error: %s" % String(r.error).left(70))
+	var bad := LlmMemoryGenerator.new("file:///etc/passwd")
+	r = await bad.generate(SAMPLE, self)
+	_check(not r.ok, "non-HTTP proxy URLs are refused")
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--with-proxy="):
+			var live := LlmMemoryGenerator.new(arg.trim_prefix("--with-proxy="))
+			r = await live.generate(SAMPLE, self)
+			_check(r.ok, "proxy round trip (%s)" % (r.source if r.ok else r.error))
+			if r.ok:
+				var v := MemorySpecValidator.validate(r.raw)
+				_check(v.ok, "proxy reply validates (%d warnings)" % v.warnings.size())
+				var w := MemoryWorldBuilder.build(MemorySpec.from_result(v), &"proxy")
+				_check(w != null and int(w.manifest.objects_total) > 0, "proxy reply builds a world")
+				if w:
+					w.free()
+	_completed["llm_client"] = true
+
+
+# --- Exploring a memory -------------------------------------------------------------
+	_completed["heuristic"] = true
+
+
+func _enter_through_painting() -> bool:
+	var portals := _ms.portals()
+	if not _check(not portals.is_empty() and portals[0].get_prompt() == MemorySystem.PORTAL_PROMPT, "the landscape painting offers a way in"):
+		return false
+	if GameState.current_world != GameState.WORLD_ROOM:
+		return false
+	# Stand in front of the painting and press E on it, like a player would.
+	var target := portals[0].global_position
+	_player.teleport(Vector3(target.x, 0.05, target.z + 1.4))
+	_look_at(target)
+	await _physics_frames(4)
+	_check(_player.interaction_ray.current == portals[0], "the crosshair finds the painting")
+	await _shot("room_painting_armed")
+	_player.interaction_ray.try_interact(_player)
+	await _await_transition()
+	return GameState.current_world == _ms.current.world_id
+
+
+func _test_explore(file: String) -> void:
+	var expected := MemorySpecValidator.validate(_example_text(file)).spec
+	var res := _ms.load_spec(_example_text(file))
+	if not _check(res.ok and _ms.current != null, "%s builds" % file):
+		return
+	var w := _ms.current
+	_check(_ms.is_portal_armed(), "loading arms the painting")
+	var entered: bool = await _enter_through_painting()
+	_check(entered, "studying the painting enters the memory")
+	_check(GameState.room_side_world() == w.world_id, "the memory replaces the room in the blink loop")
+	await _wait(0.8)
+	var m := w.manifest
+
+	# Spawn and floor.
+	_check(_player.is_on_floor(), "player stands on the memory's floor")
+	var space := _player.get_world_3d().direct_space_state
+	var down := PhysicsRayQueryParameters3D.create(_player.global_position + Vector3.UP, _player.global_position + Vector3.DOWN * 2.0)
+	down.exclude = [_player.get_rid()]
+	_check(not space.intersect_ray(down).is_empty(), "ground collision under the spawn")
+	await _shot("%s_spawn" % file.get_basename())
+
+	# Content corresponds to the specification.
+	_check(m.layout == expected.layout.kind and m.interior == MemorySchema.is_interior(expected.layout.kind), "layout is %s" % m.layout)
+	_check(int(m.placement_skipped) == 0, "every requested object was placed (skipped %d)" % m.placement_skipped)
+	var kinds := {}
+	for o: Dictionary in expected.objects:
+		kinds[o.kind] = int(kinds.get(o.kind, 0)) + int(o.count)
+	for k: String in kinds:
+		var built := w.objects_of_kind(k).size()
+		_check(built == kinds[k] and int(m.object_counts.get(k, 0)) == kinds[k], "%d × %s (built %d)" % [kinds[k], k, built])
+	_check(m.weather == expected.weather.kind and (expected.weather.kind == "none" or int(m.weather_emitters) > 0),
+			"weather '%s' has %d emitters" % [m.weather, m.weather_emitters])
+	if expected.architecture.roof.kind == "broken":
+		_check(int(m.roof_holes) > 0 and int(m.roof_tiles) > 0, "broken roof: %d tiles, %d holes" % [m.roof_tiles, m.roof_holes])
+	if int(expected.architecture.windows.per_side) > 0 and m.interior:
+		_check(int(m.windows) >= 2 * int(expected.architecture.windows.per_side), "%d windows" % m.windows)
+	_check(int(m.lights) > 0 and int(m.lights) <= MemorySchema.MAX_LIGHTS, "%d lights within budget" % m.lights)
+	var wanted_interactions := 0
+	for o: Dictionary in expected.objects:
+		if o.interaction.type != "none":
+			wanted_interactions += int(o.count)
+	_check(int(m.interactables) >= wanted_interactions, "%d interactables for %d interactive objects" % [m.interactables, wanted_interactions])
+	_check(w.env != null and w.instability != null, "environment and instability present")
+
+	# Walking.
+	var start := _player.global_position
+	_player.set_look(0.0, 0.0)
+	Input.action_press(&"move_forward")
+	await _wait(1.5)
+	Input.action_release(&"move_forward")
+	_check(_player.global_position.distance_to(start) > 1.0, "WASD walks through the memory (%.1f m)" % _player.global_position.distance_to(start))
+	_check(_player.global_position.y > start.y - 3.0, "player did not fall through the floor")
+
+	# Walls / boundary collision: run at the side wall for 3 s.
+	var hx := w.bounds_half.x
+	var z := w.spawn_transform.origin.z - 3.0
+	_player.teleport(Vector3(hx - 2.5, w.ground_height_at(hx - 2.5, z) + 0.3, z))
+	_player.set_look(-PI * 0.5, 0.0)
+	await _physics_frames(3)
+	Input.action_press(&"move_forward")
+	Input.action_press(&"sprint")
+	await _wait(3.0)
+	Input.action_release(&"move_forward")
+	Input.action_release(&"sprint")
+	_check(_player.global_position.x < hx + 0.05 and _player.global_position.x > hx - 3.5,
+			"the side wall stops the player (x=%.2f, wall at %.2f)" % [_player.global_position.x, hx])
+	await _shot("%s_wall" % file.get_basename())
+
+	# Interact with an object that has a non-default interaction.
+	var it: MemoryInteractable = null
+	for cand in w.interactables():
+		if cand.target and cand.target != w.entry_frame and cand.action in ["toggle_light", "sound", "open"]:
+			it = cand
+			break
+	if it == null:
+		for cand in w.interactables():
+			if cand.target and cand.target != w.entry_frame:
+				it = cand
+				break
+	if _check(it != null, "an interactive object exists"):
+		var obj := it.target
+		var center := it.global_position
+		var away := (w.spawn_transform.origin - obj.global_position)
+		away.y = 0.0
+		away = away.normalized() if away.length() > 0.1 else Vector3.BACK
+		var stand := obj.global_position + away * (obj.footprint + 0.9)
+		_player.teleport(Vector3(stand.x, w.ground_height_at(stand.x, stand.z) + 0.3, stand.z))
+		await _physics_frames(2)
+		_look_at(center)
+		await _physics_frames(4)
+		var hit := _player.interaction_ray.current
+		_check(hit == it, "the crosshair finds the %s (%s)" % [obj.kind, it.action])
+		var lit_before := obj.lit
+		var open_before := obj.is_open
+		_last_narration = ""
+		var uses := it.use_count
+		if hit == it:
+			_player.interaction_ray.try_interact(_player)
+		else:
+			it.interact(_player)
+		_check(it.use_count == uses + 1, "pressing E uses it")
+		match it.action:
+			"toggle_light": _check(obj.lit != lit_before and (obj.lights.is_empty() or obj.lights[0].visible == obj.lit), "toggle_light switched the flame")
+			"open": _check(obj.is_open != open_before, "open toggled")
+			_: _check(_last_narration != "" or it.message == "", "interaction narrated: '%s'" % _last_narration.left(50))
+		await _wait(0.5)
+		await _shot("%s_interact_%s" % [file.get_basename(), obj.kind])
+
+	# Behaviours.
+	var watchers: Array[MemoryObject] = []
+	var swayers: Array[MemoryObject] = []
+	for o in w.objects:
+		for b in o.behaviors:
+			if b is WatchPlayerBehavior:
+				watchers.append(o)
+			elif b is SwayBehavior and o.pivot:
+				swayers.append(o)
+	if not watchers.is_empty():
+		var o := watchers[0]
+		_player.teleport(Vector3(0, 0.05, 0))
+		_look_at(o.focus_point())
+		await _physics_frames(2)
+		var seen_yaw := o.yaw_offset
+		await _wait(0.6)
+		_check(is_equal_approx(seen_yaw, o.yaw_offset), "a watched statue stays still while you look at it")
+		# Turn your back on it.
+		_player.set_look(atan2(o.global_position.x, o.global_position.z), 0.0)
+		await _wait(1.2)
+		var to_player := _player.global_position - o.global_position
+		var facing := o.base_yaw + o.yaw_offset
+		var want := atan2(-to_player.x, -to_player.z)
+		_check(absf(wrapf(want - facing, -PI, PI)) < 0.35, "the statue turned to face you while unseen (error %.2f rad)" % absf(wrapf(want - facing, -PI, PI)))
+	if not swayers.is_empty():
+		_check(absf(swayers[0].pivot.rotation.x) + absf(swayers[0].pivot.rotation.z) > 0.0005, "%s sways" % swayers[0].kind)
+
+	# A wide view for the record.
+	_player.teleport(w.spawn_transform.origin)
+	_player.set_look(0.0, -0.05)
+	await _wait(0.4)
+	await _shot("%s_overview" % file.get_basename())
+	w.instability.set_level(0.75)
+	await _wait(0.5)
+	await _shot("%s_unstable" % file.get_basename())
+	w.instability.set_level(0.0)
+
+	# Leave (dev abandon) -> room restored.
+	var id := w.world_id
+	_ms.leave()
+	await _await_transition()
+	await _physics_frames(2)
+	_check(GameState.current_world == GameState.WORLD_ROOM and GameState.room_side_world() == GameState.WORLD_ROOM,
+			"leaving returns to the Victorian room")
+	_check(not _main.world_manager.has_world(id) and not _ms.is_portal_armed(), "the memory was released and the painting restored")
+	await _wait(0.3)
+	var portals := _ms.portals()
+	_check(not portals.is_empty() and portals[0].get_prompt() == "Study the painting", "painting prompt restored")
+	_completed["explore_" + file] = true
+
+
+func _test_heuristic_world() -> void:
+	var raw := HeuristicMemoryGenerator.build_spec(SAMPLE)
+	var res := _ms.load_spec(raw)
+	if not _check(res.ok, "heuristic cathedral builds"):
+		return
+	var m := _ms.current.manifest
+	_check(m.layout == "hall" and int(m.roof_holes) > 0 and int(m.object_counts.get("statue", 0)) > 0
+			and int(m.object_counts.get("pew", 0)) > 0 and int(m.weather_emitters) > 0,
+			"generated cathedral has holes in the roof, statues, pews and rain")
+	_check(_ms.enter(true), "dev 'Enter now' works")
+	await _wait(0.8)
+	_check(_player.is_on_floor(), "standing in the generated cathedral")
+	_player.set_look(0.0, 0.15)
+	await _shot("heuristic_cathedral")
+	_ms.leave()
+	await _await_transition()
+	_completed["heuristic_world"] = true
+
+
+## Drives the F6 panel the way a developer would: type, generate, build.
+func _test_dev_panel() -> void:
+	var panel := _main.get_node_or_null("MemoryDevPanel") as MemoryDevPanel
+	if not _check(panel != null, "dev panel present (debug build)"):
+		return
+	panel.open()
+	_check(panel.visible and get_tree().paused, "F6 panel opens and pauses the game")
+	panel._desc.text = "A flooded boardwalk at night, lanterns on the pier, a rowboat drifting, fog over black water."
+	await panel._generate(false)
+	_check(panel._json.text.contains("\"shore\""), "offline generation fills the JSON editor")
+	_check(_ms.current != null and _ms.current.manifest.layout == "shore" and _ms.is_portal_armed(),
+			"panel built the memory and armed the painting")
+	panel._json.text = "{ broken"
+	panel._build()
+	_check(_ms.current != null and _ms.last_result != null and not _ms.last_result.ok,
+			"invalid JSON in the panel fails gracefully and keeps the previous memory")
+	await _shot("dev_panel")
+	panel.close()
+	_check(not get_tree().paused, "closing the panel resumes the game")
+	_check(_ms.enter(true), "entering the panel-built shore memory")
+	await _wait(0.8)
+	_check(_player.is_on_floor(), "standing on the shore")
+	_player.set_look(0.0, -0.05)
+	await _shot("shore_from_panel")
+	_ms.leave()
+	await _await_transition()
+	await _wait(0.3)
+	_completed["dev_panel"] = true
+
+
+func _test_blink_loop_and_instability() -> void:
+	_ms.profile_override = _fast_profile()
+	var res := _ms.load_example("snowbound_orchard_dusk.json")
+	if not _check(res.ok, "orchard loads with a fast-decay profile"):
+		return
+	var w := _ms.current
+	var id := w.world_id
+	_check(_ms.enter(true), "entered")
+	if not GameState.watch_active:
+		GameState.activate_watch()
+	await _wait(0.2)
+	var samples: Array[float] = []
+	for i in 6:
+		samples.append(w.instability.level)
+		await _wait(0.4)
+	var rising := true
+	for i in samples.size() - 1:
+		rising = rising and samples[i + 1] >= samples[i]
+	_check(rising and samples[-1] > samples[0], "instability rises while inside (%.2f -> %.2f)" % [samples[0], samples[-1]])
+	var surface := _surface_effect(w)
+	_check(surface != null and absf(surface.published - w.instability.level) < 0.05,
+			"psy_memory_instability uniform tracks the level (%.2f)" % (surface.published if surface else -1.0))
+
+	# Blink: memory -> plains. The entity advances; the memory freezes.
+	var pos_before := _player.global_position
+	var entity_before := GameState.entity_distance
+	await _blink()
+	_check(GameState.current_world == GameState.WORLD_PLAINS, "blinking in the memory leads to the plains")
+	_check(GameState.entity_distance < entity_before, "the blink advanced the entity (%.0f -> %.0f m)" % [entity_before, GameState.entity_distance])
+	var frozen := w.instability.level
+	var frozen_t := w.instability.time_inside
+	await _wait(1.5)
+	_check(is_equal_approx(frozen, w.instability.level), "instability is frozen in the plains (%.3f)" % w.instability.level)
+	_check(surface != null and is_zero_approx(surface.published), "memory uniform is reset to 0 in the plains")
+	await _shot("plains_from_memory")
+
+	# Blink: plains -> the same memory, with state preserved.
+	entity_before = GameState.entity_distance
+	var back_at := {"t": -1.0} # lambdas capture locals by value; a Dictionary is shared
+	var on_change := func(wid: StringName, _prev: StringName) -> void:
+		if wid == id:
+			back_at.t = Time.get_ticks_msec() / 1000.0
+	GameState.world_changed.connect(on_change)
+	await _blink()
+	GameState.world_changed.disconnect(on_change)
+	_check(back_at.t > 0.0, "world_changed fired for the memory")
+	var inside_since := Time.get_ticks_msec() / 1000.0 - float(back_at.t)
+	_check(GameState.current_world == id, "blinking from the plains returns to the same memory")
+	_check(_player.global_position.distance_to(pos_before) < 0.6, "position inside the memory was preserved")
+	var gained := w.instability.time_inside - frozen_t
+	_check(w.instability.level >= frozen and gained <= inside_since + 0.1,
+			"instability resumed where it left off (+%.2f s of decay for %.2f s back inside)" % [gained, inside_since])
+	_check(GameState.entity_distance < entity_before, "this blink also advanced the entity")
+
+	# Let it collapse.
+	var t := 0.0
+	while _ms.current != null and t < 20.0:
+		await _wait(0.25)
+		t += 0.25
+	await _physics_frames(2)
+	_check(_ms.current == null, "the memory collapsed when fully unstable (%.1f s)" % t)
+	_check(GameState.current_world == GameState.WORLD_ROOM, "collapse returns the player to the Victorian room")
+	_check(GameState.room_side_world() == GameState.WORLD_ROOM and not _main.world_manager.has_world(id), "room side restored, memory freed")
+	_check(MemoryStore.events_of_kind("memory_collapsed").size() > 0, "MemoryStore recorded the collapse")
+	await _blink()
+	_check(GameState.current_world == GameState.WORLD_PLAINS, "room -> plains still works after a collapse")
+	await _blink()
+	_check(GameState.current_world == GameState.WORLD_ROOM, "plains -> room (the original two-world loop is back)")
+	_completed["blink_loop"] = true
+
+
+func _surface_effect(w: MemoryWorld) -> SurfaceShaderEffect:
+	for e in w.instability.effects():
+		if e is SurfaceShaderEffect:
+			return e
+	return null
+
+
+func _test_ending_lockout() -> void:
+	_ms.profile_override = _slow_profile()
+	var res := _ms.load_example("cathedral_rain.json")
+	_check(res.ok and _ms.enter(true), "cathedral entered again")
+	await _wait(0.4)
+	var id := _ms.current.world_id
+	GameState.debug_force_ending()
+	await _physics_frames(2)
+	_check(GameState.is_ending() and GameState.current_world == GameState.WORLD_PLAINS, "the ending pulls the player out to the plains")
+	_check(not _ms.can_enter() and not _ms.enter(true), "memories cannot be entered in the ending")
+	GameState.request_world(id)
+	_check(GameState.current_world == GameState.WORLD_PLAINS, "request_world into a memory is refused in the ending")
+	await _blink()
+	_check(GameState.current_world == GameState.WORLD_PLAINS, "blinking in the ending still never escapes")
+	_check(not _ms.load_spec(_example_text("cathedral_rain.json")).ok, "no new memory can form in the ending")
+	await _wait(1.0)
+	await _shot("ending_after_memory")
+	_completed["ending"] = true
+

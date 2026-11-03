@@ -38,7 +38,7 @@ func _process(_delta: float) -> void:
 		return
 	var cfg := GameState.config
 	var lines := PackedStringArray([
-		"[DEV]  F3 toggle · F4 wind watch · F8 force ending",
+		"[DEV]  F3 toggle · F4 wind watch · F6 memories · F8 force ending",
 		"phase            %s" % GameState.Phase.keys()[GameState.phase],
 		"world            %s" % GameState.current_world,
 		"blinks           %d  (world shifts %d)" % [GameState.blink_count, GameState.world_shift_count],
@@ -49,6 +49,10 @@ func _process(_delta: float) -> void:
 	])
 	if director:
 		lines.append("render  int %.2f  onset %.2f  end %.2f  ent %.2f" % [director.intensity, director.onset, director.ending, director.entity])
+	var memories := get_tree().get_first_node_in_group(&"memory_system") as MemorySystem
+	if memories and memories.current:
+		lines.append("memory           %s  instability %.2f%s" % [memories.current.world_id, memories.current_level(),
+				"  (inside)" if memories.is_inside() else ""])
 	lines.append("sessions (memory) %d" % MemoryStore.session_count())
 	lines.append("fps %d" % Engine.get_frames_per_second())
 	_label.text = "\n".join(lines)

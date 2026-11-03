@@ -1,3 +1,12 @@
 # Godot 4+ specific ignores
 .godot/
 /android/
+
+# Python caches (tools/memory_proxy)
+__pycache__/
+*.pyc
+
+# Secrets for the local memory proxy (keep .env.example tracked)
+.env
+.env.*
+!.env.example

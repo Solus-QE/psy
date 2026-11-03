@@ -18,6 +18,7 @@ const KEY_BINDINGS := {
 	&"toggle_debug": [KEY_F3],
 	&"debug_activate_watch": [KEY_F4],
 	&"debug_force_ending": [KEY_F8],
+	&"debug_memory_panel": [KEY_F6],
 }
 
 const MOUSE_BINDINGS := {

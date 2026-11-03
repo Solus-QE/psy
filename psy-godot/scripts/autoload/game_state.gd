@@ -64,12 +64,15 @@ func reset() -> void:
 	storm_progress = 0.0
 	time_since_watch = 0.0
 	time_in_ending = 0.0
+	world_cycle = [WORLD_ROOM, WORLD_PLAINS]
 	state_reset.emit()
 
 
 func _exit_tree() -> void:
 	ProcAudio.clear_cache()
 	MatLib.clear_cache()
+	MemoryMaterials.clear_cache()
+	HeuristicMemoryGenerator.clear_cache()
 
 
 func _process(delta: float) -> void:
@@ -165,6 +168,21 @@ func _enter_ending() -> void:
 	_set_phase(Phase.ENDING)
 	_set_world(WORLD_PLAINS)
 	entity_arrived.emit()
+
+
+## The world on the "room" side of the blink loop. Normally the Victorian
+## room; while a generated memory is active it takes the room's place, so
+## blinking goes memory <-> plains until the memory collapses.
+func room_side_world() -> StringName:
+	return world_cycle[0]
+
+
+func set_room_side_world(world_id: StringName) -> void:
+	world_cycle[0] = world_id
+
+
+func is_memory_world(world_id: StringName) -> bool:
+	return world_id != WORLD_ROOM and world_id != WORLD_PLAINS
 
 
 ## Public entry point for non-blink transitions (e.g. a generated memory).

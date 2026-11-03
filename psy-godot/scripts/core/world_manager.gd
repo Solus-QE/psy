@@ -36,6 +36,27 @@ func register_world(w: GameWorld) -> void:
 	_worlds[w.world_id] = w
 
 
+## Removes a runtime world (e.g. a collapsed memory) and frees it. The active
+## world cannot be unregistered; switch away from it first.
+func unregister_world(id: StringName) -> bool:
+	var w: GameWorld = _worlds.get(id)
+	if w == null:
+		return false
+	if w == active:
+		push_error("WorldManager: cannot unregister the active world '%s'." % id)
+		return false
+	_worlds.erase(id)
+	_saved_positions.erase(id)
+	if w.is_inside_tree():
+		w.get_parent().remove_child(w)
+	w.queue_free()
+	return true
+
+
+func has_world(id: StringName) -> bool:
+	return _worlds.has(id)
+
+
 func get_world(id: StringName) -> GameWorld:
 	return _worlds.get(id)
 
@@ -67,7 +88,7 @@ func _activate(id: StringName, initial: bool) -> void:
 	else:
 		var t := w.get_spawn_transform()
 		player.teleport(t.origin)
-		if initial:
+		if initial or w.orient_on_first_entry:
 			player.set_look(t.basis.get_euler().y, 0.0)
 	w.on_enter(player)
 	world_entered.emit(w)

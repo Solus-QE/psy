@@ -30,9 +30,12 @@ func _build(r: Node3D) -> void:
 	var mat := MatLib.get_mat(&"painting_landscape" if kind == Kind.LANDSCAPE else &"painting_portrait")
 	ProcGeo.quad(r, canvas_size, Vector3(0, 0, 0.022), mat)
 	if kind == Kind.LANDSCAPE:
-		add_interactable(r, Vector3(w, h, 0.1), Vector3(0, 0, 0.06), "Study the painting",
+		var it := add_interactable(r, Vector3(w, h, 0.1), Vector3(0, 0, 0.06), "Study the painting",
 				"Open grassland under a storm. There is a figure on the horizon.",
 				"The figure in the painting is closer than it was.")
+		if it:
+			# MemorySystem turns this into the way into a generated memory.
+			it.add_to_group(&"memory_portal")
 	else:
 		add_interactable(r, Vector3(w, h, 0.1), Vector3(0, 0, 0.06), "Study the portrait",
 				"A portrait. The face has been scraped away.",

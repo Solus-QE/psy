@@ -1,4 +1,4 @@
-# psy-godot — Milestone 1 architecture
+# psy-godot — architecture (Milestones 1–2)
 
 Godot 4.7 · Forward+ · GDScript · no third-party assets or plugins. Everything
 visible (geometry, materials, sky, audio) is procedural.
@@ -8,6 +8,8 @@ visible (geometry, materials, sky, audio) is procedural.
 - **Play:** open the project, press **F5** (main scene `scenes/main.tscn`).
 - **Smoke test (logic):** `godot --headless --path . -- --smoke-test`
 - **Smoke test (render + screenshots):** `godot --path . -- --smoke-test --screenshots=/abs/dir`
+- **Memory system test:** `godot --headless --path . -- --memory-test` (add `--screenshots=/abs/dir` in a window)
+- **Memory generator in-game:** F6 (debug builds). Full guide: [`docs/MEMORY_SYSTEM.md`](MEMORY_SYSTEM.md)
 
 ## Controls
 
@@ -20,7 +22,7 @@ visible (geometry, materials, sky, audio) is procedural.
 | Left mouse | blink |
 | Esc | pause menu (releases the mouse) |
 | R | restart (in the ending) |
-| F3 / F4 / F8 | dev only: debug overlay · wind watch instantly · force ending |
+| F3 / F4 / F6 / F8 | dev only: debug overlay · wind watch instantly · memory generator panel · force ending |
 
 ## Layers
 
@@ -68,8 +70,24 @@ reopen onto the plains, with the entity in front of you.
 | Object/world deformation | Include `psy_common.gdshaderinc` and use `psy_breathe_model()` or the globals. |
 | AI voice agents | Subclass `VoiceAgent` (`scripts/integrations/voice_agent.gd`), override `receive()`, call `speak()`, and register it with the `Integrations/VoiceAgents` node (`VoiceAgentRegistry`). Speech goes out through `GameState.narration`. |
 | Real phone calls | Subclass `TelephonyBridge` and replace the `Integrations/Telephony` node (`NullTelephonyBridge`). Feed `call_ended(transcript)` into the generator below. |
-| Memories from descriptions | `MemoryGenerator.generate(text) -> MemorySpec` (LLM goes here; currently a keyword heuristic), then `MemoryWorldBuilder.build(spec) -> GameWorld`, then `WorldManager.register_world()` and add its id to `GameState.world_cycle`. |
+| Memories from descriptions | `MemorySystem.load_spec(json)` validates (`MemorySpecValidator` against `MemorySchema`), builds (`MemoryWorldBuilder`) and registers a `MemoryWorld`; the landscape painting becomes its entrance. Text → JSON comes from a `MemoryGenerator` (`HeuristicMemoryGenerator` offline, `LlmMemoryGenerator` via `tools/memory_proxy`). See `docs/MEMORY_SYSTEM.md`. |
+| New memory object / behaviour / instability effect | `MemoryObjectLibrary` + `MemorySchema.OBJECT_KINDS`; `MemoryBehavior.create()`; subclass `MemoryInstabilityEffect` and add it in `MemoryWorldBuilder._build_instability()`. |
 | Persistence | `MemoryStore` (autoload) keeps `user://memories.json` across sessions: session count, events, per-agent namespaces (`remember/recall`) and generated specs. |
+
+## Generated memories (Milestone 2)
+
+```
+description ─▶ MemoryGenerator (Heuristic | LLM → local proxy) ─▶ untrusted JSON
+JSON ─▶ MemorySpecValidator (MemorySchema) ─▶ MemorySpec | errors
+MemorySpec ─▶ MemoryWorldBuilder ─▶ MemoryWorld (a GameWorld) + manifest
+MemorySystem ─▶ WorldManager.register_world · painting portal · GameState room-side slot
+```
+
+- While a memory is active it occupies the *room side* of the blink loop
+  (`GameState.room_side_world()` = `world_cycle[0]`): memory ⇄ plains, with the
+  memory's state preserved. Collapse restores the room. The ending lockout is unchanged.
+- `MemoryInstability` lives inside the memory world, so it only advances while
+  the player is in it, and publishes the `psy_memory_instability` global uniform.
 
 ## Files
 
@@ -89,7 +107,18 @@ scripts/world/room/              room shell + furniture builders, VictorianRoom
 scripts/world/city/              MiniatureCity
 scripts/world/plains/            terrain, grass streaming, forest, storm, entity, PlainsWorld
 scripts/util/                    ProcGeo, MeshBuilder, MatLib (materials), ProcAudio (synth sounds)
-scripts/integrations/            voice, telephony and memory-generation interfaces (stubs)
+scripts/integrations/            voice and telephony interfaces (stubs)
+scripts/memory/                  schema, validator, spec, MemorySystem
+scripts/memory/generation/       MemoryGenerator, HeuristicMemoryGenerator, LlmMemoryGenerator
+scripts/memory/build/            world builder + layout, objects, placement, lighting, weather, materials
+scripts/memory/runtime/          MemoryWorld, MemoryObject, MemoryInteractable, weather helpers
+scripts/memory/behaviors/        watch_player, sway, bob, flicker, slow_turn
+scripts/memory/instability/      MemoryInstability, profile, effects/
+config/memory_instability_default.tres   instability tunables
+data/memories/examples/          example scene specifications
+schemas/memory_scene.schema.json JSON Schema (generated from MemorySchema)
+tools/                           export_memory_schema.gd, memory_proxy/ (LLM proxy + tests)
 shaders/include|world|post|ui    shared include, surfaces, post FX, eyelids
 tests/smoke_test.gd              scripted playthrough + assertions + screenshots
+tests/memory_test.gd             memory system: validation, fuzzing, exploration, blink loop, instability
 ```

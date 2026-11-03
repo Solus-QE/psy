@@ -23,6 +23,9 @@ var _last_narration: String = ""
 ## Each test section marks itself done on its last line; a runtime error
 ## aborts the section and its marker is missing, which fails the run.
 var _completed: Dictionary = {}
+## `--spec-dir=<dir>`: only explore every .json spec in that folder (raw specs or
+## saved proxy replies {"ok", "spec"}), e.g. to check live LLM output in game.
+var _spec_dir: String = ""
 
 
 func _ready() -> void:
@@ -30,6 +33,8 @@ func _ready() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--screenshots="):
 			_shots_dir = arg.trim_prefix("--screenshots=")
+		elif arg.begins_with("--spec-dir="):
+			_spec_dir = arg.trim_prefix("--spec-dir=")
 	if DisplayServer.get_name() == "headless":
 		_shots_dir = ""
 	if _shots_dir != "":
@@ -112,6 +117,9 @@ func _run() -> void:
 	while GameState.phase == GameState.Phase.AWAKENING:
 		await get_tree().process_frame
 
+	if _spec_dir != "":
+		await _run_spec_dir()
+		return
 	print("-- validation")
 	_test_validator()
 	_test_schema_file()
@@ -137,12 +145,31 @@ func _run() -> void:
 	for sec: String in sections:
 		_check(_completed.has(sec), "section '%s' ran to completion" % sec)
 
+	_finish()
+
+
+func _finish() -> void:
 	if _failures.is_empty():
 		print("[MemoryTest] PASSED")
 		get_tree().quit(0)
 	else:
 		print("[MemoryTest] FAILED (%d): %s" % [_failures.size(), ", ".join(_failures)])
 		get_tree().quit(1)
+
+
+func _run_spec_dir() -> void:
+	_ms.profile_override = _slow_profile()
+	var files := Array(DirAccess.get_files_at(_spec_dir)).filter(func(f: String) -> bool: return f.ends_with(".json"))
+	files.sort()
+	_check(not files.is_empty(), "spec files found in %s" % _spec_dir)
+	for f: String in files:
+		var raw: Variant = JSON.parse_string(FileAccess.get_file_as_string(_spec_dir.path_join(f)))
+		if raw is Dictionary and raw.has("spec"):
+			raw = raw.spec
+		print("-- explore ", f, "  (", raw.get("title", "?") if raw is Dictionary else "?", ")")
+		await _test_explore(f, JSON.stringify(raw))
+		_check(_completed.has("explore_" + f), "section 'explore_%s' ran to completion" % f)
+	_finish()
 
 
 # --- Validation ----------------------------------------------------------------------
@@ -327,9 +354,11 @@ func _enter_through_painting() -> bool:
 	return GameState.current_world == _ms.current.world_id
 
 
-func _test_explore(file: String) -> void:
-	var expected := MemorySpecValidator.validate(_example_text(file)).spec
-	var res := _ms.load_spec(_example_text(file))
+func _test_explore(file: String, text: String = "") -> void:
+	if text == "":
+		text = _example_text(file)
+	var expected := MemorySpecValidator.validate(text).spec
+	var res := _ms.load_spec(text)
 	if not _check(res.ok and _ms.current != null, "%s builds" % file):
 		return
 	var w := _ms.current

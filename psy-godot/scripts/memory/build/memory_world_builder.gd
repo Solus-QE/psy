@@ -32,11 +32,11 @@ static func build(spec: MemorySpec, id: StringName, profile: MemoryInstabilityPr
 		ctx.water_level = -0.35
 
 	var s := ctx.spawn_position_xz()
-	ctx.reserve(s.x, s.y, 2.2)
+	ctx.reserve(s.x, s.y, ctx.spawn_clearance())
 	world.env = MemoryLightingBuilder.build_environment(ctx)
 	world.add_environment(world.env)
 	MemoryLayoutBuilder.build(ctx)
-	var spawn_y := ctx.ground_height(s.x, s.y) + 0.05
+	var spawn_y := ctx.surface_height(s.x, s.y) + 0.05
 	var yaw := deg_to_rad(float(spec.data.spawn.facing_deg))
 	world.spawn_transform = Transform3D(Basis(Vector3.UP, yaw), Vector3(s.x, spawn_y, s.y))
 	_build_entry_frame(ctx)
@@ -115,7 +115,7 @@ static func _build_objects(ctx: MemoryBuildContext) -> void:
 			o.entry_index = i
 			o.display_name = e.name if e.name != "" else kind.replace("_", " ")
 			MemoryObjectLibrary.build(kind, o, ctx, e)
-			var y := ctx.ground_height(spot.x, spot.y)
+			var y := ctx.surface_height(spot.x, spot.y)
 			if e.placement == "explicit":
 				y += float(e.position[1])
 			elif kind == "boat" and ctx.layout_kind == "shore" and spot.y < ctx.shore_z:

@@ -33,8 +33,18 @@ static func resolve(entry: Dictionary, ctx: MemoryBuildContext, footprint: float
 	return out
 
 
-static func _try(ctx: MemoryBuildContext, x: float, z: float, r: float) -> bool:
-	if not ctx.is_inside(x, z, maxf(MARGIN * 0.5, r * 0.6)):
+## Half-width of the walkway kept clear down the middle of corridors (explicit
+## positions may still use it: "a wheelchair left in the middle").
+const CORRIDOR_WALKWAY := 0.45
+
+
+## `hug`: the object stands against a wall, turned parallel to it, so only
+## about half its footprint sticks out into the room.
+static func _try(ctx: MemoryBuildContext, x: float, z: float, r: float, hug: bool = false) -> bool:
+	var depth := r * (0.5 if hug else 0.8)
+	if not ctx.is_inside(x, z, maxf(0.15 if hug else 0.25, depth)):
+		return false
+	if ctx.layout_kind == "corridor" and absf(x) - depth < CORRIDOR_WALKWAY:
 		return false
 	if not ctx.is_free(x, z, r):
 		return false
@@ -44,8 +54,8 @@ static func _try(ctx: MemoryBuildContext, x: float, z: float, r: float) -> bool:
 
 ## Like _try, but nudges the point outward in a small spiral when it is taken.
 ## Returns the position used, or null.
-static func _try_near(ctx: MemoryBuildContext, x: float, z: float, r: float) -> Variant:
-	if _try(ctx, x, z, r):
+static func _try_near(ctx: MemoryBuildContext, x: float, z: float, r: float, hug: bool = false) -> Variant:
+	if _try(ctx, x, z, r, hug):
 		return Vector2(x, z)
 	for ring in range(1, 4):
 		var d := r * 0.8 * ring
@@ -53,7 +63,7 @@ static func _try_near(ctx: MemoryBuildContext, x: float, z: float, r: float) -> 
 			var a := TAU * i / 8.0 + ring * 0.3
 			var px := x + cos(a) * d
 			var pz := z + sin(a) * d
-			if _try(ctx, px, pz, r):
+			if _try(ctx, px, pz, r, hug):
 				return Vector2(px, pz)
 	return null
 
@@ -94,10 +104,14 @@ static func _cluster(ctx: MemoryBuildContext, c: Vector2, n: int, r: float, yaw:
 
 static func _scatter(ctx: MemoryBuildContext, n: int, r: float, on_water: bool) -> Array[Vector3]:
 	var out: Array[Vector3] = []
+	# Keep off the walls, but in small rooms the full margin leaves no floor.
+	var m := minf(MARGIN, minf(ctx.half.x, ctx.half.y) * 0.15)
+	var ex := maxf(ctx.half.x - r - m, 0.0)
+	var ez := maxf(ctx.half.y - r - m, 0.0)
 	for i in n:
 		for attempt in 40:
-			var x := ctx.rng.randf_range(-ctx.half.x + r + MARGIN, ctx.half.x - r - MARGIN)
-			var z := ctx.rng.randf_range(-ctx.half.y + r + MARGIN, ctx.half.y - r - MARGIN)
+			var x := ctx.rng.randf_range(-ex, ex)
+			var z := ctx.rng.randf_range(-ez, ez)
 			if ctx.layout_kind == "shore" and (on_water != (z < ctx.shore_z - 2.0)):
 				continue
 			if _try(ctx, x, z, r):
@@ -167,7 +181,7 @@ static func _rows(ctx: MemoryBuildContext, n: int, r: float, kind: String) -> Ar
 
 static func _along_walls(ctx: MemoryBuildContext, n: int, r: float) -> Array[Vector3]:
 	var out: Array[Vector3] = []
-	var inset := r + 0.6
+	var inset := r * 0.5 + 0.2
 	var hx := ctx.half.x - inset
 	var hz := ctx.half.y - inset
 	var perimeter := 4.0 * (hx + hz)
@@ -187,7 +201,7 @@ static func _along_walls(ctx: MemoryBuildContext, n: int, r: float) -> Array[Vec
 		else:
 			p = Vector2(-hx, hz - (u - 4.0 * hx - 2.0 * hz))
 			face = -PI * 0.5
-		var q: Variant = _try_near(ctx, p.x, p.y, r)
+		var q: Variant = _try_near(ctx, p.x, p.y, r, true)
 		if q != null:
 			out.append(Vector3(q.x, q.y, face))
 	return out

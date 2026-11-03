@@ -181,7 +181,7 @@ static func root() -> Dictionary:
 		"mood": f_enum(MOODS, "uneasy", "Overall emotional tone; tints light and colour."),
 		"layout": f_obj({
 			"kind": f_enum(LAYOUTS, "field", "hall/room/corridor/cave are interiors; field/courtyard/shore are exteriors.", "layout"),
-			"size": f_vec(3, [6.0, 2.5, 6.0], [120.0, 40.0, 120.0], [], "[width, height, depth] in metres. Height is wall height for interiors. Omit for a sensible default."),
+			"size": f_vec(3, [3.0, 2.5, 6.0], [120.0, 40.0, 120.0], [], "[width, height, depth] in metres (width >= 3). Height is wall height for interiors. Omit for a sensible default."),
 			"terrain": f_enum(TERRAINS, "flat", "Ground shape for exteriors (interiors are always flat)."),
 			"ground_material": f_enum(MATERIALS, "default", "Ground/floor material for exteriors.", "material"),
 		}, "The overall space."),

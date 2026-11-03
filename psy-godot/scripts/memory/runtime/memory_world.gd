@@ -45,7 +45,7 @@ func get_spawn_transform() -> Transform3D:
 
 
 func ground_height_at(x: float, z: float) -> float:
-	return _ctx.ground_height(x, z) if _ctx else 0.0
+	return _ctx.surface_height(x, z) if _ctx else 0.0
 
 
 func instability_level() -> float:
@@ -57,6 +57,10 @@ func screen_tint() -> Color:
 	var t := mood_tint
 	if spec and MemorySpec.has_col(spec.data.atmosphere.tint):
 		var c := MemorySpec.col(spec.data.atmosphere.tint)
+		# A tint shifts hue only: normalise so its brightest channel is 1, so a
+		# near-black "#1a2430" cannot darken the whole screen.
+		var peak := maxf(maxf(c.r, c.g), maxf(c.b, 0.05))
+		c = Color(c.r / peak, c.g / peak, c.b / peak) / 1.4
 		t = Color(t.r * lerpf(1.0, c.r * 1.4, 0.5), t.g * lerpf(1.0, c.g * 1.4, 0.5), t.b * lerpf(1.0, c.b * 1.4, 0.5))
 	return t
 

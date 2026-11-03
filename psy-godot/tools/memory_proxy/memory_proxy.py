@@ -58,29 +58,73 @@ log = logging.getLogger("memory_proxy")
 SYSTEM_PROMPT = """\
 You design explorable 3D scenes for a psychological horror game. The player \
 describes an imagined memory; you convert it into ONE JSON object that follows \
-the provided JSON Schema (schema_version 1). The game builds the scene \
+the JSON Schema below (schema_version 1). The game builds the scene \
 procedurally from your JSON. It is data, never code.
 
-Rules:
-- Output only the JSON object. No prose, no markdown fences.
-- Use only the enum values listed in the schema. If something in the memory has \
-no matching object kind, use the closest kind and give it a descriptive "name".
-- Do not invent fields. Omit any field you do not need; defaults are sensible.
-- Coordinates are metres relative to the centre of the layout, floor at y=0. \
--z is the far end the player first looks toward; +z is behind the player's \
-starting point. Prefer placement modes (rows, ring, along_walls, path, center, \
-scatter) over explicit positions.
-- Budgets: at most 48 object entries, 300 object instances in total and 12 \
-lights (light-emitting objects count as lights).
-- Interiors: hall, room, corridor, cave. Exteriors: field, courtyard, shore. \
-A ruined building with holes in its roof uses roof kind "broken".
-- Interaction messages are what the player is told when they press E: second \
-person, one or two short sentences, quietly unsettling, specific to the memory. \
-Give interesting objects an interaction; toggle_light only for candle, \
-candelabra, chandelier, lantern, lamp_post, bonfire; open only for door, crate.
-- Use behaviours sparingly and meaningfully (e.g. watch_player for things that \
-watch, sway for swings and trees).
-- Put the player's original words in source_description. Give a short, evocative title.
+Output only the JSON object: no prose, no markdown fences. Use only field names \
+and enum values that appear in the schema.
+
+Fill in EVERY top-level block, chosen to match the memory: title, \
+source_description (the player's exact words), mood, layout (always with kind \
+and size), architecture (interiors), lighting (always time_of_day), weather, \
+atmosphere (fog, tint, ambient sound) and objects. Defaults are generic; a \
+block you leave out will not match the memory.
+
+How to read a description:
+- Pick layout.kind first. hall = big interior (church, ballroom, warehouse); \
+room = ordinary room (kitchen, bedroom, office, classroom); corridor = long \
+narrow passage (hallway, tunnel); cave; field = open land; courtyard = walled \
+outdoor space; shore = beach, lake, sea or pier (the game builds the water and \
+a pier itself). Size is [width, wall height, depth] in metres; a kitchen is \
+about [5, 2.7, 6], a narrow corridor [3, 3, 30].
+- Shore geometry (W = width, D = depth): the shoreline is at z = -0.075*D; \
+land is +z of it, water -z. The game builds a 2.4 m wide pier along \
+x = 0.125*W from z = shoreline+4 out to z = shoreline-18. Things "on" or "at \
+the end of" the pier need explicit positions on it (they stand on the deck); \
+anything else with z beyond the shoreline stands in the water.
+- The layout builds floor, walls, roof, windows, columns, terrain and water \
+from the layout and architecture blocks. Never add objects for those.
+- Time words set lighting.time_of_day: morning/sunrise -> dawn, noon/afternoon \
+-> day, evening/sunset -> dusk, night/midnight -> night. Fluorescent or \
+electric lighting indoors: add lamp lights in lighting.lights.
+- Fog, mist or haze -> atmosphere.fog_density 0.04-0.06 outdoors, 0.05-0.1 \
+indoors (0.02 is clear). Rain, \
+snow, storm, ash or dust -> weather.kind. Rain or snow falling through a \
+ceiling -> architecture.roof.kind "broken" with holes 0.3-0.5 and \
+weather.through_roof true.
+- Keep it readable: the game adds its own darkness. ambient_energy 0.35 or \
+more, a moon (sun_energy 0.25-0.4) at night, and light sources near what \
+matters. atmosphere.tint is a colour cast close to white (e.g. "#c8d2ff"), \
+never a dark colour.
+- Use atmosphere.sound for an ambient loop that fits (rain, wind, fire, drone, \
+breath, tick).
+- Things that watch, stare or follow -> behaviors ["watch_player"]. Flickering \
+lights -> behaviors ["flicker"]. Swaying or moving on its own -> ["sway"].
+
+Objects:
+- One entry per distinct kind of thing. For several of the same thing use \
+"count" (e.g. {"kind": "pew", "count": 12, "placement": "rows"}); never repeat \
+identical entries.
+- Prefer placement modes (rows, ring, along_walls, path, center, scatter). For \
+a specific spot use "placement": "explicit" with "position" [x, height above \
+floor, z] in metres from the layout centre: -z is the far end the player first \
+looks toward, +z is behind the player's start. rotation_y is in DEGREES.
+- If something has no fitting kind, use a kind of similar shape and size and a \
+descriptive "name" (a stove -> wardrobe, a counter -> table, a gurney -> bed, \
+a wheelchair -> chair). Use "statue" only for human or creature figures. \
+Small items with no fitting kind (cups, a kettle, bread) are better left out \
+and mentioned in the interaction message of a nearby object.
+- Small spaces fill up fast: a kitchen-sized room holds about 6-10 pieces of \
+furniture and a 3 m corridor needs a clear walkway. Keep explicit positions \
+at least 1.2 m apart and 0.8 m from walls, inside the layout size.
+- Give the memorable objects an interaction: second person, one or two short \
+sentences, quietly unsettling and specific to this memory. toggle_light only \
+for candle, candelabra, chandelier, lantern, lamp_post, bonfire; open only for \
+door, crate.
+- Budgets: at most 48 object entries, 300 instances in total, 12 lights.
+
+The two example memories below show the expected level of detail and how \
+the blocks fit together. Do not reuse their content.
 """
 
 
@@ -99,6 +143,7 @@ class Config:
     timeout: float = 120.0
     mock: bool = False
     referer: str = ""
+    response_format: str = "json_object"
     schema: dict = field(default_factory=dict)
 
     @staticmethod
@@ -110,6 +155,7 @@ class Config:
             timeout=float(os.environ.get("MEMORY_LLM_TIMEOUT", "120")),
             mock=mock,
             referer=os.environ.get("MEMORY_LLM_REFERER", ""),
+            response_format=_response_format(os.environ.get("MEMORY_LLM_RESPONSE_FORMAT", "json_object")),
             schema=load_schema(),
         )
 
@@ -118,6 +164,17 @@ class Config:
         if self.api_key:
             text = text.replace(self.api_key, "[redacted]")
         return text
+
+
+RESPONSE_FORMATS = ("json_object", "json_schema", "none")
+
+
+def _response_format(value: str) -> str:
+    v = value.strip().lower()
+    if v not in RESPONSE_FORMATS:
+        log.warning("MEMORY_LLM_RESPONSE_FORMAT=%r is not one of %s; using json_object", value, ", ".join(RESPONSE_FORMATS))
+        return "json_object"
+    return v
 
 
 DEFAULT_ENV_FILE = Path(__file__).resolve().parent / ".env"
@@ -224,33 +281,60 @@ def _content(resp: dict) -> str:
     return content or ""
 
 
+PROMPT_EXAMPLES = ("cathedral_rain.json", "snowbound_orchard_dusk.json")
+
+
+def system_prompt(cfg: Config) -> str:
+    """Instructions + the schema + worked examples.
+
+    The schema goes in the prompt text as well as in response_format: some
+    providers accept response_format but never show the schema to the model.
+    """
+    parts = [SYSTEM_PROMPT, "JSON Schema:\n" + json.dumps(cfg.schema, separators=(",", ":"))]
+    for name in PROMPT_EXAMPLES:
+        try:
+            with open(EXAMPLES_DIR / name, encoding="utf-8") as f:
+                ex = json.load(f)
+        except (OSError, ValueError):
+            continue
+        parts.append(f"Example ({name}):\n" + json.dumps(ex, separators=(",", ":")))
+    return "\n\n".join(parts)
+
+
 def generate_spec(cfg: Config, description: str) -> tuple[dict, str]:
     """Ask the LLM for a specification. Returns (spec, model)."""
     messages = [
-        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "system", "content": system_prompt(cfg)},
         {"role": "user", "content": "The player's memory, in their own words:\n\n" + description},
     ]
     body = {
         "model": cfg.model,
         "messages": messages,
         "temperature": 0.7,
-        "max_tokens": 6000,
-        "response_format": {
-            "type": "json_schema",
-            "json_schema": {"name": "memory_scene", "strict": False, "schema": cfg.schema},
-        },
+        "max_tokens": 8000,
     }
-    try:
-        resp = _post(cfg, body)
-    except ProxyError as e:
-        # Not every model supports schema-constrained output; fall back to plain JSON mode.
-        if e.status == 400 and ("response_format" in e.message or "json_schema" in e.message or "schema" in e.message):
-            log.info("model rejected json_schema output; retrying with json_object")
+    # Most specific format first; drop to looser ones if the model rejects it.
+    # json_object is the default: with some providers json_schema-constrained
+    # decoding returns valid but badly under-filled scenes, and the schema is
+    # in the prompt anyway (the game re-validates everything).
+    chain = {"json_schema": ["json_schema", "json_object", "none"],
+             "json_object": ["json_object", "none"], "none": ["none"]}[cfg.response_format]
+    for i, mode in enumerate(chain):
+        if mode == "json_schema":
+            body["response_format"] = {"type": "json_schema",
+                                       "json_schema": {"name": "memory_scene", "strict": False, "schema": cfg.schema}}
+        elif mode == "json_object":
             body["response_format"] = {"type": "json_object"}
-            body["messages"] = messages + [{"role": "system", "content": "JSON Schema:\n" + json.dumps(cfg.schema)}]
-            resp = _post(cfg, body)
         else:
-            raise
+            body.pop("response_format", None)
+        try:
+            resp = _post(cfg, body)
+            break
+        except ProxyError as e:
+            rejected = e.status == 400 and any(w in e.message for w in ("response_format", "json_schema", "json_object", "schema"))
+            if not rejected or i == len(chain) - 1:
+                raise
+            log.info("model rejected %s output; retrying with %s", mode, chain[i + 1])
     model = str(resp.get("model") or cfg.model)
     content = _content(resp)
     spec, err = extract_json(content)

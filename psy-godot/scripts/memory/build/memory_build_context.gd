@@ -22,6 +22,9 @@ var roof_cell: float = 4.0
 ## Shore layouts: water surface height and the shoreline z (land is z > shore_z).
 var water_level: float = -INF
 var shore_z: float = INF
+## Pier deck footprint (x, z) and height; objects placed on it stand on the deck.
+var pier: Rect2 = Rect2()
+var pier_top: float = 0.0
 ## x positions of colonnades (keep pews out of them).
 var column_xs: Array[float] = []
 
@@ -87,13 +90,27 @@ func _terrain_raw(x: float, z: float) -> float:
 var _spawn_xz_cache: Variant = null
 
 
+## Radius kept clear around the spawn; shrinks in small rooms.
+func spawn_clearance() -> float:
+	return clampf(minf(half.x, half.y) * 0.35, 0.8, 2.2)
+
+
+## Height things stand on: the terrain, or the pier deck where there is one.
+func surface_height(x: float, z: float) -> float:
+	var h := ground_height(x, z)
+	if pier.size != Vector2.ZERO and pier.has_point(Vector2(x, z)):
+		return maxf(h, pier_top)
+	return h
+
+
 func spawn_position_xz() -> Vector2:
 	if _spawn_xz_cache == null:
 		var p: Variant = d.spawn.position
 		if MemorySpec.has_vec(p):
 			_spawn_xz_cache = Vector2(clampf(p[0], -half.x + 1.5, half.x - 1.5), clampf(p[2], -half.y + 1.5, half.y - 1.5))
 		else:
-			var back := 2.6 if interior else 5.0
+			# Small rooms: stand nearer the back wall so the middle stays usable.
+			var back := clampf(half.y * 0.35, 1.2, 2.6) if interior else 5.0
 			_spawn_xz_cache = Vector2(0.0, half.y - back)
 	return _spawn_xz_cache
 

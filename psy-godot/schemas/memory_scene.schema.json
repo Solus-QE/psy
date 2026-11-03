@@ -63,7 +63,7 @@
           },
           "minItems": 3,
           "maxItems": 3,
-          "description": "[width, height, depth] in metres. Height is wall height for interiors. Omit for a sensible default."
+          "description": "[width, height, depth] in metres (width >= 3). Height is wall height for interiors. Omit for a sensible default."
         },
         "terrain": {
           "type": "string",

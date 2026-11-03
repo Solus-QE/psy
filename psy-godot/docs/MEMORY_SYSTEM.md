@@ -57,6 +57,8 @@ python3 tools/memory_proxy/memory_proxy.py  # listens on http://127.0.0.1:8765/v
 
 Real environment variables (`export OPENROUTER_API_KEY=...`) override the `.env` file, and `--env-file PATH` reads a different file. `--model ID` overrides the model for one run.
 
+The proxy sends the schema and both example memories in the prompt, and asks for plain JSON mode (`json_object`). `MEMORY_LLM_RESPONSE_FORMAT=json_schema` turns on strict structured outputs instead. With some providers, strict mode returns valid JSON that leaves most of the scene out, so it is not the default. `none` is for models that support neither mode.
+
 Then use **Generate (LLM proxy)** in the F6 panel.
 
 Optional environment variables:
@@ -83,6 +85,7 @@ How the proxy talks to the model:
 godot --headless --path . -- --memory-test                        # memory system (≈50 s)
 godot --path . -- --memory-test --screenshots=/abs/dir             # same, with screenshots (needs a GPU)
 godot --headless --path . -- --memory-test --with-proxy=http://127.0.0.1:8765/v1/memory   # + live proxy round trip
+godot --path . -- --memory-test --spec-dir=/abs/dir --screenshots=/abs/shots   # explore every spec / saved proxy reply in a folder
 godot --headless --path . -- --smoke-test                         # Milestone 1 regression
 python3 -m unittest discover -s tools/memory_proxy -p "test_*.py"  # proxy (fake upstream)
 godot --headless --path . --script res://tools/export_memory_schema.gd   # regenerate the JSON Schema

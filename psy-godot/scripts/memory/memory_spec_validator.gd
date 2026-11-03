@@ -53,7 +53,7 @@ static func _validate_into(raw: Variant, res: MemoryValidationResult) -> MemoryV
 		if not (v is int or v is float) or int(v) != MemorySchema.VERSION or (v is float and is_nan(v)):
 			res.error("Unsupported schema_version %s (expected %d)." % [str(v), MemorySchema.VERSION])
 			return res
-	var spec: Dictionary = _norm(MemorySchema.root(), d, "", res)
+	var spec: Dictionary = _norm(MemorySchema.root(), _infer_missing(d, res), "", res)
 	_semantic_pass(spec, res)
 	res.spec = spec
 	res.ok = res.errors.is_empty()
@@ -279,6 +279,54 @@ static func _norm_vec(f: Dictionary, v: Variant, path: String, res: MemoryValida
 	return out
 
 
+# --- Intent recovery (needs the raw input, where "omitted" is still visible) --------
+
+## Fills fields whose absence the defaults would misread. Works on a shallow copy;
+## the generic walker still type-checks everything afterwards.
+static func _infer_missing(d: Dictionary, res: MemoryValidationResult) -> Dictionary:
+	var out := d.duplicate()
+	# Objects with a position but no placement mean "put it here", not "scatter".
+	if out.get("objects") is Array:
+		var objs: Array = []
+		for i in (out.objects as Array).size():
+			var o: Variant = out.objects[i]
+			if o is Dictionary and o.has("position") and not o.has("placement") and o.position is Array and not (o.position as Array).is_empty():
+				o = (o as Dictionary).duplicate()
+				o.placement = "explicit"
+			objs.append(o)
+		out.objects = objs
+	# A missing layout kind defaults to an open field, which is wrong for a small
+	# space or one that was given walls and a roof.
+	var layout: Variant = out.get("layout")
+	if layout is Dictionary and not (layout as Dictionary).has("kind"):
+		var arch: Variant = out.get("architecture")
+		var roofed: bool = arch is Dictionary and (arch.get("roof") is Dictionary and str(arch.roof.get("kind", "")) not in ["", "none"] or arch.has("wall_material") or arch.has("windows"))
+		var size: Variant = layout.get("size")
+		var small: bool = size is Array and size.size() == 3 and (size[0] is float or size[0] is int) and (size[2] is float or size[2] is int) and maxf(float(size[0]), float(size[2])) <= 24.0
+		var kind := "room" if roofed or small else "field"
+		res.warn("layout.kind missing; using '%s'." % kind)
+		layout = (layout as Dictionary).duplicate()
+		layout.kind = kind
+		out.layout = layout
+	# Weather explicitly falling "through the roof" of an interior needs holes.
+	var weather: Variant = out.get("weather")
+	layout = out.get("layout")
+	if weather is Dictionary and weather.get("through_roof") == true and str(weather.get("kind", "none")) != "none" \
+			and layout is Dictionary and str(layout.get("kind", "")) in MemorySchema.INTERIOR_LAYOUTS and str(layout.get("kind")) != "cave":
+		var arch: Dictionary = out.get("architecture") if out.get("architecture") is Dictionary else {}
+		var roof: Dictionary = arch.get("roof") if arch.get("roof") is Dictionary else {}
+		var holes: Variant = roof.get("holes", 0.0)
+		if str(roof.get("kind", "")) != "broken" and not ((holes is float or holes is int) and float(holes) > 0.0):
+			res.warn("weather falls through the roof, but the roof has no holes; using a broken roof.")
+			roof = roof.duplicate()
+			roof.kind = "broken"
+			roof.holes = 0.35
+			arch = arch.duplicate()
+			arch.roof = roof
+			out.architecture = arch
+	return out
+
+
 # --- Cross-field rules ----------------------------------------------------------
 
 static func _semantic_pass(spec: Dictionary, res: MemoryValidationResult) -> void:
@@ -314,6 +362,9 @@ static func _semantic_pass(spec: Dictionary, res: MemoryValidationResult) -> voi
 		if o.placement == "explicit" and (o.position as Array).is_empty():
 			res.warn("%s: placement 'explicit' without a position; scattering instead." % p)
 			o.placement = "scatter"
+		if "watch_player" in o.behaviors and "slow_turn" in o.behaviors:
+			res.warn("%s: slow_turn dropped; watch_player only moves while unseen." % p)
+			o.behaviors.erase("slow_turn")
 		var it: Dictionary = o.interaction
 		if it.type == "toggle_light" and not o.kind in MemorySchema.LIGHT_OBJECT_KINDS:
 			res.warn("%s: toggle_light needs a light object (%s); using inspect." % [p, o.kind])

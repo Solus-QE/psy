@@ -454,6 +454,8 @@ static func _pier(ctx: MemoryBuildContext, r: Node3D) -> void:
 	var z_end := maxf(ctx.shore_z - 18.0, -ctx.half.y + 2.0)
 	var top := maxf(ctx.ground_height(x, z_start), ctx.water_level + 0.3) + 0.04
 	ctx.box(r, Vector3(x - 1.2, top - 0.15, z_end), Vector3(x + 1.2, top, z_start), wood)
+	ctx.pier = Rect2(x - 1.2, z_end, 2.4, z_start - z_end)
+	ctx.pier_top = top
 	var z := z_start
 	while z > z_end:
 		for sx: float in [-1.1, 1.1]:

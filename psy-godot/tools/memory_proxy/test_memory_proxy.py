@@ -86,6 +86,7 @@ class ProxyTest(unittest.TestCase):
             return e.code, json.loads(text), text
 
     def test_success_uses_schema_and_key(self):
+        self.cfg.response_format = "json_schema"
         self.up.replies.append(self.up.chat(json.dumps(SPEC)))
         status, body, text = self.post({"description": "a cathedral with statues"})
         self.assertEqual(status, 200)
@@ -97,6 +98,22 @@ class ProxyTest(unittest.TestCase):
         self.assertIn("objects", sent["response_format"]["json_schema"]["schema"]["properties"])
         self.assertEqual(self.up.headers[0]["Authorization"], f"Bearer {SECRET}")
         self.assertNotIn(SECRET, text)
+
+    def test_default_is_json_object_with_schema_in_prompt(self):
+        self.up.replies.append(self.up.chat(json.dumps(SPEC)))
+        self.assertEqual(self.post({"description": "x"})[0], 200)
+        sent = self.up.requests[0]
+        self.assertEqual(sent["response_format"], {"type": "json_object"})
+        system = sent["messages"][0]["content"]
+        self.assertIn("JSON Schema:", system)
+        self.assertIn('"objects"', system)
+        self.assertIn("Example (cathedral_rain.json)", system)
+
+    def test_json_object_unsupported_falls_back_to_no_format(self):
+        self.up.replies.append((400, {"error": {"message": "response_format json_object is not supported"}}))
+        self.up.replies.append(self.up.chat(json.dumps(SPEC)))
+        self.assertEqual(self.post({"description": "x"})[0], 200)
+        self.assertNotIn("response_format", self.up.requests[1])
 
     def test_fenced_json_is_extracted(self):
         self.up.replies.append(self.up.chat("Here you go:\n```json\n" + json.dumps(SPEC) + "\n```"))
@@ -119,6 +136,7 @@ class ProxyTest(unittest.TestCase):
         self.assertFalse(body["ok"])
 
     def test_json_schema_unsupported_falls_back_to_json_object(self):
+        self.cfg.response_format = "json_schema"
         self.up.replies.append((400, {"error": {"message": "response_format json_schema is not supported"}}))
         self.up.replies.append(self.up.chat(json.dumps(SPEC)))
         status, body, _ = self.post({"description": "x"})

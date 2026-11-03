@@ -31,6 +31,11 @@ const POINT_PRESETS := {
 }
 
 
+## Floors that keep a generated memory readable however dark the spec asks for.
+const MIN_AMBIENT_LUMINANCE := 0.05
+const MAX_EXTERIOR_FOG := 0.06
+
+
 static func build_environment(ctx: MemoryBuildContext) -> Environment:
 	var lt: Dictionary = ctx.d.lighting
 	var at: Dictionary = ctx.d.atmosphere
@@ -51,6 +56,10 @@ static func build_environment(ctx: MemoryBuildContext) -> Environment:
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = MemorySpec.col(lt.ambient_color, p[5])
 	env.ambient_light_energy = float(lt.ambient_energy) * float(m[2])
+	# Readability floor: a spec may ask for darkness, but never for a black screen.
+	var amb_lum := env.ambient_light_color.get_luminance() * env.ambient_light_energy
+	if amb_lum < MIN_AMBIENT_LUMINANCE:
+		env.ambient_light_energy = MIN_AMBIENT_LUMINANCE / maxf(env.ambient_light_color.get_luminance(), 0.05)
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
 	env.tonemap_exposure = 1.05
@@ -73,7 +82,7 @@ static func build_environment(ctx: MemoryBuildContext) -> Environment:
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
 	env.fog_light_color = fog_color
-	env.fog_density = clampf(density * (0.6 if ctx.interior else 1.0), 0.004 if ctx.interior else 0.012, 0.2)
+	env.fog_density = clampf(density * 0.6, 0.004, 0.2) if ctx.interior else clampf(density, 0.012, MAX_EXTERIOR_FOG)
 	env.fog_sky_affect = 0.6
 	env.adjustment_enabled = true
 	env.adjustment_saturation = float(at.saturation) * float(m[0])
@@ -115,12 +124,12 @@ static func build_lights(ctx: MemoryBuildContext) -> void:
 			pos = MemorySpec.vec3(l.position)
 			pos.x = clampf(pos.x, -ctx.half.x + 0.3, ctx.half.x - 0.3)
 			pos.z = clampf(pos.z, -ctx.half.y + 0.3, ctx.half.y - 0.3)
-			pos.y += ctx.ground_height(pos.x, pos.z)
+			pos.y += ctx.surface_height(pos.x, pos.z)
 		else:
 			var t := (float(i) + 0.5) / lights.size()
 			var x := (-1.0 if i % 2 == 0 else 1.0) * ctx.half.x * 0.6
 			var z := lerpf(ctx.half.y - 4.0, -ctx.half.y + 3.0, t)
-			pos = Vector3(x, ctx.ground_height(x, z) + 2.2, z)
+			pos = Vector3(x, ctx.surface_height(x, z) + 2.2, z)
 		if l.kind == "shaft":
 			var top := ctx.ceiling + 2.0 if ctx.interior else 18.0
 			add_shaft(ctx, root, Vector3(pos.x, top, pos.z), MemorySpec.col(l.color, POINT_PRESETS.shaft[0]),

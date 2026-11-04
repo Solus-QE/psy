@@ -33,6 +33,16 @@ static func _create(id: StringName) -> AudioStreamWAV:
 		&"drone": return _to_wav(_drone(6.0), true)
 		&"phone_ring": return _to_wav(_phone_ring(), true)
 		&"line_hiss": return _to_wav(_line_hiss(4.0), true)
+		# Milestone 4 soundscape
+		&"tick_rev": return _to_wav(_reverse(_knock(2300.0, 3400.0, 0.09)))
+		&"whisper_a": return _to_wav(_whisper(2.6, 101))
+		&"whisper_b": return _to_wav(_whisper(3.4, 202))
+		&"whisper_c": return _to_wav(_whisper(1.8, 303))
+		&"city_murmur": return _to_wav(_city_murmur(6.0), true)
+		&"wind_gust": return _to_wav(_wind_gust(5.0))
+		&"thunder_far": return _to_wav(_thunder_far(8.0))
+		&"grass_rustle": return _to_wav(_grass_rustle(4.0), true)
+		&"inhale": return _to_wav(_inhale(1.8))
 	push_warning("ProcAudio: unknown sound '%s'" % id)
 	return _to_wav(PackedFloat32Array([0.0]))
 
@@ -240,3 +250,186 @@ static func _line_hiss(length: float) -> PackedFloat32Array:
 		var crackle := rng.randf_range(-1.0, 1.0) * 0.6 if rng.randf() < 0.0008 else 0.0
 		s[i] = hp * 0.08 + crackle
 	return _make_loopable(s, 0.2)
+
+
+# --- Milestone 4 -----------------------------------------------------------------
+
+static func _reverse(s: PackedFloat32Array) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(s.size())
+	for i in s.size():
+		out[i] = s[s.size() - 1 - i]
+	return out
+
+
+## Two-pole resonator state: [y1, y2]. Returns the filtered sample.
+static func _reson(x: float, freq: float, q: float, st: PackedFloat32Array) -> float:
+	var w := TAU * freq / RATE
+	var r := clampf(1.0 - w / (2.0 * q), 0.5, 0.9995)
+	var y := (1.0 - r) * x + 2.0 * r * cos(w) * st[0] - r * r * st[1]
+	st[1] = st[0]
+	st[0] = y
+	return y
+
+
+## Unintelligible whispering: breath noise through two formant resonators that
+## jump per syllable, with sibilant bursts between syllables. Not speech, and
+## never TTS: it costs nothing at runtime and is cached like every ProcAudio sound.
+static func _whisper(length: float, seed_v: int) -> PackedFloat32Array:
+	const FORMANTS := [[730.0, 1090.0], [530.0, 1840.0], [300.0, 2250.0], [570.0, 840.0], [440.0, 1020.0]]
+	var n := int(length * RATE)
+	var s := PackedFloat32Array()
+	s.resize(n)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_v
+	var f1 := PackedFloat32Array([0.0, 0.0])
+	var f2 := PackedFloat32Array([0.0, 0.0])
+	var hp := 0.0
+	var syl_left := 0
+	var syl_len := 1
+	var vowel: Array = FORMANTS[0]
+	var sib_left := 0
+	var i := 0
+	while i < n:
+		if syl_left <= 0:
+			syl_len = int(rng.randf_range(0.11, 0.24) * RATE)
+			syl_left = syl_len
+			vowel = FORMANTS[rng.randi() % FORMANTS.size()]
+			if rng.randf() < 0.45:
+				sib_left = int(rng.randf_range(0.04, 0.1) * RATE)
+			if rng.randf() < 0.12:
+				# a breath-pause between words
+				var gap := int(rng.randf_range(0.08, 0.22) * RATE)
+				for g in mini(gap, n - i):
+					s[i + g] = 0.0
+				i += gap
+				continue
+		var white := rng.randf_range(-1.0, 1.0)
+		var p := 1.0 - float(syl_left) / syl_len
+		var env := sin(PI * clampf(p, 0.0, 1.0))
+		var voiced := _reson(white, vowel[0], 6.0, f1) * 1.4 + _reson(white, vowel[1], 9.0, f2)
+		hp += (white - hp) * 0.3
+		var sib := 0.0
+		if sib_left > 0:
+			sib = (white - hp) * 0.35 * sin(PI * clampf(float(sib_left) / (0.1 * RATE), 0.0, 1.0))
+			sib_left -= 1
+		var phrase := sin(PI * float(i) / n)
+		s[i] = (voiced * env * 2.2 + sib) * (0.35 + 0.65 * phrase) * 0.6
+		syl_left -= 1
+		i += 1
+	return s
+
+
+## A tiny city, alive: far-off chatter of very small voices, a cart rattle and a
+## thin bell. Barely audible, only up close to the desk.
+static func _city_murmur(length: float) -> PackedFloat32Array:
+	var n := int(length * RATE)
+	var s := PackedFloat32Array()
+	s.resize(n)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1891
+	var f := PackedFloat32Array([0.0, 0.0])
+	for k in 70:
+		var start := rng.randi_range(0, n - 1)
+		var dur := int(rng.randf_range(0.04, 0.12) * RATE)
+		var f0 := rng.randf_range(520.0, 980.0)
+		var formant := rng.randf_range(1800.0, 3200.0)
+		var amp := rng.randf_range(0.05, 0.16)
+		f[0] = 0.0
+		f[1] = 0.0
+		for j in dur:
+			var idx := (start + j) % n
+			var t := float(j) / RATE
+			var buzz := sin(TAU * f0 * t) + 0.5 * sin(TAU * f0 * 2.0 * t)
+			var e := sin(PI * float(j) / dur)
+			s[idx] += _reson(buzz, formant, 5.0, f) * e * amp * 3.0
+	# bell, twice per loop (whole cycles keep the loop clean)
+	for b in 2:
+		var start := int(n * (0.2 + b * 0.5))
+		for j in int(1.4 * RATE):
+			var idx := (start + j) % n
+			var t := float(j) / RATE
+			s[idx] += (sin(TAU * 2637.0 * t) + 0.4 * sin(TAU * 3951.0 * t)) * exp(-t * 3.5) * 0.05
+	# soft hum of the streets
+	var lp := 0.0
+	for i in n:
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * 0.02
+		s[i] += lp * 0.4
+	return _make_loopable(s, 0.4)
+
+
+## One gust: wind swelling and fading, with a thin whistle that bends.
+static func _wind_gust(length: float) -> PackedFloat32Array:
+	var n := int(length * RATE)
+	var s := PackedFloat32Array()
+	s.resize(n)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 61
+	var lp := 0.0
+	var wf := PackedFloat32Array([0.0, 0.0])
+	for i in n:
+		var p := float(i) / n
+		var env := pow(sin(PI * p), 1.6)
+		var white := rng.randf_range(-1.0, 1.0)
+		lp += (white - lp) * (0.02 + 0.06 * env)
+		var whistle := _reson(white, 620.0 + 380.0 * sin(PI * p) + 60.0 * sin(p * 23.0), 40.0, wf)
+		s[i] = (lp * 5.0 + whistle * 0.5) * env
+	return s
+
+
+## Thunder too far away to have a crack: a long, low roll.
+static func _thunder_far(length: float) -> PackedFloat32Array:
+	var n := int(length * RATE)
+	var s := PackedFloat32Array()
+	s.resize(n)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 71
+	var lp := 0.0
+	var lp2 := 0.0
+	var lp3 := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		var env := (1.0 - exp(-t * 1.5)) * exp(-t * 0.45) * (0.75 + 0.25 * sin(t * 3.1 + sin(t * 0.9) * 2.0))
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * 0.012
+		lp2 += (lp - lp2) * 0.03
+		lp3 += (lp2 - lp3) * 0.08
+		s[i] = clampf(lp3 * 26.0 * env, -1.0, 1.0)
+	return s
+
+
+## Grass hissing in the wind: high noise in quick, uneven waves.
+static func _grass_rustle(length: float) -> PackedFloat32Array:
+	var n := int(length * RATE)
+	var s := PackedFloat32Array()
+	s.resize(n)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 81
+	var lp := 0.0
+	var am := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		var white := rng.randf_range(-1.0, 1.0)
+		lp += (white - lp) * 0.35
+		var hi := white - lp
+		am += (rng.randf() - am) * 0.0015
+		var waves := 0.55 + 0.25 * sin(t * 2.3) + 0.2 * sin(t * 5.7 + 1.0)
+		s[i] = hi * (0.25 + am) * waves * 0.5
+	return _make_loopable(s, 0.5)
+
+
+## A slow, deep intake of breath with a low swell under it (memory transitions).
+static func _inhale(length: float) -> PackedFloat32Array:
+	var n := int(length * RATE)
+	var s := PackedFloat32Array()
+	s.resize(n)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 91
+	var lp := 0.0
+	for i in n:
+		var p := float(i) / n
+		var t := float(i) / RATE
+		var env := smoothstep(0.0, 0.7, p) * (1.0 - smoothstep(0.85, 1.0, p))
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * (0.04 + 0.2 * p)
+		var tone := sin(TAU * (48.0 + 20.0 * p) * t) * 0.25 * env
+		s[i] = (lp * 1.8 * env + tone) * 0.7
+	return s

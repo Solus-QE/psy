@@ -5,6 +5,9 @@ extends Node3D
 ## is in the tree, so physics, lights and environments never overlap.
 
 signal world_entered(world: GameWorld)
+## Emitted right before the active world leaves the tree (its sounds are
+## still playing: SoundscapeDirector captures them for the crossfade).
+signal world_exiting(world: GameWorld)
 
 @export var world_scenes: Array[PackedScene] = []
 
@@ -79,6 +82,7 @@ func _activate(id: StringName, initial: bool) -> void:
 		return
 	if active:
 		_saved_positions[active.world_id] = player.global_position
+		world_exiting.emit(active)
 		active.on_exit()
 		remove_child(active)
 	active = w

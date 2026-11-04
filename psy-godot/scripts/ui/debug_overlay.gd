@@ -38,7 +38,7 @@ func _process(_delta: float) -> void:
 		return
 	var cfg := GameState.config
 	var lines := PackedStringArray([
-		"[DEV]  F3 toggle · F4 wind watch · F6 memories · F8 force ending",
+		"[DEV]  F3 toggle · F4 wind watch · F6 memories · F9 perception · F8 force ending",
 		"phase            %s" % GameState.Phase.keys()[GameState.phase],
 		"world            %s" % GameState.current_world,
 		"blinks           %d  (world shifts %d)" % [GameState.blink_count, GameState.world_shift_count],
@@ -49,10 +49,19 @@ func _process(_delta: float) -> void:
 	])
 	if director:
 		lines.append("render  int %.2f  onset %.2f  end %.2f  ent %.2f" % [director.intensity, director.onset, director.ending, director.entity])
+		lines.append("fx  br %.2f col %.2f ca %.2f pat %.2f" % [director.fx("breathe"), director.fx("color"), director.fx("chroma"), director.fx("pattern")])
+		lines.append("    size %.2f trail %.2f space %.2f city %.2f  ev %.2f" % [director.fx("scale"), director.fx("trails"), director.fx("space"), director.fx("city"), director.event])
 	var memories := get_tree().get_first_node_in_group(&"memory_system") as MemorySystem
 	if memories and memories.current:
 		lines.append("memory           %s  instability %.2f%s" % [memories.current.world_id, memories.current_level(),
 				"  (inside)" if memories.is_inside() else ""])
+		var inst := memories.current.instability
+		if inst:
+			lines.append("  stage %s  blur %.2f  fade %.2f  merge %.2f" % [inst.stage_name(), inst.channel("blur"),
+					inst.channel("translucency"), inst.channel("merge")])
+			var merge := inst.effect_of(RoomMergeEffect) as RoomMergeEffect
+			if merge:
+				lines.append("  room fragments %d / %d" % [merge.visible_count(), merge.fragments.size()])
 	lines.append("sessions (memory) %d" % MemoryStore.session_count())
 	lines.append("fps %d" % Engine.get_frames_per_second())
 	_label.text = "\n".join(lines)

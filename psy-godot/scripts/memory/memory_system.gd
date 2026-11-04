@@ -59,7 +59,8 @@ func load_spec(raw: Variant) -> MemoryValidationResult:
 	var spec := MemorySpec.from_result(res)
 	_counter += 1
 	var id := StringName("memory_%d" % _counter)
-	var world := MemoryWorldBuilder.build(spec, id, profile_override)
+	var room := world_manager.get_world(GameState.WORLD_ROOM) if world_manager else null
+	var world := MemoryWorldBuilder.build(spec, id, profile_override, RoomBlueprint.capture(room))
 	if world == null:
 		res.ok = false
 		res.error("The scene builder could not construct this memory.")
@@ -124,7 +125,8 @@ func enter(instant: bool = false) -> bool:
 	if instant:
 		_do_enter()
 		return true
-	return blink_controller.request_transition(_do_enter)
+	var ts := PerceptionSettings.transition_scale()
+	return blink_controller.request_transition(_do_enter, 0.7 * ts, 0.45 * ts, 1.3 * ts)
 
 
 func _do_enter() -> void:
@@ -156,7 +158,8 @@ func _process(_delta: float) -> void:
 	if not is_inside():
 		_pending_collapse = ""
 		_do_collapse(reason)
-	elif blink_controller.request_transition(_do_collapse.bind(reason), 1.2, 0.9, 1.8):
+	elif blink_controller.request_transition(_do_collapse.bind(reason), 1.2 * PerceptionSettings.transition_scale(),
+			0.9 * PerceptionSettings.transition_scale(), 1.8 * PerceptionSettings.transition_scale()):
 		_pending_collapse = ""
 
 

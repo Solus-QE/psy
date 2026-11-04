@@ -44,6 +44,7 @@ script = ExtResource("5_desk")
 [node name="MiniatureCity" type="Node3D" parent="."]
 position = Vector3(0.92, 0.78, -2.14)
 script = ExtResource("6_city")
+scale_with = NodePath("../Desk")
 
 [node name="Chair" type="Node3D" parent="."]
 position = Vector3(1.25, 0, -1.45)

@@ -4,6 +4,12 @@ extends Node3D
 ## thunder and rain that starts once the storm has built up. Reads
 ## GameState.storm_progress and writes the psy_wind / psy_storm /
 ## psy_lightning global shader uniforms.
+##
+## Milestone 4 soundscape: thunder is positioned far off in the direction of
+## the strike, and a low, distant roll is heard even before the storm arrives;
+## gusts rise and fall around you from changing directions, and the grass hisses
+## with the wind. With "limit flashes" (default) lightning swells over 0.25 s
+## and never flickers.
 
 ## Storm front direction (lightning originates from this side).
 @export var storm_direction: Vector3 = Vector3(-1.0, 0.0, 0.25)
@@ -23,7 +29,14 @@ var _rng := RandomNumberGenerator.new()
 var _rain: GPUParticles3D
 var _wind_audio: AudioStreamPlayer
 var _rain_audio: AudioStreamPlayer
-var _thunder_audio: AudioStreamPlayer
+var _thunder_audio: AudioStreamPlayer3D
+var _far_thunder: AudioStreamPlayer3D
+var _gust: AudioStreamPlayer3D
+var _grass: AudioStreamPlayer
+var _next_gust: float = 3.0
+var _next_far: float = 9.0
+## Last lightning attack time in seconds (tests check the flash-safe swell).
+var last_attack: float = 0.0
 
 
 func setup(p_env: Environment, p_sun: DirectionalLight3D, p_lightning: DirectionalLight3D, p_sky: ShaderMaterial) -> void:
@@ -37,7 +50,11 @@ func _ready() -> void:
 	_rng.randomize()
 	_wind_audio = _audio(&"wind", -14.0, true)
 	_rain_audio = _audio(&"rain", -60.0, true)
-	_thunder_audio = _audio(&"thunder", -6.0, false)
+	_thunder_audio = _audio_3d(&"thunder", 0.0)
+	_far_thunder = _audio_3d(&"thunder_far", -4.0)
+	_gust = _audio_3d(&"wind_gust", -10.0)
+	_gust.unit_size = 25.0
+	_grass = _audio(&"grass_rustle", -40.0, true)
 	_rain = _make_rain()
 	add_child(_rain)
 
@@ -51,23 +68,42 @@ func _audio(id: StringName, db: float, autoplay: bool) -> AudioStreamPlayer:
 	return a
 
 
+func _audio_3d(id: StringName, db: float) -> AudioStreamPlayer3D:
+	var a := AudioStreamPlayer3D.new()
+	a.stream = ProcAudio.get_stream(id)
+	a.volume_db = db
+	a.unit_size = 400.0
+	a.max_distance = 2000.0
+	a.attenuation_model = AudioStreamPlayer3D.ATTENUATION_LOGARITHMIC
+	a.doppler_tracking = AudioStreamPlayer3D.DOPPLER_TRACKING_DISABLED
+	add_child(a)
+	return a
+
+
+## A point `dist` metres from the player toward `dir` (horizontal), raised a little.
+func _around_player(dir: Vector3, dist: float) -> Vector3:
+	var base := player.global_position if player else Vector3.ZERO
+	var flat := Vector3(dir.x, 0.0, dir.z).normalized()
+	return base + flat * dist + Vector3(0, dist * 0.08, 0)
+
+
 func _exit_tree() -> void:
-	RenderingServer.global_shader_parameter_set(&"psy_lightning", 0.0)
+	ShaderGlobals.publish(&"psy_lightning", 0.0)
 
 
 func _process(delta: float) -> void:
 	_time += delta
 	storm = move_toward(storm, GameState.storm_progress, delta * 0.08)
 	var wind := 0.35 + storm * 1.0 + 0.15 * sin(_time * 0.31) + 0.1 * sin(_time * 1.7)
-	RenderingServer.global_shader_parameter_set(&"psy_wind", wind)
-	RenderingServer.global_shader_parameter_set(&"psy_storm", storm)
+	ShaderGlobals.publish(&"psy_wind", wind)
+	ShaderGlobals.publish(&"psy_storm", storm)
 
 	_next_strike -= delta
 	if _next_strike <= 0.0:
 		_strike()
 		_next_strike = lerpf(14.0, 3.0, storm) * _rng.randf_range(0.6, 1.4)
-	flash = maxf(0.0, flash - delta * 5.0)
-	RenderingServer.global_shader_parameter_set(&"psy_lightning", flash)
+	flash = maxf(0.0, flash - delta * (2.0 if PerceptionSettings.limit_flashes() else 5.0))
+	ShaderGlobals.publish(&"psy_lightning", flash)
 
 	if env:
 		env.fog_density = lerpf(0.0055, 0.011, storm)
@@ -85,6 +121,31 @@ func _process(delta: float) -> void:
 		_rain.amount_ratio = rain_amount
 		_rain_audio.volume_db = lerpf(-60.0, -8.0, sqrt(rain_amount))
 	_wind_audio.volume_db = lerpf(-16.0, -4.0, clampf(wind / 1.5, 0.0, 1.0))
+	_grass.volume_db = lerpf(-30.0, -14.0, clampf(wind / 1.4, 0.0, 1.0))
+	_grass.pitch_scale = 0.9 + 0.15 * clampf(wind, 0.0, 1.5)
+	_update_ambient_layers(delta, wind)
+
+
+## Gusts from changing directions and a distant roll of thunder, even early on.
+func _update_ambient_layers(delta: float, wind: float) -> void:
+	if player == null:
+		return
+	_next_gust -= delta
+	if _next_gust <= 0.0:
+		_next_gust = lerpf(9.0, 3.5, storm) * _rng.randf_range(0.6, 1.4)
+		var a := _rng.randf() * TAU
+		_gust.global_position = _around_player(Vector3(cos(a), 0, sin(a)), 14.0)
+		_gust.volume_db = lerpf(-14.0, -3.0, clampf(wind / 1.5, 0.0, 1.0))
+		_gust.pitch_scale = _rng.randf_range(0.85, 1.15)
+		_gust.play()
+	_next_far -= delta
+	if _next_far <= 0.0:
+		_next_far = lerpf(16.0, 30.0, storm) * _rng.randf_range(0.7, 1.3)
+		var base := atan2(storm_direction.z, storm_direction.x) + _rng.randf_range(-1.0, 1.0)
+		_far_thunder.global_position = _around_player(Vector3(cos(base), 0, sin(base)), 900.0)
+		_far_thunder.volume_db = lerpf(-2.0, -10.0, storm)
+		_far_thunder.pitch_scale = _rng.randf_range(0.7, 0.95)
+		_far_thunder.play()
 
 
 func _strike() -> void:
@@ -96,19 +157,29 @@ func _strike() -> void:
 		sky_material.set_shader_parameter(&"flash_dir", dir)
 	if lightning_light:
 		lightning_light.basis = Basis.looking_at(-dir, Vector3.UP)
-	# double/triple flicker
 	var tw := create_tween()
 	var strength := lerpf(0.35, 1.0, storm) * _rng.randf_range(0.7, 1.0)
-	tw.tween_property(self, "flash", strength, 0.03)
-	tw.tween_property(self, "flash", strength * 0.2, 0.08)
-	tw.tween_property(self, "flash", strength * 0.9, 0.04)
-	if _rng.randf() < 0.5:
-		tw.tween_property(self, "flash", 0.1, 0.1)
-		tw.tween_property(self, "flash", strength * 0.6, 0.03)
+	if PerceptionSettings.limit_flashes():
+		# One soft swell, capped, never faster than ~3 Hz.
+		last_attack = 0.3
+		strength *= 0.55
+		tw.tween_property(self, "flash", strength, last_attack).set_trans(Tween.TRANS_SINE)
+	else:
+		# double/triple flicker
+		last_attack = 0.03
+		tw.tween_property(self, "flash", strength, 0.03)
+		tw.tween_property(self, "flash", strength * 0.2, 0.08)
+		tw.tween_property(self, "flash", strength * 0.9, 0.04)
+		if _rng.randf() < 0.5:
+			tw.tween_property(self, "flash", 0.1, 0.1)
+			tw.tween_property(self, "flash", strength * 0.6, 0.03)
 	var delay := lerpf(5.0, 0.6, storm) + _rng.randf_range(0.0, 1.5)
-	var volume := lerpf(-18.0, 0.0, storm)
+	var volume := lerpf(-12.0, 4.0, storm)
+	# Thunder rolls in from where the lightning was, further away the earlier it is.
+	var where := _around_player(dir, lerpf(1600.0, 250.0, storm))
 	get_tree().create_timer(delay).timeout.connect(func() -> void:
 		if is_inside_tree():
+			_thunder_audio.global_position = where
 			_thunder_audio.volume_db = volume
 			_thunder_audio.pitch_scale = _rng.randf_range(0.8, 1.1)
 			_thunder_audio.play())

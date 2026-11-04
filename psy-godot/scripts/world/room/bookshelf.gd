@@ -43,10 +43,7 @@ func _build(r: Node3D) -> void:
 			x += bw + 0.002
 	var mi := MeshInstance3D.new()
 	mi.mesh = mb.build()
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.roughness = 0.75
-	mi.material_override = mat
+	mi.material_override = MatLib.vertex_colored(0.75)
 	r.add_child(mi)
 	if is_runtime():
 		ProcGeo.static_box(r, Vector3(W, H, D), Vector3(0, H * 0.5, 0))

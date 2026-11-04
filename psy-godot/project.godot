@@ -22,6 +22,7 @@ Controls="*res://scripts/autoload/controls.gd"
 GameState="*res://scripts/autoload/game_state.gd"
 MemoryStore="*res://scripts/autoload/memory_store.gd"
 AudioSettings="*res://scripts/autoload/audio_settings.gd"
+PerceptionSettings="*res://scripts/autoload/perception_settings.gd"
 
 [display]
 
@@ -77,4 +78,76 @@ psy_lightning={
 psy_memory_instability={
 "type": "float",
 "value": 0.0
+}
+psy_fx_breathe={
+"type": "float",
+"value": 0.0
+}
+psy_fx_scale={
+"type": "float",
+"value": 0.0
+}
+psy_fx_pattern={
+"type": "float",
+"value": 0.0
+}
+psy_fx_color={
+"type": "float",
+"value": 0.0
+}
+psy_fx_chroma={
+"type": "float",
+"value": 0.0
+}
+psy_fx_space={
+"type": "float",
+"value": 0.0
+}
+psy_fx_city={
+"type": "float",
+"value": 0.0
+}
+psy_event={
+"type": "float",
+"value": 0.0
+}
+psy_room_active={
+"type": "float",
+"value": 0.0
+}
+psy_memory_blur={
+"type": "float",
+"value": 0.0
+}
+psy_memory_deform={
+"type": "float",
+"value": 0.0
+}
+psy_memory_merge={
+"type": "float",
+"value": 0.0
+}
+psy_memory_persistence={
+"type": "float",
+"value": 0.0
+}
+psy_motion_scale={
+"type": "float",
+"value": 1.0
+}
+psy_distortion_scale={
+"type": "float",
+"value": 1.0
+}
+psy_flash_safe={
+"type": "float",
+"value": 1.0
+}
+psy_focus={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+psy_merge_origin={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
 }

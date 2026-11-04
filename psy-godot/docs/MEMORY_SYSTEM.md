@@ -37,7 +37,7 @@ MemorySystem: register with WorldManager · arm the painting · enter/collapse t
    - E interacts. Candles and lanterns light and snuff, doors and crates open, the well breathes, and most things narrate something.
    - Statues with `watch_player` turn toward you only while you aren't looking at them.
    - The painting you came through hangs behind your spawn point.
-6. Watch it decay. Instability starts after 20 s and is complete about 150 s later, after which the memory collapses and you wake in the bedroom.
+6. Watch it decay. Instability starts after 40 s and is complete about 200 s later, passing through named stages while the bedroom re-forms inside it. Then the memory collapses and you wake in the bedroom.
    - **+25%** in the panel jumps ahead.
    - **Leave memory** abandons it.
 7. Blink loop: wind the watch (Q, then E, or F4 in a dev build), then blink with the left mouse button.
@@ -152,10 +152,13 @@ Coordinates are metres from the layout centre, with the floor at y = 0. −z is 
 
 - `MemoryInstability` is a child of the `MemoryWorld`, so it advances only while the memory is the active world. It pauses in the plains, in the room and while the game is paused.
 - Its curve is `config/memory_instability_default.tres`:
-  - grace 20 s, ramp 150 s, exponent 1.6
+  - grace 40 s, ramp 200 s, exponent 1.6 (Milestone 4: a longer explorable stretch)
   - collapse after 6 s at the maximum
   - per-effect weights
+  - the **stage table** (Milestone 4): Lucid, Fading, Slipping, Merging and Unravelling, each a keyframe of deterioration channels (blur, translucency, deform, detail_loss, relocate, audio_fragment, persistence, merge, merge_light, merge_audio)
 - A spec can scale the curve with `instability.rate`, set `max_level`, or disable collapse.
+- The decay speed can be multiplied at runtime (F9 panel, `PerceptionSettings`).
+- Full description of the stages, the new effects and the merge with the Victorian room: [`PERCEPTION_SYSTEM.md`](PERCEPTION_SYSTEM.md).
 
 | Effect | Does |
 |---|---|
@@ -165,7 +168,12 @@ Coordinates are metres from the layout centre, with the floor at y = 0. −z is 
 | `FogEffect` | The air thickens and desaturates |
 | `ObjectDriftEffect` | Unanchored objects creep and turn |
 | `SoundscapeEffect` | Ambience detunes, and a drone rises |
-| `RoomBleedEffect` | From 0.4, ghosts of the Victorian room (clock, armchair, chair, a wallpapered wall) flicker in at the edge of vision and vanish when looked at. This is the foundation for merging with the room |
+| `RoomBleedEffect` | From 0.4, ghosts of the Victorian room (clock, armchair, chair, a wallpapered wall) flicker in at the edge of vision and vanish when looked at. They stop once the real merge is under way |
+| `ObjectFadeEffect` (M4) | Objects turn translucent unless looked at directly; small details vanish for good while unseen |
+| `MemoryShiftEffect` (M4) | Familiar objects are moved somewhere unexpected while out of view |
+| `RoomMergeEffect` (M4) | The bedroom re-forms inside the memory: real room props (via `RoomBlueprint`) materialise around the entry frame, the architecture is repainted as damask, wainscot and floorboards, and the light and sound become the room's |
+
+Milestone 4 also extends `SurfaceShaderEffect` (blur and deformation), `PostFxEffect` (peripheral forgetting and the room grade), `LightEffect` (flash-safe dips, warming to the lamp colour) and `SoundscapeEffect` (the MemoryAmbience bus, stutters, whispers and voice echoes).
 
 To add an effect, subclass `MemoryInstabilityEffect` and implement `effect_id()`, `setup()`, `apply(level, delta)` and `suspend()`. Add it in `MemoryWorldBuilder._build_instability()`, and give it a weight in the profile.
 
@@ -193,4 +201,4 @@ The pipeline is complete and safe, but expressiveness is bounded by the vocabula
 6. **Iterative repair.** Feed `MemoryValidationResult.warnings` back to the model for a second pass when it used unknown kinds.
 7. **Latency and caching.** LLM calls take seconds. During the phone call, the description should stream into the proxy, and the memory should be pre-generated before the call ends.
 8. **Telephony.** Done in Milestones 3A and 3B: a phone call's transcript goes `TelephonyBridge.call_ended(transcript)` → `LlmMemoryGenerator` → `MemorySystem.load_spec()`. See [`PHONE_SYSTEM.md`](PHONE_SYSTEM.md).
-9. **A deeper merge with the room.** Room objects leaking into memories and memory surfaces replacing wallpaper build on `RoomBleedEffect` and the `victorian_*` materials.
+9. **A deeper merge with the room.** Done in Milestone 4 (`RoomMergeEffect`, see [`PERCEPTION_SYSTEM.md`](PERCEPTION_SYSTEM.md)). Still open: the merge running the other way, with memory residue left behind in the bedroom.

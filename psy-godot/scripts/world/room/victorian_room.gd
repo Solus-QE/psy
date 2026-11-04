@@ -1,16 +1,45 @@
 class_name VictorianRoom
 extends GameWorld
-## The bedroom world: environment, ambience (breathing, drone) and narration
-## hooks. Geometry lives in the ProcProp children of the scene.
+## The bedroom world: environment, ambience (breathing, drone, whispers) and
+## narration hooks. Geometry lives in the ProcProp children of the scene.
+##
+## While the room is in the tree it publishes psy_room_active = 1, which turns
+## on the room's world-space warp field in every room shader
+## (psy_room.gdshaderinc). Props reused inside memories therefore never warp
+## around the bedroom's centre.
 
+## Your own breath: close, not positional, always faintly there.
 var _breath: AudioStreamPlayer
 var _drone: AudioStreamPlayer
+## Someone else's: positioned, moving between hiding places (after the watch).
+var _other_breath: BreathWanderer
+var whispers: WhisperField
 
 
 func _ready() -> void:
 	add_environment(_make_environment())
 	_breath = _make_player(&"breath", -30.0)
 	_drone = _make_player(&"drone", -60.0)
+	_other_breath = BreathWanderer.new()
+	_other_breath.name = "OtherBreath"
+	add_child(_other_breath)
+	whispers = WhisperField.new()
+	whispers.name = "Whispers"
+	add_child(whispers)
+
+
+func _enter_tree() -> void:
+	ShaderGlobals.publish(&"psy_room_active", 1.0)
+
+
+func _exit_tree() -> void:
+	ShaderGlobals.publish(&"psy_room_active", 0.0)
+
+
+func on_enter(p: Player) -> void:
+	super.on_enter(p)
+	_other_breath.listener = p
+	whispers.listener = p
 
 
 func _make_environment() -> Environment:
@@ -51,11 +80,15 @@ func _make_player(sound: StringName, db: float) -> AudioStreamPlayer:
 
 
 func _process(delta: float) -> void:
-	# Breathing is always faintly present; it grows once perception shifts.
+	# Your own breathing is always faintly present; it grows once perception
+	# shifts, but the other breath (positioned) is what carries the room now.
 	var target_breath := -30.0
 	var target_drone := -60.0
 	if GameState.watch_active:
-		target_breath = lerpf(-20.0, -9.0, GameState.perception_target)
+		target_breath = lerpf(-22.0, -14.0, GameState.perception_target)
 		target_drone = lerpf(-26.0, -14.0, GameState.perception_target)
 	_breath.volume_db = move_toward(_breath.volume_db, target_breath, delta * 4.0)
 	_drone.volume_db = move_toward(_drone.volume_db, target_drone, delta * 6.0)
+	_drone.pitch_scale = 1.0 - 0.04 * sin(Time.get_ticks_msec() / 1000.0 * 0.21) * GameState.perception_target
+	var d := PerceptionDirector.current
+	whispers.density = smoothstep(0.18, 0.7, d.intensity) if (d and GameState.watch_active) else 0.0

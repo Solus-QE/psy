@@ -12,6 +12,7 @@ Everything is procedural: no 3D models, textures or audio files ship with the ga
 | 2 | AI-generated memories: a description becomes an explorable 3D scene, entered through a painting, that slowly falls apart |
 | 3A | Autonomous AI voices over AgentRelay, text-to-speech, 3D voice audio, a provisional in-game phone call that feeds memory generation |
 | 3B | The Operator can call your **real phone**, through a spare phone paired with the computer over Bluetooth. You agree to each call. What you say becomes the memory behind the painting. A simulated phone lets you try it without one. |
+| 4 | Reality comes apart. The bedroom's distortions arrive in stages: breathing walls, shifting size and distance, kaleidoscopic patterns, trails, a city that is alive. Memories decay through named stages while your bedroom re-forms inside them, piece by piece, until the two places overlap. Positional breathing, whispers, slipping clocks and soundscape transitions. Visual comfort options, with flash limiting on by default. |
 
 ---
 
@@ -310,15 +311,17 @@ Then start the director with `--relay relaycast`, or set `VOICE_RELAY_MODE=relay
 | Q | raise/lower the wristwatch; **E while raised winds it** |
 | Left mouse | blink |
 | E / X while the phone rings | answer / let it ring |
-| Esc | pause menu: resume, restart, quit, **audio settings** |
-| F3 · F4 · F6 · F7 · F8 | dev builds: debug overlay · wind the watch instantly · memory generator · voice panel · force the ending |
+| Esc | pause menu: resume, restart, quit, **audio settings**, **visual comfort** |
+| F3 · F4 · F6 · F7 · F8 · F9 | dev builds: debug overlay · wind the watch instantly · memory generator · voice panel · force the ending · perception tuning |
 
 - **Audio settings** (Esc): Master, Ambience & effects, Voices, Telephone, plus "lower ambience while voices speak". Saved to the Godot user folder (`settings.cfg`).
+- **Visual comfort** (Esc): effect intensity (0–150 %), reduced motion, reduced distortion, and limit flashes. Limit flashes is **on by default**: lightning, the ending and decaying memories never change brightness faster than about 3 times a second.
+- **F9** tunes perception live: force a perception level, per-effect weights, memory decay speed, transition duration, jump a memory to any deterioration stage, force the room merge.
 - **The phone** rings once per session, a few seconds after you have wound the watch and blinked between worlds three times, provided no memory is loaded. Answer it, describe a place, and walk into it through the landscape painting.
 - **F6** generates a memory from a description you type.
 - **F7** shows which voice is speaking, the service status (relay, LLM, TTS, budgets) and errors. It can trigger events, make a voice speak to you, mute voices, and test the phone and memory pipeline.
 
-More detail: [`psy-godot/docs/ARCHITECTURE.md`](psy-godot/docs/ARCHITECTURE.md), [`docs/MEMORY_SYSTEM.md`](psy-godot/docs/MEMORY_SYSTEM.md), [`docs/VOICE_SYSTEM.md`](psy-godot/docs/VOICE_SYSTEM.md).
+More detail: [`psy-godot/docs/ARCHITECTURE.md`](psy-godot/docs/ARCHITECTURE.md), [`docs/MEMORY_SYSTEM.md`](psy-godot/docs/MEMORY_SYSTEM.md), [`docs/VOICE_SYSTEM.md`](psy-godot/docs/VOICE_SYSTEM.md), [`docs/PERCEPTION_SYSTEM.md`](psy-godot/docs/PERCEPTION_SYSTEM.md).
 
 ---
 
@@ -399,6 +402,7 @@ godot --headless --path . -- --smoke-test     # Milestone 1: a scripted playthro
 godot --headless --path . -- --memory-test    # Milestone 2: memories
 godot --headless --path . -- --voice-test     # Milestone 3A: watch → voices → event → phone → memory
 godot --headless --path . -- --phone-test     # Milestone 3B: phone call → blackout → memory
+godot --headless --path . -- --perception-test  # Milestone 4: staged distortions → call → memory decays → room merges → blink loop
 ```
 
 **Against running services**

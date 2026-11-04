@@ -25,6 +25,20 @@ var _rng := RandomNumberGenerator.new()
 var lines_played: int = 0
 var max_concurrent_seen: int = 0
 
+## Milestone 4: the last few voice lines that can be replayed (already decoded
+## TTS or placeholder audio; never streaming generators). WhisperField reuses
+## them as echoes inside deteriorating memories, so no new TTS is requested.
+const RECENT_LIMIT := 6
+static var recent_streams: Array[AudioStream] = []
+
+
+static func _remember(stream: AudioStream) -> void:
+	if stream == null or stream is AudioStreamGenerator or recent_streams.has(stream):
+		return
+	recent_streams.append(stream)
+	while recent_streams.size() > RECENT_LIMIT:
+		recent_streams.pop_front()
+
 
 func _ready() -> void:
 	VoiceBuses.ensure(config)
@@ -178,6 +192,7 @@ func _start(e: Dictionary) -> void:
 		e.length = u.reading_time()
 	else:
 		e.length = e.stream.get_length() / maxf(persona.pitch if persona else 1.0, 0.1)
+		_remember(e.stream)
 	e.started = Time.get_ticks_msec()
 	_active.append(e)
 	lines_played += 1

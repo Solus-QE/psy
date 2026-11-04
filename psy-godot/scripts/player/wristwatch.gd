@@ -82,11 +82,17 @@ func _build() -> void:
 	_second = ProcGeo.node(_dial, "Second", Vector3(0, 0, 0.0112))
 	ProcGeo.box(_second, Vector3(0.0005, 0.0145, 0.0003), Vector3(0, 0.005, 0), red)
 	ProcGeo.cylinder(_dial, 0.0012, 0.0012, Vector3(0, 0, 0.0114), gold, Vector3(90, 0, 0), 8)
-	ProcGeo.cylinder(_dial, 0.0172, 0.0008, Vector3(0, 0, 0.0118), MatLib.get_mat(&"glass"), Vector3(90, 0, 0), 32)
+	ProcGeo.cylinder(_dial, 0.0172, 0.0008, Vector3(0, 0, 0.0118), MatLib.shader_mat(MatLib.GLASS, {"room_field": 0.0}), Vector3(90, 0, 0), 32)
 	_crown = ProcGeo.node(_dial, "Crown", Vector3(0.0205, 0, 0.0045))
 	ProcGeo.cylinder(_crown, 0.0028, 0.005, Vector3.ZERO, gold, Vector3(0, 0, 90), 10)
 	for sy: float in [-1.0, 1.0]:
 		ProcGeo.box(_dial, Vector3(0.008, 0.006, 0.004), Vector3(0, sy * 0.02, 0.003), gold)
+
+	# The watch rides on the camera: it must not follow the room's warp field.
+	for gi in find_children("*", "GeometryInstance3D", true, false):
+		var sm := (gi as GeometryInstance3D).material_override as ShaderMaterial
+		if sm:
+			sm.set_shader_parameter("room_field", 0.0)
 
 	_light = OmniLight3D.new()
 	_light.position = Vector3(-0.02, 0.06, 0.12)

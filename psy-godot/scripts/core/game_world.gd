@@ -36,6 +36,23 @@ func constrain_player(_p: Player) -> void:
 	pass
 
 
+## The world's ambient loops as they sound right now: [{stream, volume_db,
+## position, pitch}]. Used for the soundscape crossfade when the world is left.
+## Default: every playing, looping, non-positional player that is audible.
+func soundscape_streams() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for n in find_children("*", "AudioStreamPlayer", true, false):
+		var a := n as AudioStreamPlayer
+		if a == null or not a.playing or a.volume_db < -45.0:
+			continue
+		var wav := a.stream as AudioStreamWAV
+		if wav == null or wav.loop_mode == AudioStreamWAV.LOOP_DISABLED:
+			continue
+		out.append({"stream": a.stream, "volume_db": a.volume_db, "position": a.get_playback_position(),
+			"pitch": a.pitch_scale})
+	return out
+
+
 ## Helper for subclasses: adds a WorldEnvironment built in code.
 func add_environment(env: Environment) -> WorldEnvironment:
 	var we := WorldEnvironment.new()

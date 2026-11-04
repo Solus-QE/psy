@@ -19,6 +19,9 @@ var spawn_transform := Transform3D.IDENTITY
 var bounds_half: Vector2 = Vector2(20, 20)
 var mood_tint: Color = Color.WHITE
 var entry_frame: MemoryObject
+## The real Victorian room's furniture, captured when the memory was formed
+## (RoomMergeEffect rebuilds it inside the memory). May be null (tests, tools).
+var room_blueprint: RoomBlueprint
 ## Kept alive for ground_height_at() (a Callable alone does not hold a RefCounted).
 var _ctx: MemoryBuildContext
 var _active_objects: Array[MemoryObject] = []
@@ -46,6 +49,13 @@ func get_spawn_transform() -> Transform3D:
 
 func ground_height_at(x: float, z: float) -> float:
 	return _ctx.surface_height(x, z) if _ctx else 0.0
+
+
+## True where the player can stand: inside the bounds and not under water.
+func is_walkable(x: float, z: float, margin: float = 0.5) -> bool:
+	if _ctx == null:
+		return absf(x) < bounds_half.x - margin and absf(z) < bounds_half.y - margin
+	return _ctx.is_inside(x, z, margin) and _ctx.is_land(x, z)
 
 
 func instability_level() -> float:

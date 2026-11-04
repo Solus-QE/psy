@@ -1,11 +1,111 @@
-[gd_resource type="Resource" script_class="MemoryInstabilityProfile" format=3]
+[gd_resource type="Resource" script_class="MemoryInstabilityProfile" load_steps=9 format=3]
 
 [ext_resource type="Script" path="res://scripts/memory/instability/memory_instability_profile.gd" id="1_prof"]
+[ext_resource type="Script" path="res://scripts/memory/instability/memory_decay_stage.gd" id="2_stage"]
+
+[sub_resource type="Resource" id="Stage_0"]
+script = ExtResource("2_stage")
+id = "lucid"
+display_name = "Lucid"
+start_level = 0.0
+channels = {
+"blur": 0.0,
+"translucency": 0.0,
+"deform": 0.0,
+"detail_loss": 0.0,
+"relocate": 0.0,
+"audio_fragment": 0.0,
+"persistence": 0.0,
+"merge": 0.0,
+"merge_light": 0.0,
+"merge_audio": 0.0
+}
+
+[sub_resource type="Resource" id="Stage_1"]
+script = ExtResource("2_stage")
+id = "fading"
+display_name = "Fading"
+start_level = 0.12
+channels = {
+"blur": 0.05,
+"audio_fragment": 0.0,
+"merge_audio": 0.05
+}
+
+[sub_resource type="Resource" id="Stage_2"]
+script = ExtResource("2_stage")
+id = "slipping"
+display_name = "Slipping"
+start_level = 0.35
+channels = {
+"blur": 0.4,
+"translucency": 0.15,
+"deform": 0.12,
+"detail_loss": 0.1,
+"relocate": 0.25,
+"audio_fragment": 0.3,
+"persistence": 0.15,
+"merge": 0.05,
+"merge_light": 0.05,
+"merge_audio": 0.3
+}
+
+[sub_resource type="Resource" id="Stage_3"]
+script = ExtResource("2_stage")
+id = "merging"
+display_name = "Merging"
+start_level = 0.6
+channels = {
+"blur": 0.65,
+"translucency": 0.55,
+"deform": 0.45,
+"detail_loss": 0.5,
+"relocate": 0.7,
+"audio_fragment": 0.6,
+"persistence": 0.4,
+"merge": 0.45,
+"merge_light": 0.4,
+"merge_audio": 0.65
+}
+
+[sub_resource type="Resource" id="Stage_4"]
+script = ExtResource("2_stage")
+id = "unravelling"
+display_name = "Unravelling"
+start_level = 0.85
+channels = {
+"blur": 0.85,
+"translucency": 0.8,
+"deform": 0.8,
+"detail_loss": 0.85,
+"relocate": 1.0,
+"audio_fragment": 0.9,
+"persistence": 0.6,
+"merge": 0.92,
+"merge_light": 0.85,
+"merge_audio": 0.95
+}
+
+[sub_resource type="Resource" id="Stage_5"]
+script = ExtResource("2_stage")
+id = "unravelling"
+display_name = "Unravelling"
+start_level = 1.0
+channels = {
+"blur": 1.0,
+"translucency": 0.95,
+"deform": 1.0,
+"detail_loss": 1.0,
+"merge": 1.0,
+"merge_light": 1.0,
+"merge_audio": 1.0,
+"persistence": 0.7
+}
 
 [resource]
 script = ExtResource("1_prof")
-grace_seconds = 20.0
-ramp_seconds = 150.0
+grace_seconds = 40.0
+ramp_seconds = 200.0
 curve_exponent = 1.6
 max_level = 1.0
 collapse_enabled = true
@@ -17,5 +117,9 @@ effect_weights = {
 "lights": 1.0,
 "post": 1.0,
 "room_bleed": 1.0,
-"surface": 1.0
+"surface": 1.0,
+"fade": 1.0,
+"shift": 1.0,
+"merge": 1.0
 }
+stages = Array[ExtResource("2_stage")]([SubResource("Stage_0"), SubResource("Stage_1"), SubResource("Stage_2"), SubResource("Stage_3"), SubResource("Stage_4"), SubResource("Stage_5")])

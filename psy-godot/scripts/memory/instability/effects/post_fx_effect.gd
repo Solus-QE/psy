@@ -38,5 +38,10 @@ func setup(p_world: MemoryWorld) -> void:
 
 func apply(level: float, _delta: float) -> void:
 	var s := strength(level)
+	var inst := world.instability
+	var blur := clampf(inst.channel("blur") * weight, 0.0, 1.0) * PerceptionSettings.distortion_scale()
+	var merge := clampf(inst.channel("merge_light"), 0.0, 1.0)
 	_mat.set_shader_parameter(&"level", s)
-	_rect.visible = s > 0.002 or not _tint.is_equal_approx(Color.WHITE)
+	_mat.set_shader_parameter(&"blur", blur)
+	_mat.set_shader_parameter(&"merge", merge)
+	_rect.visible = s > 0.002 or blur > 0.002 or merge > 0.002 or not _tint.is_equal_approx(Color.WHITE)

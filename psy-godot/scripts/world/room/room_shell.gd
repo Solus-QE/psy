@@ -5,6 +5,10 @@ extends ProcProp
 ## mouldings and rug of the Victorian bedroom. Interior spans
 ## x [-HALF_W, HALF_W], z [-HALF_D, HALF_D], y [0, HEIGHT].
 
+
+func _init() -> void:
+	perceived_scale_weight = 0.0 # architecture: its size never wavers
+
 const HALF_W := 3.0
 const HALF_D := 2.5
 const HEIGHT := 3.4
@@ -27,8 +31,9 @@ func _build(r: Node3D) -> void:
 	var floor_mat := MatLib.get_mat(&"floor")
 
 	# Floor and ceiling (room + corridor).
-	ProcGeo.box_minmax(r, Vector3(-HALF_W - T, -0.1, -HALF_D - T), Vector3(HALF_W + T, 0, HALF_D + T), floor_mat, true)
-	ProcGeo.box_minmax(r, Vector3(-HALF_W - T, HEIGHT, -HALF_D - T), Vector3(HALF_W + T, HEIGHT + 0.1, HALF_D + T), plaster, true)
+	ProcGeo.subdivide(ProcGeo.box_minmax(r, Vector3(-HALF_W - T, -0.1, -HALF_D - T), Vector3(HALF_W + T, 0, HALF_D + T), floor_mat, true), 3.0)
+	var ceiling := ProcGeo.box_minmax(r, Vector3(-HALF_W - T, HEIGHT, -HALF_D - T), Vector3(HALF_W + T, HEIGHT + 0.1, HALF_D + T), MatLib.get_mat(&"plaster_ceiling"), true)
+	ProcGeo.subdivide(ceiling, 3.0)
 	ProcGeo.box_minmax(r, Vector3(HALF_W + T, -0.1, DOOR_Z0 - T), Vector3(CORR_END + T, 0, DOOR_Z1 + T), floor_mat, true)
 	ProcGeo.box_minmax(r, Vector3(HALF_W + T, CORR_H, DOOR_Z0 - T), Vector3(CORR_END + T, CORR_H + 0.1, DOOR_Z1 + T), plaster, true)
 
@@ -61,7 +66,8 @@ func _build(r: Node3D) -> void:
 
 
 func _wall(r: Node3D, from: Vector3, to: Vector3, mat: Material) -> void:
-	ProcGeo.box_minmax(r, from, to, mat, true)
+	# Subdivided so the walls can breathe as a membrane (psy_room.gdshaderinc).
+	ProcGeo.subdivide(ProcGeo.box_minmax(r, from, to, mat, true), 4.0)
 
 
 func _build_end_door(r: Node3D) -> void:

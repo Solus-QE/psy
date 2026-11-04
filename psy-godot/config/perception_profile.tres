@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="PerceptionProfile" format=3]
+
+[ext_resource type="Script" path="res://scripts/fx/perception_profile.gd" id="1_prof"]
+
+[resource]
+script = ExtResource("1_prof")
+ranges = {
+"breathe": Vector2(0.02, 0.25),
+"chroma": Vector2(0.12, 0.5),
+"city": Vector2(0, 0.4),
+"color": Vector2(0.08, 0.4),
+"pattern": Vector2(0.15, 0.55),
+"scale": Vector2(0.22, 0.6),
+"space": Vector2(0.35, 0.75),
+"trails": Vector2(0.3, 0.7)
+}
+ending_boost = 1.0
+pulse_blink = 0.55
+pulse_clock = 0.12
+pulse_phone = 0.3
+pulse_interact = 0.25
+pulse_collapse = 0.9
+pulse_decay = 0.6
+focus_seconds = 6.0

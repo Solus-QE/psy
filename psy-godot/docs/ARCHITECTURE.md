@@ -1,4 +1,4 @@
-# psy-godot — architecture (Milestones 1–3B)
+# psy-godot — architecture (Milestones 1–4)
 
 Godot 4.7 · Forward+ · GDScript · no third-party assets or plugins. Everything
 visible (geometry, materials, sky, audio) is procedural.
@@ -13,6 +13,8 @@ visible (geometry, materials, sky, audio) is procedural.
 - **Voice system test:** `godot --headless --path . -- --voice-test` (add `--voice-url=http://127.0.0.1:8766` to use the voice director)
 - **AI voices in-game:** F7 (debug builds). Full guide: [`docs/VOICE_SYSTEM.md`](VOICE_SYSTEM.md)
 - **Telephone test:** `godot --headless --path . -- --phone-test` (add `--voice-url=` with `voice_director.py --phone sim`). Real phone calls: [`docs/PHONE_SYSTEM.md`](PHONE_SYSTEM.md)
+- **Perception / deterioration / merging test (M4):** `godot --headless --path . -- --perception-test` (add `--screenshots=/abs/dir` in a window). Full guide: [`docs/PERCEPTION_SYSTEM.md`](PERCEPTION_SYSTEM.md)
+- **Perception tuning in-game:** F9 (debug builds). Visual comfort options: Esc menu.
 
 ## Controls
 
@@ -26,7 +28,7 @@ visible (geometry, materials, sky, audio) is procedural.
 | Esc | pause menu (releases the mouse) |
 | R | restart (in the ending) |
 | E / X (phone ringing) | answer / let it ring |
-| F3 / F4 / F6 / F7 / F8 | dev only: debug overlay · wind watch instantly · memory generator panel · voice panel · force ending |
+| F3 / F4 / F6 / F7 / F8 / F9 | dev only: debug overlay · wind watch instantly · memory generator panel · voice panel · force ending · perception tuning panel |
 
 ## Layers
 
@@ -55,6 +57,14 @@ GameState (autoload)  ── pure state + rules, signals only, never touches nod
   `psy_wind`, `psy_storm` and `psy_lightning`. Every world and post shader
   includes `shaders/include/psy_common.gdshaderinc`, so one value drives the
   whole room, city, sky and screen.
+- Milestone 4 adds staged effect families (`psy_fx_*`, from
+  `config/perception_profile.tres`), event pulses (`psy_event`, `psy_focus`),
+  comfort scales (`psy_motion_scale`, `psy_distortion_scale`,
+  `psy_flash_safe`, owned by the `PerceptionSettings` autoload), the room's
+  world-space warp field (`psy_room.gdshaderinc`, gated by `psy_room_active`)
+  and memory channels (`psy_memory_blur/_deform/_merge/_persistence`,
+  `psy_merge_origin`). All writes go through `ShaderGlobals.publish()`, which
+  keeps a CPU copy for tests and tools. See [`PERCEPTION_SYSTEM.md`](PERCEPTION_SYSTEM.md).
 
 ## Blink flow
 
@@ -80,6 +90,10 @@ reopen onto the plains, with the entity in front of you.
 | Memories from descriptions | `MemorySystem.load_spec(json)` validates (`MemorySpecValidator` against `MemorySchema`), builds (`MemoryWorldBuilder`) and registers a `MemoryWorld`; the landscape painting becomes its entrance. Text → JSON comes from a `MemoryGenerator` (`HeuristicMemoryGenerator` offline, `LlmMemoryGenerator` via `tools/memory_proxy`). See `docs/MEMORY_SYSTEM.md`. |
 | New memory object / behaviour / instability effect | `MemoryObjectLibrary` + `MemorySchema.OBJECT_KINDS`; `MemoryBehavior.create()`; subclass `MemoryInstabilityEffect` and add it in `MemoryWorldBuilder._build_instability()`. |
 | Persistence | `MemoryStore` (autoload) keeps `user://memories.json` across sessions: session count, events, per-agent namespaces (`remember/recall`) and generated specs. |
+| Staged perception effect | Add a family to `PerceptionProfile.FAMILIES` + its range in `config/perception_profile.tres`, a `psy_fx_<family>` global in `project.godot`, then read it in a shader (room surfaces: `psy_room.gdshaderinc`). |
+| Memory deterioration stage / channel | Edit the `stages` table in `config/memory_instability_default.tres` (`MemoryDecayStage` keyframes); add a channel to `MemoryInstabilityProfile.CHANNELS` and read it with `instability.channel(id)` in an effect. |
+| Room fragment in memories | Any ProcProp in the Victorian room is captured by `RoomBlueprint`; give it a threshold in `RoomMergeEffect.ORDER` (and a line in `MESSAGES`). |
+| Ambient sound | ProcAudio (cached synth) or `SoundLibrary` assets; route through the `AmbienceBuses` buses. Never TTS. |
 
 ## AI voices (Milestone 3A)
 
@@ -151,4 +165,18 @@ tests/smoke_test.gd              scripted playthrough + assertions + screenshots
 tests/memory_test.gd             memory system: validation, fuzzing, exploration, blink loop, instability
 tests/voice_test.gd              voices: watch -> dialogue -> world event -> direct address -> phone -> memory
 tests/phone_test.gd              telephone: mock call, consent, real-phone flow (simulator), failures, blackout
+tests/perception_test.gd         M4: staged room effects, phone -> memory, deterioration stages, room merge, blink loop, comfort
+
+Milestone 4
+scripts/autoload/perception_settings.gd   visual comfort + dev tuning (user://settings.cfg)
+scripts/util/shader_globals.gd            global uniform writes with a CPU copy
+scripts/fx/perception_profile.gd          staged family ranges (config/perception_profile.tres)
+scripts/fx/afterimage_effect.gd|_fx.gd    motion trails / persistence (CompositorEffect + shaders/compute/afterimage.glsl)
+scripts/fx/whisper_field.gd               procedural whispers + voice echoes (no TTS)
+scripts/audio/                            AmbienceBuses, SoundscapeDirector (world-change crossfades)
+scripts/world/room/breath_wanderer.gd     someone else's positioned breathing
+scripts/memory/instability/memory_decay_stage.gd + effects/object_fade, memory_shift, room_merge
+scripts/memory/merge/room_blueprint.gd    the real room's props, re-instantiated inside memories
+scripts/ui/perception_dev_panel.gd        F9
+shaders/include/psy_room|psy_victorian    room warp field / materialize; shared Victorian patterns
 ```

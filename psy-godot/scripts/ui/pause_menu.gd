@@ -1,6 +1,8 @@
 class_name PauseMenu
 extends CanvasLayer
-## Esc pauses the game, releases the mouse and offers resume/restart/quit.
+## Esc pauses the game, releases the mouse and offers resume/restart/quit,
+## audio levels and visual comfort (effect intensity, reduced motion, reduced
+## distortion, limit flashes; PerceptionSettings).
 
 var _panel: Control
 
@@ -18,10 +20,10 @@ func _ready() -> void:
 	_panel.add_child(dim)
 	var box := VBoxContainer.new()
 	box.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	box.offset_left = -240
-	box.offset_right = 240
-	box.offset_top = -290
-	box.offset_bottom = 290
+	box.offset_left = -470
+	box.offset_right = 470
+	box.offset_top = -300
+	box.offset_bottom = 300
 	box.add_theme_constant_override(&"separation", 14)
 	_panel.add_child(box)
 	var title := UiStyle.label("Paused", 44)
@@ -32,11 +34,17 @@ func _ready() -> void:
 		b.text = entry[0]
 		b.add_theme_font_override(&"font", UiStyle.serif())
 		b.add_theme_font_size_override(&"font_size", 24)
-		b.custom_minimum_size = Vector2(0, 44)
+		b.custom_minimum_size = Vector2(480, 44)
+		b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		b.pressed.connect(entry[1])
 		box.add_child(b)
-	box.add_child(_audio_section())
-	var help := UiStyle.label("WASD move · Shift sprint · Space jump · E interact\nQ watch · Left mouse blink · F3 debug", 16, Color(0.7, 0.68, 0.62))
+	var columns := HBoxContainer.new()
+	columns.add_theme_constant_override(&"separation", 36)
+	columns.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_child(columns)
+	columns.add_child(_audio_section())
+	columns.add_child(_visual_section())
+	var help := UiStyle.label("WASD move · Shift sprint · Space jump · E interact\nQ watch · Left mouse blink · F3 debug · F9 perception tuning", 16, Color(0.7, 0.68, 0.62))
 	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(help)
 
@@ -87,6 +95,56 @@ func _audio_section() -> Control:
 		for k: String in _sliders:
 			_sliders[k].value = float(AudioSettings.get_value(k))
 		_duck_box.button_pressed = bool(AudioSettings.get_value("duck_ambience")))
+	box.add_child(reset)
+	return box
+
+
+var _intensity: HSlider
+var _comfort: Dictionary = {}
+
+
+func _visual_section() -> Control:
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override(&"separation", 6)
+	box.custom_minimum_size = Vector2(380, 0)
+	var title := UiStyle.label("Visual comfort", 24)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(title)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override(&"separation", 12)
+	box.add_child(row)
+	row.add_child(UiStyle.label("Effect intensity", 18, Color(0.85, 0.82, 0.76)))
+	_intensity = HSlider.new()
+	_intensity.min_value = 0.0
+	_intensity.max_value = PerceptionSettings.RANGES.effect_intensity[1]
+	_intensity.step = 0.05
+	_intensity.custom_minimum_size = Vector2(160, 24)
+	_intensity.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_intensity.value = float(PerceptionSettings.get_value("effect_intensity"))
+	var readout := UiStyle.label("%d%%" % roundi(_intensity.value * 100.0), 16, Color(0.7, 0.68, 0.62))
+	readout.custom_minimum_size = Vector2(52, 0)
+	_intensity.value_changed.connect(func(v: float) -> void:
+		readout.text = "%d%%" % roundi(v * 100.0)
+		PerceptionSettings.set_value("effect_intensity", v))
+	row.add_child(_intensity)
+	row.add_child(readout)
+	for entry: Array in [["reduced_motion", "Reduced motion (less warping, sway and trails)"],
+			["reduced_distortion", "Reduced distortion (less colour split and tearing)"],
+			["limit_flashes", "Limit flashes (no rapid flicker, lightning softened)"]]:
+		var key: String = entry[0]
+		var cb := CheckBox.new()
+		cb.text = entry[1]
+		cb.button_pressed = bool(PerceptionSettings.get_value(key))
+		cb.toggled.connect(func(on: bool) -> void: PerceptionSettings.set_value(key, on))
+		box.add_child(cb)
+		_comfort[key] = cb
+	var reset := Button.new()
+	reset.text = "Reset visual comfort"
+	reset.pressed.connect(func() -> void:
+		PerceptionSettings.reset_player()
+		_intensity.value = float(PerceptionSettings.get_value("effect_intensity"))
+		for k: String in _comfort:
+			_comfort[k].button_pressed = bool(PerceptionSettings.get_value(k)))
 	box.add_child(reset)
 	return box
 

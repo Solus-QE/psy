@@ -15,7 +15,8 @@ const INTERACT_EXTENTS := {
 }
 
 
-static func build(spec: MemorySpec, id: StringName, profile: MemoryInstabilityProfile = null) -> MemoryWorld:
+static func build(spec: MemorySpec, id: StringName, profile: MemoryInstabilityProfile = null,
+		blueprint: RoomBlueprint = null) -> MemoryWorld:
 	if spec == null:
 		push_error("MemoryWorldBuilder: no specification.")
 		return null
@@ -24,6 +25,7 @@ static func build(spec: MemorySpec, id: StringName, profile: MemoryInstabilityPr
 	world.name = "Memory_%s" % id
 	world.world_id = id
 	world.spec = spec
+	world.room_blueprint = blueprint
 	var ctx := MemoryBuildContext.new(spec)
 	ctx.world = world
 	world.bounds_half = ctx.half
@@ -198,6 +200,10 @@ static func _build_instability(ctx: MemoryBuildContext, profile: MemoryInstabili
 	ctx.world.add_child(inst)
 	ctx.world.instability = inst
 	inst.setup(ctx.world, ctx.d.instability, profile)
+	# Order matters: FogEffect writes the environment before RoomMergeEffect
+	# blends it toward the room; ObjectFadeEffect exists before the merge and
+	# the shift effect look it up.
 	for effect: MemoryInstabilityEffect in [SurfaceShaderEffect.new(), PostFxEffect.new(), LightEffect.new(),
-			FogEffect.new(), ObjectDriftEffect.new(), SoundscapeEffect.new(), RoomBleedEffect.new()]:
+			FogEffect.new(), ObjectDriftEffect.new(), SoundscapeEffect.new(), RoomBleedEffect.new(),
+			ObjectFadeEffect.new(), MemoryShiftEffect.new(), RoomMergeEffect.new()]:
 		inst.add_effect(effect)

@@ -40,6 +40,8 @@ func interact(by: Node) -> void:
 	if not enabled:
 		return
 	interacted.emit(by)
+	if PerceptionDirector.current and is_inside_tree():
+		PerceptionDirector.current.focus_at(global_position)
 	var text := altered_message if (GameState.watch_active and altered_message != "") else message
 	if text != "":
 		GameState.narrate(text)

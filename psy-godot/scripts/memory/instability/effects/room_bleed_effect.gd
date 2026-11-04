@@ -38,7 +38,9 @@ func apply(level: float, delta: float) -> void:
 			if float(_life[g]) <= 0.0:
 				g.visible = false
 	_cooldown -= delta
-	if s >= THRESHOLD and _cooldown <= 0.0 and cam != null and world.player != null:
+	# Once the room has really begun to arrive, its ghosts give way to it.
+	var merging := world.instability != null and world.instability.channel("merge") > 0.5
+	if s >= THRESHOLD and not merging and _cooldown <= 0.0 and cam != null and world.player != null:
 		_cooldown = lerpf(9.0, 1.5, (s - THRESHOLD) / (1.0 - THRESHOLD)) * _rng.randf_range(0.6, 1.3)
 		_spawn(cam)
 

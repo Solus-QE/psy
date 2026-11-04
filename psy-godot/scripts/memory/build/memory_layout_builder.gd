@@ -23,6 +23,18 @@ static func build(ctx: MemoryBuildContext) -> void:
 		_build_interior(ctx, r)
 	else:
 		_build_exterior(ctx, r)
+	_prepare_for_decay(r)
+
+
+## Milestone 4: architecture is subdivided (about one vertex row per metre)
+## so the deformation field can bend it, and flagged with the
+## memory_architecture instance uniform so only walls, floors and roofs (not
+## objects) take on the Victorian room's patterns as the room merges in.
+static func _prepare_for_decay(r: Node3D) -> void:
+	for n in r.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		ProcGeo.subdivide(mi, 1.0, 24)
+		mi.set_instance_shader_parameter(&"memory_architecture", 1.0)
 
 
 static func style_material(ctx: MemoryBuildContext, slot: int) -> String:

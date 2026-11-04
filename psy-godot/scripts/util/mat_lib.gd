@@ -13,6 +13,7 @@ const RUG := preload("res://shaders/world/rug.gdshader")
 const PAINTING := preload("res://shaders/world/painting.gdshader")
 const NIGHT := preload("res://shaders/world/night_window.gdshader")
 const FLAME := preload("res://shaders/world/flame.gdshader")
+const GLASS := preload("res://shaders/world/glass.gdshader")
 
 static var _cache: Dictionary = {}
 
@@ -33,6 +34,13 @@ static func surface(color: Color, rough: float, metal: float = 0.0, noise: float
 		"albedo": color, "roughness": rough, "metallic": metal,
 		"noise_amount": noise, "breathe_amount": breathe, "noise_scale": noise_scale,
 	})
+
+
+## psy_surface multiplied by the mesh's vertex colours (MeshBuilder meshes).
+static func vertex_colored(rough: float, noise: float = 0.1) -> ShaderMaterial:
+	var m := surface(Color.WHITE, rough, 0.0, noise, 0.0)
+	m.set_shader_parameter("use_vertex_color", 1.0)
+	return m
 
 
 static func wood(dark: Color, light: Color, axis: int = 0, rough: float = 0.5) -> ShaderMaterial:
@@ -80,13 +88,11 @@ static func _create(id: StringName) -> Material:
 			lume.set_shader_parameter("emission_color", Color(0.5, 0.9, 0.5))
 			lume.set_shader_parameter("emission_energy", 0.6)
 			return lume
-		&"glass":
-			var g := StandardMaterial3D.new()
-			g.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			g.albedo_color = Color(0.55, 0.65, 0.75, 0.12)
-			g.roughness = 0.05
-			g.metallic_specular = 0.9
-			return g
+		&"glass": return shader_mat(GLASS, {})
+		&"plaster_ceiling":
+			var pc := surface(Color(0.42, 0.38, 0.32), 0.95, 0.0, 0.35, 0.015, 2.0)
+			pc.set_shader_parameter("pattern_emerge", 1.0)
+			return pc
 		&"night": return shader_mat(NIGHT, {})
 		&"flame": return shader_mat(FLAME, {})
 		&"ember": return shader_mat(FLAME, {"color": Color(1.0, 0.3, 0.05), "energy": 2.0, "flicker_speed": 3.0})

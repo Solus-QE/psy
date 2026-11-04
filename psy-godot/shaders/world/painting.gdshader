@@ -5,8 +5,19 @@
 shader_type spatial;
 render_mode diffuse_burley;
 #include "res://shaders/include/psy_common.gdshaderinc"
+#include "res://shaders/include/psy_room.gdshaderinc"
 
 uniform int mode = 0;
+
+varying vec3 world_pos;
+
+void vertex() {
+	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	world_pos = wp;
+	if (psy_room_active > 0.5) {
+		VERTEX += psy_world_to_model_delta(MODEL_MATRIX, psy_room_warp(wp, CAMERA_POSITION_WORLD) - wp);
+	}
+}
 
 float figure(vec2 uv, vec2 base, float h) {
 	vec2 p = (uv - base) / max(h, 0.0001);
@@ -16,6 +27,10 @@ float figure(vec2 uv, vec2 base, float h) {
 }
 
 void fragment() {
+	vec3 rim;
+	if (psy_materialize_mask(world_pos, rim) < 0.5) {
+		discard;
+	}
 	vec2 uv = vec2(UV.x, 1.0 - UV.y);
 	float brush = psy_fbm2(uv * vec2(60.0, 25.0)) - 0.5;
 	vec3 col;
@@ -50,6 +65,7 @@ void fragment() {
 	// craquelure + dark varnish
 	col *= 0.85 + 0.15 * smoothstep(0.0, 0.05, abs(psy_noise2(uv * 90.0) - 0.5));
 	ALBEDO = col * 0.9;
+	EMISSION = rim;
 	ROUGHNESS = 0.55;
 	SPECULAR = 0.35;
 }

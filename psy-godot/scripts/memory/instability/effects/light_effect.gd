@@ -1,12 +1,17 @@
 class_name LightEffect
 extends MemoryInstabilityEffect
 ## Lights forget how bright they were: they dim, drift toward a sickly
-## colour and drop out for moments at a time.
+## colour and drop out for moments at a time. With "limit flashes" on (the
+## default) a dropout is a slow dip to a third of the light over >= 0.3 s
+## instead of a blink to darkness. As the bedroom merges in ("merge_light")
+## every light warms toward the room's lamp colour.
 
 var _base: Dictionary = {} # Light3D -> [energy, colour]
 var _off_until: Dictionary = {} # Light3D -> time
 var _time: float = 0.0
 var _rng := RandomNumberGenerator.new()
+var _dip: Dictionary = {} # Light3D -> current dip multiplier (flash-safe mode)
+const ROOM_LAMP := Color(1.0, 0.72, 0.42)
 
 
 func effect_id() -> String:
@@ -29,15 +34,23 @@ func apply(level: float, delta: float) -> void:
 			continue
 		var b: Array = _base[l]
 		var e: float = b[0] * (1.0 - 0.45 * s)
+		var safe := PerceptionSettings.limit_flashes()
 		if delta > 0.0 and _rng.randf() < s * s * delta * 1.5:
-			_off_until[l] = _time + _rng.randf_range(0.08, 0.5)
-		if _time < float(_off_until.get(l, 0.0)):
+			_off_until[l] = _time + (_rng.randf_range(0.6, 1.4) if safe else _rng.randf_range(0.08, 0.5))
+		var off := _time < float(_off_until.get(l, 0.0))
+		if safe:
+			# Never faster than ~3 Hz: ease down to a third and back up.
+			var dip := move_toward(float(_dip.get(l, 1.0)), 0.33 if off else 1.0, delta / 0.35)
+			_dip[l] = dip
+			e *= dip
+		elif off:
 			e = 0.0
 		if l is FlickerLight:
 			(l as FlickerLight).base_energy = e
 		else:
 			l.light_energy = e
-		l.light_color = (b[1] as Color).lerp(Color(0.78, 0.9, 0.72), s * 0.5)
+		var merge := world.instability.channel("merge_light") if world.instability else 0.0
+		l.light_color = (b[1] as Color).lerp(Color(0.78, 0.9, 0.72), s * 0.5 * (1.0 - merge)).lerp(ROOM_LAMP, merge * 0.7)
 
 
 func suspend() -> void:

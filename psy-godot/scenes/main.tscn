@@ -24,6 +24,9 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/phone_call_ui.tscn" id="22_phone_ui"]
 [ext_resource type="PackedScene" path="res://scenes/ui/voice_dev_panel.tscn" id="23_voice_panel"]
 [ext_resource type="Script" path="res://scripts/voice/phone/phone_memory_handoff.gd" id="24_handoff"]
+[ext_resource type="Script" path="res://scripts/fx/afterimage_fx.gd" id="25_afterimage"]
+[ext_resource type="Script" path="res://scripts/audio/soundscape_director.gd" id="26_soundscape"]
+[ext_resource type="PackedScene" path="res://scenes/ui/perception_dev_panel.tscn" id="27_perception_panel"]
 
 [node name="Main" type="Node"]
 script = ExtResource("1_main")
@@ -43,6 +46,14 @@ script = ExtResource("7_fov")
 
 [node name="CameraShake" type="Node" parent="PerceptionDirector"]
 script = ExtResource("8_shake")
+
+[node name="AfterimageFx" type="Node" parent="PerceptionDirector" node_paths=PackedStringArray("player")]
+script = ExtResource("25_afterimage")
+player = NodePath("../../Player")
+
+[node name="SoundscapeDirector" type="Node" parent="." node_paths=PackedStringArray("world_manager")]
+script = ExtResource("26_soundscape")
+world_manager = NodePath("../WorldManager")
 
 [node name="PerceptionFX" parent="." instance=ExtResource("9_postfx")]
 
@@ -105,3 +116,7 @@ telephony = NodePath("../Integrations/Telephony")
 handoff = NodePath("../Integrations/PhoneMemoryHandoff")
 memory_system = NodePath("../MemorySystem")
 player = NodePath("../Player")
+
+[node name="PerceptionDevPanel" parent="." node_paths=PackedStringArray("director", "memory_system") instance=ExtResource("27_perception_panel")]
+director = NodePath("../PerceptionDirector")
+memory_system = NodePath("../MemorySystem")

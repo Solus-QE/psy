@@ -15,6 +15,10 @@ func _ready() -> void:
 	player.prompt_changed.connect(hud.set_prompt)
 	capture_mouse()
 	var args := OS.get_cmdline_user_args()
+	for flag: String in ["--smoke-test", "--memory-test", "--voice-test", "--phone-test", "--perception-test"]:
+		if flag in args:
+			# Automated runs ignore the player's saved comfort/tuning settings.
+			PerceptionSettings.use_defaults(false)
 	if "--smoke-test" in args:
 		var test: Node = load("res://tests/smoke_test.gd").new()
 		test.name = "SmokeTest"
@@ -31,6 +35,10 @@ func _ready() -> void:
 		var ptest: Node = load("res://tests/phone_test.gd").new()
 		ptest.name = "PhoneTest"
 		add_child(ptest)
+	elif "--perception-test" in args:
+		var pertest: Node = load("res://tests/perception_test.gd").new()
+		pertest.name = "PerceptionTest"
+		add_child(pertest)
 	_wake_up()
 
 

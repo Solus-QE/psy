@@ -77,6 +77,7 @@ func _exit_tree() -> void:
 	HeuristicMemoryGenerator.clear_cache()
 	VoiceSynth.clear_cache()
 	SoundLibrary.clear_cache()
+	VoiceStage.recent_streams.clear()
 
 
 func _process(delta: float) -> void:
@@ -97,7 +98,9 @@ func _recompute_perception() -> void:
 	var t := clampf(time_since_watch / maxf(config.watch_onset_duration, 0.01), 0.0, 1.0)
 	var onset := config.watch_onset_target * smoothstep(0.0, 1.0, t)
 	var from_blinks := world_shift_count * config.perception_per_blink
-	perception_target = minf(onset + from_blinks, config.perception_max_before_ending)
+	var creep_time := maxf(0.0, time_since_watch - config.watch_onset_duration)
+	var creep := minf(creep_time * config.perception_creep_per_second, config.perception_creep_max)
+	perception_target = minf(onset + from_blinks + creep, config.perception_max_before_ending)
 
 
 # --- Phase transitions ------------------------------------------------------

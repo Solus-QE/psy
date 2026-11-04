@@ -31,6 +31,11 @@ extends Resource
 @export var perception_per_blink: float = 0.035
 ## Ceiling for intensity before the ending (the ending always drives it to 1).
 @export var perception_max_before_ending: float = 0.75
+## After the onset the perception keeps creeping up on its own (per second),
+## so the room escalates even if the player never blinks...
+@export var perception_creep_per_second: float = 0.0015
+## ...up to this much extra intensity.
+@export var perception_creep_max: float = 0.25
 
 @export_group("Storm")
 @export var storm_per_blink: float = 0.08

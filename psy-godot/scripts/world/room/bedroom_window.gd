@@ -5,6 +5,10 @@ extends ProcProp
 ## backdrop and the moonlight that falls on the desk. Local origin: centre of
 ## the opening at floor level on the interior wall face; outside is -Z.
 
+
+func _init() -> void:
+	perceived_scale_weight = 0.0 # architecture: its size never wavers
+
 const HALF_W := 0.6
 const Y0 := 0.9
 const Y1 := 2.5

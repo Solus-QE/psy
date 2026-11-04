@@ -140,8 +140,13 @@ func _on_instability(level: float, world: MemoryWorld) -> void:
 	if band <= _instability_band:
 		return
 	_instability_band = band
-	_send("memory_deteriorating", "The memory \"%s\" is coming apart (%d%%)." % [world.spec.title(), roundi(level * 100.0)],
-		{"level": snappedf(level, 0.01), "title": world.spec.title()}, 0.5 + 0.12 * band)
+	var stage := world.instability.stage_name() if world.instability else ""
+	var merging := world.instability != null and world.instability.channel("merge") > 0.2
+	var detail := "The memory \"%s\" is coming apart (%d%%, %s)." % [world.spec.title(), roundi(level * 100.0), stage.to_lower()]
+	if merging:
+		detail += " The listener's bedroom is appearing inside it: furniture, wallpaper, the clock."
+	_send("memory_deteriorating", detail,
+		{"level": snappedf(level, 0.01), "title": world.spec.title(), "stage": stage, "room_merging": merging}, 0.5 + 0.12 * band)
 
 
 func _process(_delta: float) -> void:

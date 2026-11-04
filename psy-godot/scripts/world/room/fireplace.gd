@@ -4,6 +4,10 @@ extends ProcProp
 ## Chimney breast, stone surround, mantel with a small ticking clock, and a
 ## flickering fire. Local: back against the wall at z = 0, front faces +Z.
 
+
+func _init() -> void:
+	perceived_scale_weight = 0.0 # architecture: its size never wavers
+
 func _build(r: Node3D) -> void:
 	var stone := MatLib.get_mat(&"stone")
 	var soot := MatLib.get_mat(&"soot")
@@ -52,6 +56,7 @@ func _build(r: Node3D) -> void:
 		ProcGeo.static_box(r, Vector3(2.0, 1.2, 0.6), Vector3(0, 0.6, 0.3))
 		ProcGeo.static_box(r, Vector3(2.0, 3.4, 0.25), Vector3(0, 1.7, 0.125))
 		var ticker := ClockTicker.new()
+		ticker.drives_perception = false
 		ticker.name = "MantelClock"
 		ticker.interval = 0.93
 		ticker.base_pitch = 1.35

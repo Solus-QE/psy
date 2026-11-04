@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/perception_dev_panel.gd" id="1_panel"]
+
+[node name="PerceptionDevPanel" type="CanvasLayer"]
+script = ExtResource("1_panel")

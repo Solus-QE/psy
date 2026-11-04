@@ -18,6 +18,23 @@ static func box(parent: Node3D, size: Vector3, pos: Vector3, mat: Material,
 	return mi
 
 
+## Gives a BoxMesh / PlaneMesh about `per_metre` subdivisions per metre (capped),
+## so vertex fields (breathing walls, sagging memory architecture) can bend it.
+static func subdivide(mi: MeshInstance3D, per_metre: float, cap: int = 24) -> MeshInstance3D:
+	if mi == null:
+		return mi
+	if mi.mesh is BoxMesh:
+		var b := mi.mesh as BoxMesh
+		b.subdivide_width = clampi(int(b.size.x * per_metre), 0, cap)
+		b.subdivide_height = clampi(int(b.size.y * per_metre), 0, cap)
+		b.subdivide_depth = clampi(int(b.size.z * per_metre), 0, cap)
+	elif mi.mesh is PlaneMesh:
+		var p := mi.mesh as PlaneMesh
+		p.subdivide_width = clampi(int(p.size.x * per_metre), 0, cap)
+		p.subdivide_depth = clampi(int(p.size.y * per_metre), 0, cap)
+	return mi
+
+
 ## Box from world-axis-aligned min/max corners (in parent space).
 static func box_minmax(parent: Node3D, from: Vector3, to: Vector3, mat: Material,
 		collide: bool = false) -> MeshInstance3D:

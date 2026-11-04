@@ -68,6 +68,8 @@ func _ready() -> void:
 				_auto_reply())
 		telephony.call_ended.connect(func(t: String) -> void: _phone("Call ended. Transcript: [i]%s[/i]" % _esc(t.left(300))))
 		telephony.missed.connect(func() -> void: _phone("Missed / ignored call."))
+		telephony.remote_state.connect(func(st: String, detail: String) -> void:
+			_phone("Real telephone: [b]%s[/b] %s" % [st, _esc(detail.left(120))]))
 	if handoff:
 		handoff.started.connect(func(d: String) -> void: _phone("Generating a memory from: [i]%s[/i]" % _esc(d.left(160))))
 		handoff.completed.connect(func(ok: bool, info: Dictionary) -> void:
@@ -132,6 +134,10 @@ func _status_text() -> String:
 	if telephony:
 		lines.append("Phone: %s   ·   auto-call %s" % [InGameTelephonyBridge.State.keys()[telephony.state],
 			"done" if voice_system.auto_call_done else ("ready" if voice_system.auto_call_ready() else "waiting")])
+		var ph: Dictionary = voice_system.director.health.get("phone", {}) if s.backend == "director" else {}
+		lines.append("Real telephone: %s%s%s" % [ph.get("provider", "none"),
+			(" ready, voice " + str(ph.get("tts", ""))) if ph.get("ready", false) else (" (not ready: %s)" % str(ph.get("reason", "")).left(70) if ph.get("provider", "none") != "none" else ""),
+			("   ·   call " + telephony.remote.state) if telephony.state == InGameTelephonyBridge.State.REMOTE else ""])
 	return "\n".join(lines)
 
 
@@ -361,6 +367,10 @@ func _phone_tab() -> Control:
 	_button(row2, "Description -> memory", _direct_to_memory)
 	_button(row2, "Enter memory", _enter_memory)
 	_button(row2, "Reset auto-call", func() -> void: voice_system.auto_call_done = false)
+	_button(row2, "Check real telephone", func() -> void:
+		if telephony:
+			await telephony.refresh_remote_caps()
+			_phone("Real telephone: %s" % _esc(JSON.stringify(telephony.remote_caps).left(300))))
 	_phone_log = RichTextLabel.new()
 	_phone_log.bbcode_enabled = true
 	_phone_log.scroll_following = true

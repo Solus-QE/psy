@@ -12,6 +12,9 @@ signal conversation_changed(info: Dictionary)
 signal error_reported(source: String, message: String)
 ## The backend stopped working (the director became unreachable).
 signal lost(reason: String)
+## A real telephone call changed state (Milestone 3B): {"phone_call_id", "session_id",
+## "state", "detail", "line"?, "player_text"?, "result_id"?, "transcript"?}
+signal phone_event(item: Dictionary)
 
 var personas: Dictionary = {}
 var config: VoiceConfig
@@ -72,3 +75,40 @@ func fetch_audio(_u: VoiceUtterance) -> Dictionary:
 
 func status() -> Dictionary:
 	return {"backend": backend_name()}
+
+
+# --- Real telephone calls (Milestone 3B). Only the voice director can place them. ---
+
+func session_id() -> String:
+	return ""
+
+
+## -> {"ready": bool, "provider", "reason", "simulated", "tts", "limits"}
+func phone_capabilities() -> Dictionary:
+	return {"ready": false, "provider": "none", "reason": "no voice director", "simulated": false}
+
+
+## Consent step 1. -> {"ok", "request_id", "masked_number", "confirm_token", "error"}
+func phone_request(_number: String, _sim_scenario: String = "") -> Dictionary:
+	return {"ok": false, "error": "real telephone calls need the voice director"}
+
+
+## Consent step 2: the call is placed. -> {"ok", "phone_call_id", "state", ...}
+func phone_confirm(_request_id: String, _confirm_token: String) -> Dictionary:
+	return {"ok": false, "error": "not supported"}
+
+
+func phone_cancel(_phone_call_id: String) -> Dictionary:
+	return {"ok": false, "error": "not supported"}
+
+
+func phone_status(_phone_call_id: String) -> Dictionary:
+	return {"ok": false, "error": "not supported"}
+
+
+func phone_ack(_phone_call_id: String, _result_id: String) -> Dictionary:
+	return {"ok": false, "error": "not supported"}
+
+
+func phone_sim_say(_phone_call_id: String, _text: String) -> Dictionary:
+	return {"ok": false, "error": "not supported"}

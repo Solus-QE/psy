@@ -34,6 +34,7 @@
 	},
 	"delivery_default": "speak",
 	"tts": {
+		"breeze": {"instruction": "An elderly English man with a dry, thin, slightly hoarse voice who speaks slowly and quietly, every word clipped and deliberate, faintly amused."},
 		"voice": "Charon",
 		"style": "an elderly, exacting man speaking slowly and quietly, every word clipped and deliberate, faintly amused",
 		"lite_style": "a distant, low, measured murmur, as if from inside a wooden case",
@@ -42,7 +43,12 @@
 			"<long pause>",
 			"<sigh>"
 		],
-		"openrouter_voice": "ash"
+		"openrouter_voice": "ash",
+		"telephone": {
+			"provider": "Google",
+			"voice": "en-US-Chirp3-HD-Charon",
+			"language": "en-US"
+		}
 	},
 	"audio": {
 		"placement": "anchor:GrandfatherClock",

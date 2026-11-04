@@ -1,4 +1,4 @@
-# psy-godot — architecture (Milestones 1–3A)
+# psy-godot — architecture (Milestones 1–3B)
 
 Godot 4.7 · Forward+ · GDScript · no third-party assets or plugins. Everything
 visible (geometry, materials, sky, audio) is procedural.
@@ -12,6 +12,7 @@ visible (geometry, materials, sky, audio) is procedural.
 - **Memory generator in-game:** F6 (debug builds). Full guide: [`docs/MEMORY_SYSTEM.md`](MEMORY_SYSTEM.md)
 - **Voice system test:** `godot --headless --path . -- --voice-test` (add `--voice-url=http://127.0.0.1:8766` to use the voice director)
 - **AI voices in-game:** F7 (debug builds). Full guide: [`docs/VOICE_SYSTEM.md`](VOICE_SYSTEM.md)
+- **Telephone test:** `godot --headless --path . -- --phone-test` (add `--voice-url=` with `voice_director.py --phone sim`). Real phone calls: [`docs/PHONE_SYSTEM.md`](PHONE_SYSTEM.md)
 
 ## Controls
 
@@ -74,7 +75,7 @@ reopen onto the plains, with the entity in front of you.
 | AI voice character | Add `data/voices/<id>.json` (persona, relationships, interests, TTS voice/style, placement, fallback lines). Both the voice director and the game load it. See `docs/VOICE_SYSTEM.md`. |
 | Voice backend | Subclass `VoiceBackend` (`scripts/voice/backends/`). `VoiceSystem` (`Integrations/VoiceAgents`, still a `VoiceAgentRegistry`) switches between `DirectorVoiceBackend` and `OfflineVoiceBackend`. |
 | TTS provider / relay transport | `TtsProvider` in `tools/voice_director/tts.py` (Gemini, OpenRouter, mock). `RelayBus` in `tools/voice_director/relay.py` (Relaycast, memory). |
-| Real phone calls | Subclass `TelephonyBridge` and replace the `Integrations/Telephony` node (now `InGameTelephonyBridge`). Answers come from a `PhoneInputSource` (text today, microphone stub). `call_ended(transcript)` goes to `PhoneMemoryHandoff`, then to the memory generator. |
+| Real phone calls | Implemented in 3B: `InGameTelephonyBridge` offers a consent screen, `RemotePhoneLine` follows the call, and the director's `PhoneService` (`tools/voice_director/phone.py`) places it through a provider (`TwilioProvider`, `SimProvider`). Another telephony service is another provider. Public Twilio routes: `phone_gateway.py`. See `docs/PHONE_SYSTEM.md`. |
 | Voice memory across restarts | `PersistentMemory` in `tools/voice_director/session_log.py`, plus the `MemoryStore` `voice/*` namespaces. |
 | Memories from descriptions | `MemorySystem.load_spec(json)` validates (`MemorySpecValidator` against `MemorySchema`), builds (`MemoryWorldBuilder`) and registers a `MemoryWorld`; the landscape painting becomes its entrance. Text → JSON comes from a `MemoryGenerator` (`HeuristicMemoryGenerator` offline, `LlmMemoryGenerator` via `tools/memory_proxy`). See `docs/MEMORY_SYSTEM.md`. |
 | New memory object / behaviour / instability effect | `MemoryObjectLibrary` + `MemorySchema.OBJECT_KINDS`; `MemoryBehavior.create()`; subclass `MemoryInstabilityEffect` and add it in `MemoryWorldBuilder._build_instability()`. |
@@ -88,6 +89,7 @@ GameState / MemorySystem signals ─▶ VoiceEventBridge ─▶ VoiceSystem ─�
   OfflineVoiceBackend  (scripted fallback, no network)
 lines ─▶ VoiceStage (3D placement, voice buses, overlap) + VoiceSubtitles
 phone ─▶ InGameTelephonyBridge ─▶ PhoneMemoryHandoff ─▶ MemoryGenerator ─▶ MemorySystem (M2)
+  real phone (3B) ─▶ consent ─▶ RemotePhoneLine ─HTTP─▶ director PhoneService ─▶ Twilio ConversationRelay │ simulator
 ```
 
 Voices are independent agents in the voice director. Each one is registered in AgentRelay with its own token, and they talk over the relay. The game only sends events and plays the lines back. It holds no credentials and runs without any backend. The voices never change game state. `GameState.player_interacted` is the only new signal, and it is emitted by `Interactable`.
@@ -129,7 +131,7 @@ scripts/integrations/            VoiceAgent, VoiceAgentRegistry, TelephonyBridge
 scripts/voice/                   VoiceSystem, personas, utterances, config, event bridge, session log
 scripts/voice/backends/          VoiceBackend, DirectorVoiceBackend, OfflineVoiceBackend
 scripts/voice/audio/             VoiceStage, VoiceBuses, VoiceSynth (placeholder), streamer, SoundLibrary
-scripts/voice/phone/             InGameTelephonyBridge, PhoneMemoryHandoff, PhoneInputSource (+ text, mic stub)
+scripts/voice/phone/             InGameTelephonyBridge, RemotePhoneLine (3B), PhoneMemoryHandoff, PhoneInputSource (+ text, mic stub)
 data/voices/                     voice personas (shared with the director)
 config/voice_config.tres         voice tunables
 scripts/memory/                  schema, validator, spec, MemorySystem
@@ -142,9 +144,11 @@ config/memory_instability_default.tres   instability tunables
 data/memories/examples/          example scene specifications
 schemas/memory_scene.schema.json JSON Schema (generated from MemorySchema)
 tools/                           export_memory_schema.gd, memory_proxy/ (LLM proxy + /v1/chat + tests),
-                                 voice_director/ (agents, relay, TTS, HTTP API + tests, start_relay.sh)
+                                 voice_director/ (agents, relay, TTS, HTTP API + tests, start_relay.sh,
+                                 phone.py + phone_gateway.py: real telephone calls, 3B)
 shaders/include|world|post|ui    shared include, surfaces, post FX, eyelids
 tests/smoke_test.gd              scripted playthrough + assertions + screenshots
 tests/memory_test.gd             memory system: validation, fuzzing, exploration, blink loop, instability
 tests/voice_test.gd              voices: watch -> dialogue -> world event -> direct address -> phone -> memory
+tests/phone_test.gd              telephone: mock call, consent, real-phone flow (simulator), failures, blackout
 ```

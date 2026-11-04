@@ -1,0 +1,6 @@
+# Optional: only needed for real telephone calls (VOICE_PHONE_PROVIDER=twilio)
+# and for the phone tests. Install into the same project-local venv:
+#   uv pip install --python tools/voice_director/.venv/bin/python -r tools/voice_director/requirements-phone.txt
+# The twilio SDK brings aiohttp, which also serves the public phone gateway.
+twilio==9.12.0
+aiohttp==3.14.5

@@ -1,26 +1,43 @@
 class_name InGameTelephonyBridge
 extends TelephonyBridge
-## Provisional phone: a voice "calls" the player inside the game. It rings,
-## the player answers, the caller asks them to describe an imagined place,
-## they type an answer, the caller closes, and the transcript becomes a
-## memory (PhoneMemoryHandoff). No real telephone is involved.
+## The telephone. A voice rings; the player answers ([E]) and is asked to
+## describe an imagined place. Two ways to take the call:
 ##
-## A real bridge (Twilio etc.) is another TelephonyBridge subclass: it would
-## emit the same call_started / transcript_received / call_ended signals and
-## use a PhoneInputSource fed by speech-to-text.
+##   in the game  (Milestone 3A, also the mock mode) the caller's lines play on
+##                the in-game phone and the player types the answer.
+##   real phone   (Milestone 3B) when the voice director can place calls
+##                (Twilio ConversationRelay, or its simulator), answering opens
+##                a consent screen: the player may enter their own number and
+##                agree to ONE call, confirm it, and the same voice rings their
+##                actual phone. The director runs the conversation; this node
+##                follows it through RemotePhoneLine. Nothing is stored.
+##
+## Either way the description goes through one hand-off, exactly once
+## (PhoneMemoryHandoff -> MemoryGenerator -> MemorySystem.load_spec), while the
+## player's eyes close in a blackout; they open again in the bedroom with the
+## painting armed. The memory is entered later, through the painting.
 
 signal ringing(agent: StringName)
 signal answered
 signal missed
 signal line_spoken(u: VoiceUtterance)
 signal memory_result(ok: bool, info: Dictionary)
+## Real telephone: the call moved to `state` (dialing, ringing, answered,
+## speaking, listening, completed, failed, canceled, no_answer, busy).
+signal remote_state(state: String, detail: String)
+## A description was handed to the memory system (`ref` = call id).
+signal delivered(transcript: String, ref: String)
+signal blackout_finished
 
-enum State { IDLE, RINGING, CONNECTING, WAITING_FOR_PLAYER, CALLER_SPEAKING, CLOSING }
+enum State { IDLE, RINGING, CONNECTING, WAITING_FOR_PLAYER, CALLER_SPEAKING, CLOSING, CONSENT, REMOTE }
+
+const CONSUMED_KEY := "consumed_phone_results"
 
 @export var voice_system: VoiceSystem
 @export var ui: PhoneCallUI
 @export var handoff: PhoneMemoryHandoff
 @export var player: Player
+@export var blink_controller: BlinkController
 
 var state: State = State.IDLE
 var agent: StringName = &""
@@ -28,13 +45,25 @@ var call_id: String = ""
 var input_source: PhoneInputSource
 var transcript_parts: PackedStringArray = []
 var calls_completed: int = 0
+var remote: RemotePhoneLine
+## Capabilities of the director's real telephone, refreshed when the phone rings.
+var remote_caps: Dictionary = {}
+## Tests: the simulator scenario to request (ok, no_answer, drop_mid_call, ...).
+var sim_scenario: String = ""
+var blackout_count: int = 0
+var last_remote_state: String = ""
+var last_consent_error: String = ""
 var _ring: AudioStreamPlayer
 var _hiss: AudioStreamPlayer
 var _ring_started: int = 0
+var _consent_started: int = 0
 var _done_after_line: bool = false
 var _held: bool = false
 var _prev_move: bool = true
 var _prev_look: bool = true
+var _pending_request: Dictionary = {}
+var _delivered_refs: Dictionary = {}
+var _caps_pending: bool = false
 
 
 func _ready() -> void:
@@ -53,10 +82,33 @@ func _ready() -> void:
 	add_child(text_input)
 	input_source = text_input
 	input_source.final_text.connect(_on_player_text)
+	remote = RemotePhoneLine.new()
+	remote.name = "RemotePhoneLine"
+	add_child(remote)
+	remote.state_changed.connect(_on_remote_state)
+	remote.caller_line.connect(func(speaker: String, color: Color, text: String) -> void:
+		if ui and state == State.REMOTE:
+			ui.add_caller_line(speaker, color, text)
+		if voice_system:
+			voice_system.session_log.add("call", "%s (phone): %s" % [speaker, text.left(200)]))
+	remote.player_line.connect(func(text: String) -> void:
+		if ui and state == State.REMOTE:
+			ui.add_player_line(text)
+		if voice_system:
+			voice_system.session_log.add("call", "Player (phone): %s" % text.left(200)))
+	remote.finished.connect(_on_remote_finished)
 	if ui:
 		ui.answered.connect(answer)
 		ui.ignored.connect(ignore)
 		ui.hung_up.connect(hang_up)
+		ui.consent_number.connect(_on_consent_number)
+		ui.consent_confirmed.connect(_on_consent_confirmed)
+		ui.consent_back.connect(func() -> void: _pending_request = {})
+		ui.consent_declined.connect(decline_real_call)
+		ui.answer_here.connect(answer_here)
+		ui.submitted.connect(func(text: String) -> void:
+			if state == State.REMOTE and remote.simulated:
+				_sim_say(text))
 	if handoff:
 		handoff.completed.connect(_on_memory_result)
 
@@ -69,7 +121,14 @@ func is_busy() -> bool:
 	return state != State.IDLE
 
 
-## Ring the in-game phone. `number` is unused until real telephony exists.
+## True when answering will offer to ring the player's real phone.
+func real_phone_ready() -> bool:
+	return voice_system != null and voice_system.config.real_phone_enabled and bool(remote_caps.get("ready", false)) \
+			and voice_system.backend == voice_system.director
+
+
+## Ring the in-game phone. `number` is never used here: a real number is only
+## ever typed by the player on the consent screen.
 func place_call(_number: String, p_agent: VoiceAgent = null) -> bool:
 	return ring(p_agent.agent_id if p_agent else &"")
 
@@ -86,7 +145,19 @@ func ring(p_agent: StringName = &"") -> bool:
 		ui.show_ringing(persona.display_name if persona else "Unknown caller")
 	MemoryStore.record_event("phone_ringing", {"agent": String(agent)})
 	ringing.emit(agent)
+	refresh_remote_caps()
 	return true
+
+
+func refresh_remote_caps() -> void:
+	if _caps_pending or voice_system == null:
+		return
+	if voice_system.backend != voice_system.director or not voice_system.config.real_phone_enabled:
+		remote_caps = {}
+		return
+	_caps_pending = true
+	remote_caps = await voice_system.director.phone_capabilities()
+	_caps_pending = false
 
 
 func _process(_delta: float) -> void:
@@ -96,12 +167,39 @@ func _process(_delta: float) -> void:
 			_ring.stop()
 			_reset()
 			missed.emit()
+	elif state == State.CONSENT and _pending_request.is_empty():
+		var limit := voice_system.config.consent_timeout if voice_system and voice_system.config else 120.0
+		if (Time.get_ticks_msec() - _consent_started) / 1000.0 > limit:
+			decline_real_call()
 
 
 func answer() -> void:
 	if state != State.RINGING:
 		return
 	_ring.stop()
+	if _caps_pending:
+		state = State.CONNECTING
+		while _caps_pending:
+			await get_tree().process_frame
+		state = State.RINGING
+	if real_phone_ready():
+		state = State.CONSENT
+		_consent_started = Time.get_ticks_msec()
+		_pending_request = {}
+		_set_player_free(false)
+		var persona: VoicePersona = voice_system.personas.get(agent)
+		if ui:
+			ui.show_consent(persona.display_name if persona else "The caller", {
+				"max_call_seconds": remote_caps.get("limits", {}).get("max_call_seconds", 180),
+				"simulated": remote_caps.get("simulated", false)})
+		answered.emit()
+		return
+	answered.emit()
+	_answer_in_game()
+
+
+## The in-game call (Milestone 3A; also what "Answer here instead" does).
+func _answer_in_game() -> void:
 	state = State.CONNECTING
 	transcript_parts.clear()
 	_set_player_free(false)
@@ -110,9 +208,10 @@ func answer() -> void:
 		ui.show_connected(persona.display_name if persona else "Unknown")
 		ui.set_status("Connecting...")
 	_hiss.play()
-	answered.emit()
 	call_started.emit("in-game")
 	var r: Dictionary = await voice_system.call_start(agent)
+	if state != State.CONNECTING:
+		return
 	if not r.ok:
 		if ui:
 			ui.set_status("The line is dead. (%s)" % str(r.error).left(80))
@@ -134,10 +233,170 @@ func ignore() -> void:
 
 
 func hang_up() -> void:
-	if state == State.IDLE or state == State.RINGING:
-		return
-	_finish(true)
+	match state:
+		State.IDLE, State.RINGING:
+			return
+		State.CONSENT:
+			decline_real_call()
+		State.REMOTE:
+			if remote.is_active():
+				if ui:
+					ui.set_status("Hanging up...")
+				remote.cancel()
+			else:
+				_close_remote() # after a failure: "Close"
+		_:
+			_finish(true)
 
+
+# --- Real telephone (Milestone 3B) ---------------------------------------------------
+
+## Consent screen: "Not now" / Esc / timeout. No call is made.
+func decline_real_call() -> void:
+	if state != State.CONSENT:
+		return
+	_pending_request = {}
+	if ui:
+		ui.hide_all()
+	_reset()
+	_set_player_free(true)
+	voice_system.post_event("custom", "The listener would not take the call.", {}, 0.5)
+	missed.emit()
+
+
+## Consent screen or a failed real call: take the call in the game instead.
+func answer_here() -> void:
+	if state != State.CONSENT and not (state == State.REMOTE and not remote.is_active()):
+		return
+	_pending_request = {}
+	if ui:
+		ui.hide_all()
+	_answer_in_game()
+
+
+func _on_consent_number(number: String) -> void:
+	if state != State.CONSENT:
+		return
+	last_consent_error = ""
+	remote.backend = voice_system.director
+	var r: Dictionary = await remote.request(number, sim_scenario)
+	if state != State.CONSENT:
+		return
+	if not r.ok:
+		last_consent_error = _friendly_error(r)
+		if ui:
+			ui.consent_error(last_consent_error)
+		return
+	_pending_request = r
+	if ui:
+		ui.show_consent_confirm(str(r.get("masked_number", "")))
+
+
+## Tests and the dev panel: the whole consent in one go.
+func consent_and_call(number: String) -> Dictionary:
+	if state != State.CONSENT:
+		return {"ok": false, "error": "not on the consent screen"}
+	await _on_consent_number(number)
+	if _pending_request.is_empty():
+		return {"ok": false, "error": "request refused: " + last_consent_error}
+	return await _on_consent_confirmed()
+
+
+func _on_consent_confirmed() -> Dictionary:
+	if state != State.CONSENT or _pending_request.is_empty():
+		return {"ok": false, "error": "nothing to confirm"}
+	var req := _pending_request
+	_pending_request = {}
+	remote.poll_interval = voice_system.config.phone_status_poll
+	remote.simulated = bool(remote_caps.get("simulated", false))
+	var r: Dictionary = await remote.confirm(req)
+	if state != State.CONSENT:
+		if r.ok:
+			remote.cancel() # the consent screen was closed while the call was being placed
+		return r
+	if not r.ok:
+		if ui:
+			ui.consent_error(_friendly_error(r))
+		return r
+	state = State.REMOTE
+	last_remote_state = remote.state
+	MemoryStore.record_event("phone_real_call", {"agent": String(agent), "simulated": remote.simulated})
+	voice_system.session_log.add("call", "Real phone call %s placed to %s%s" % [remote.phone_call_id, remote.masked_number,
+		" (simulated)" if remote.simulated else ""])
+	var persona: VoicePersona = voice_system.personas.get(agent)
+	if ui:
+		ui.show_remote(persona.display_name if persona else "The caller", remote.simulated)
+		ui.set_status(remote.status_text())
+	call_started.emit("telephone")
+	return r
+
+
+func _friendly_error(r: Dictionary) -> String:
+	var e := str(r.get("error", "something went wrong"))
+	match str(r.get("code", "")):
+		"stale_session":
+			return "The voices lost track of this game. Wait a moment and try again, or answer here."
+		"unreachable", "unavailable":
+			return "The telephone line is not available right now (%s). You can answer here instead." % e.left(80)
+	return e.left(160)
+
+
+func _on_remote_state(st: String, detail: String) -> void:
+	last_remote_state = st
+	remote_state.emit(st, detail)
+	if state != State.REMOTE or ui == null:
+		return
+	ui.set_status(remote.status_text())
+	if st in ["answered", "speaking", "listening"]:
+		ui.set_remote_connected()
+
+
+func _on_remote_finished(st: String, detail: String, transcript: String, result_id: String) -> void:
+	voice_system.session_log.add("call", "Real phone call %s: %s (%s)" % [remote.phone_call_id, st, detail])
+	if state != State.REMOTE:
+		return
+	if st == "completed" and transcript.strip_edges() != "":
+		if ui:
+			ui.set_status("The caller hung up.")
+		await get_tree().create_timer(0.8, true).timeout
+		_close_remote(false)
+		var ref := "%s/%s" % [remote.phone_call_id, result_id]
+		var ok := _deliver(transcript, ref, true)
+		remote.ack(result_id) # tell the director it has been taken, whatever the outcome
+		if not ok:
+			_set_player_free(true)
+		return
+	call_ended.emit("")
+	if st == "canceled":
+		_close_remote()
+		return
+	var why: String = remote.status_text()
+	if detail != "":
+		why += " (%s)" % detail.left(100)
+	if ui:
+		ui.show_remote_failed(why + "\nYou can take the call here instead.")
+
+
+func _close_remote(free_player: bool = true) -> void:
+	if ui:
+		ui.hide_all()
+	_reset()
+	if free_player:
+		_set_player_free(true)
+
+
+func _sim_say(text: String) -> void:
+	if ui:
+		ui.add_player_line(text)
+		ui.set_input_enabled(false)
+	var r: Dictionary = await remote.sim_say(text)
+	if ui and state == State.REMOTE:
+		ui.set_input_enabled(true)
+		if not r.ok:
+			ui.set_status("(simulated phone) %s" % str(r.get("error", "")).left(80))
+
+
+# --- In-game call (Milestone 3A) -----------------------------------------------------
 
 func _caller_says(u: VoiceUtterance, closing: bool) -> void:
 	state = State.CALLER_SPEAKING
@@ -198,14 +457,61 @@ func _finish(deliver: bool) -> void:
 	if ui:
 		ui.hide_all()
 	_reset()
-	_set_player_free(true)
 	call_ended.emit(transcript)
-	if deliver and transcript.strip_edges() != "":
-		calls_completed += 1
-		MemoryStore.record_event("phone_call_completed", {"agent": String(agent), "chars": transcript.length()})
-		voice_system.remember_answer(transcript)
-		if handoff:
-			handoff.submit(transcript)
+	if not (deliver and transcript.strip_edges() != "" and _deliver(transcript, cid, false)):
+		_set_player_free(true)
+
+
+# --- Delivery -----------------------------------------------------------------------------
+
+## The one way a description becomes a memory. `ref` identifies the call; a ref
+## that has been delivered before (this run, or a real-phone result already
+## consumed in an earlier run) is ignored. Returns true if it was handed over.
+func _deliver(transcript: String, ref: String, from_real_phone: bool) -> bool:
+	var text := transcript.strip_edges()
+	if text == "":
+		return false
+	if ref != "":
+		var consumed: Array = MemoryStore.recall("voice/system", CONSUMED_KEY, [])
+		if _delivered_refs.has(ref) or ref in consumed:
+			voice_system.session_log.add("call", "Ignored a duplicate description (%s)" % ref)
+			return false
+		_delivered_refs[ref] = true
+		if from_real_phone:
+			consumed.append(ref)
+			MemoryStore.remember("voice/system", CONSUMED_KEY, consumed.slice(-20))
+	if from_real_phone:
+		call_ended.emit(text) # the in-game path emitted it in _finish()
+	calls_completed += 1
+	MemoryStore.record_event("phone_call_completed", {"agent": String(agent), "chars": text.length(),
+		"medium": "telephone" if from_real_phone else "game"})
+	voice_system.remember_answer(text)
+	delivered.emit(text, ref)
+	if handoff:
+		handoff.submit(text)
+	_blackout(from_real_phone)
+	return true
+
+
+## The line goes dead and the eyes close; they stay shut while the memory is
+## written (capped), then open in the bedroom. No world shift, no entity step.
+func _blackout(from_real_phone: bool) -> void:
+	var max_hold := voice_system.config.blackout_max_hold if voice_system else 8.0
+	var started := false
+	if blink_controller and not GameState.is_ending():
+		for i in 40: # a blink in progress finishes first
+			if blink_controller.can_blink():
+				break
+			await get_tree().create_timer(0.1, true).timeout
+		started = blink_controller.request_blackout(func() -> bool: return handoff == null or not handoff.busy,
+			max_hold, 1.4, 2.2, func() -> void:
+				GameState.narrate("The receiver goes dead in your hand. Everything goes dark." if from_real_phone
+					else "The line goes dead. Everything goes dark.", 3.5))
+	if started:
+		await blink_controller.transition_finished
+		blackout_count += 1
+	_set_player_free(true)
+	blackout_finished.emit()
 
 
 func _reset() -> void:

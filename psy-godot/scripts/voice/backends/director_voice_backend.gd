@@ -103,6 +103,14 @@ func stop() -> void:
 	_running = false
 
 
+## The director restarted: send the session context again and remember the
+## new session id (real phone calls are bound to it).
+func resync_session(context: Dictionary) -> void:
+	var r := await request(HTTPClient.METHOD_POST, "/v1/session", context)
+	if r.ok:
+		_session_id = str(r.data.get("session_id", ""))
+
+
 func _poll_loop() -> void:
 	while _running and is_inside_tree():
 		var wait := config.stream_wait if config else 15.0
@@ -137,6 +145,8 @@ func _handle(item: Dictionary) -> void:
 			conversation_changed.emit(item)
 		"error":
 			error_reported.emit(str(item.get("source", "director")), str(item.get("message", "")))
+		"phone":
+			phone_event.emit(item)
 
 
 ## Counts a failure; returns true (and emits lost) once the limit is reached.
@@ -228,6 +238,55 @@ func fetch_audio(u: VoiceUtterance) -> Dictionary:
 		error_reported.emit("audio", "unreadable audio for %s" % u.id)
 		return {}
 	return {"stream": stream, "streamer": null, "info": "wav"}
+
+
+func session_id() -> String:
+	return _session_id
+
+
+func _phone(method: int, path: String, body: Variant = null, timeout: float = 8.0) -> Dictionary:
+	var r := await request(method, path, body, timeout)
+	var out: Dictionary = r.data.duplicate()
+	out["ok"] = r.ok
+	if not r.ok:
+		out["error"] = r.error if r.error != "" else "HTTP %d" % r.code
+		out["code"] = str(r.data.get("code", "unreachable" if r.code == 0 else "error"))
+	return out
+
+
+func phone_capabilities() -> Dictionary:
+	var r := await _phone(HTTPClient.METHOD_GET, "/v1/phone", null, 3.0)
+	if not r.ok:
+		return {"ready": false, "provider": "none", "reason": r.error, "simulated": false}
+	return r
+
+
+func phone_request(number: String, sim_scenario: String = "") -> Dictionary:
+	return await _phone(HTTPClient.METHOD_POST, "/v1/phone/request",
+		{"number": number, "session_id": _session_id, "sim_scenario": sim_scenario})
+
+
+func phone_confirm(request_id: String, confirm_token: String) -> Dictionary:
+	return await _phone(HTTPClient.METHOD_POST, "/v1/phone/confirm",
+		{"request_id": request_id, "confirm_token": confirm_token, "session_id": _session_id}, 15.0)
+
+
+func phone_cancel(phone_call_id: String) -> Dictionary:
+	return await _phone(HTTPClient.METHOD_POST, "/v1/phone/cancel", {"phone_call_id": phone_call_id, "session_id": _session_id}, 15.0)
+
+
+func phone_status(phone_call_id: String) -> Dictionary:
+	return await _phone(HTTPClient.METHOD_GET, "/v1/phone/%s?session_id=%s" % [phone_call_id.uri_encode(), _session_id.uri_encode()], null, 4.0)
+
+
+func phone_ack(phone_call_id: String, result_id: String) -> Dictionary:
+	return await _phone(HTTPClient.METHOD_POST, "/v1/phone/ack",
+		{"phone_call_id": phone_call_id, "result_id": result_id, "session_id": _session_id})
+
+
+func phone_sim_say(phone_call_id: String, text: String) -> Dictionary:
+	return await _phone(HTTPClient.METHOD_POST, "/v1/phone/sim_say",
+		{"phone_call_id": phone_call_id, "text": text, "session_id": _session_id})
 
 
 func status() -> Dictionary:

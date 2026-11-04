@@ -65,6 +65,8 @@ func _ready() -> void:
 			test_mode = "memory"
 		elif arg == "--voice-test":
 			test_mode = "voice"
+		elif arg == "--phone-test":
+			test_mode = "phone"
 		elif arg.begins_with("--voice-url="):
 			director_url = arg.trim_prefix("--voice-url=")
 			explicit_url = true
@@ -98,7 +100,7 @@ func _ready() -> void:
 	director.lost.connect(_on_director_lost)
 	director.resynced.connect(func() -> void:
 		session_log.add("system", "Voice director restarted; new session sent")
-		director._post("/v1/session", session_context()))
+		director.resync_session(session_context()))
 	_use(offline)
 	offline.start_session(session_context())
 

@@ -568,7 +568,9 @@ class TtsTest(unittest.TestCase):
         j2 = svc.submit(self.utt(2, text="another line"), PERSONAS["wren"])
         self.assertEqual(j2.status, "none")
         self.assertIn("rate limit", j2.reason)
-        self.assertEqual(len(prov.calls), 1)
+        # A flash line tries the lite model once (separate quota); both limited -> pause.
+        self.assertEqual([c.model for c in prov.calls][-1], prov.lite_model)
+        self.assertLessEqual(len(prov.calls), 2)
         self.assertEqual(svc.status()["rate_limited"], 1)
         self.assertGreater(svc.status()["paused_for"], 5)
         from tts import retry_delay
@@ -589,7 +591,14 @@ class TtsTest(unittest.TestCase):
         self.assertLess(time.monotonic() - t0, 2.0)
         self.assertEqual(j.status, "error")
         self.assertEqual(svc.status()["timeouts"], 1)
-        self.assertEqual(svc.submit(self.utt(2, text="more"), PERSONAS["wren"]).status, "none")
+        # One stalled request skips only that line; the next one is still tried.
+        self.assertEqual(svc.status()["paused_for"], 0)
+        j2 = svc.submit(self.utt(2, text="more"), PERSONAS["wren"])
+        self.assertNotEqual(j2.status, "none")
+        svc.wait(j2.utt_id, 5)
+        # A second stall in a row pauses TTS (placeholder voices) briefly.
+        self.assertGreater(svc.status()["paused_for"], 0)
+        self.assertEqual(svc.submit(self.utt(5, text="again"), PERSONAS["wren"]).status, "none")
         svc.close()
         only_flash = TtsService(FakeProvider(), TtsCache(None), tiers=("flash",))
         self.assertEqual(only_flash.submit(self.utt(3, tier="lite"), PERSONAS["wren"]).status, "none")

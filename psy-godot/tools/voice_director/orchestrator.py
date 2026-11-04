@@ -111,6 +111,7 @@ class CallSession:
     answers: list = field(default_factory=list)
     lines: list = field(default_factory=list)
     done: bool = False
+    medium: str = "game"          # "game" (typed in the game) | "telephone" (a real phone, M3B)
 
 
 class AgentWorker:
@@ -633,16 +634,17 @@ class Director:
         req = TurnRequest(speaker=self.personas[call.agent], roster=self.personas, events=self.session.recent_events(6),
                           topic={"kind": "phone_call", "summary": "A telephone call to the listener."},
                           phone=stage, player_text=player_text, session_context=self.session_context,
-                          persistent=self.workers[call.agent].persistent, max_words=60)
+                          persistent=self.workers[call.agent].persistent, max_words=60, medium=call.medium)
         line = self.generate_line(req)
         line["to"] = "player"
         utt = self._make_utterance(call.agent, line, None, "phone", tier="flash")
         utt["call_id"] = call.id
         utt["phone_stage"] = stage
+        utt["medium"] = call.medium
         # Start the voice now: the game asks for this line's audio as soon as the
         # call request returns, before the relay has delivered the line.
         if self.tts is not None:
-            job = self.tts.submit(utt, self.personas[call.agent])
+            job = self.tts.submit(utt, self.personas[call.agent], reserved=call.medium == "telephone")
             utt["audio"] = job.status if job.status != "running" else "pending"
             utt["tts_model"] = job.model
         else:
@@ -651,14 +653,15 @@ class Director:
         self._relay_send(self.workers[call.agent].relay_name, utt["subtitle"], {"kind": "utterance", "utterance": utt})
         return utt
 
-    def call_start(self, agent: str = "") -> dict:
+    def call_start(self, agent: str = "", medium: str = "game") -> dict:
         with self.lock:
             if self.call is not None and not self.call.done and time.monotonic() - self.call.started < 180:
                 raise ValueError("a call is already in progress")
             self._end_all("phone call")
-            self.call = CallSession(f"call-{uuid.uuid4().hex[:8]}", self._caller(agent))
+            self.call = CallSession(f"call-{uuid.uuid4().hex[:8]}", self._caller(agent),
+                                    medium="telephone" if medium == "telephone" else "game")
             call = self.call
-        self.session.write("call_start", call_id=call.id, agent=call.agent)
+        self.session.write("call_start", call_id=call.id, agent=call.agent, medium=call.medium)
         utt = self._phone_line(call, "opening")
         return {"call_id": call.id, "agent": call.agent, "line": utt}
 
@@ -675,6 +678,18 @@ class Director:
             call.done = True
         return {"call_id": call.id, "line": utt, "done": call.done}
 
+    def call_line(self, call_id: str, stage: str) -> dict:
+        """An extra caller line outside the question/answer cycle (a real phone
+        call: "are you still there?", closing when time runs out, goodbye on a
+        dead line). `closing` with answers closes the call normally."""
+        if stage not in ("silence", "goodbye", "closing"):
+            raise ValueError("unknown call line stage")
+        call = self._get_call(call_id)
+        utt = self._phone_line(call, stage, " / ".join(call.answers))
+        if stage in ("closing", "goodbye"):
+            call.done = True
+        return {"call_id": call.id, "line": utt, "done": call.done}
+
     def call_end(self, call_id: str) -> dict:
         call = self._get_call(call_id)
         transcript = "\n".join(call.answers)
@@ -682,7 +697,8 @@ class Director:
             self.call = None
         self.session.write("call_end", call_id=call.id, agent=call.agent, answers=call.answers, lines=call.lines)
         if call.answers:
-            self.submit_event({"kind": "phone_call_ended", "detail": "The listener described a place on the telephone: "
+            where = "on their own telephone" if call.medium == "telephone" else "on the telephone"
+            self.submit_event({"kind": "phone_call_ended", "detail": f"The listener described a place {where}: "
                                + transcript[:200], "importance": 0.6})
         return {"call_id": call.id, "agent": call.agent, "transcript": transcript, "answers": call.answers}
 

@@ -94,6 +94,8 @@ func _run() -> void:
 	_handoff = _main.get_node("Integrations/PhoneMemoryHandoff")
 	_ms = _main.get_node("MemorySystem")
 	_handoff.prefer_llm = _memory_llm
+	# This test covers the in-game (typed) call; tests/phone_test.gd covers the real telephone.
+	_vs.config.real_phone_enabled = false
 	var player: Player = _main.player
 	player.look_enabled = false
 	_vs.utterance_received.connect(func(u: VoiceUtterance) -> void: _lines.append(u))
@@ -103,8 +105,14 @@ func _run() -> void:
 	for p: VoicePersona in _vs.personas.values():
 		ids[p.tts_voice] = true
 	_check(ids.size() == _vs.personas.size(), "every voice has its own TTS voice")
-	for bus: String in ["Voices", "VoiceWhisper", "VoiceDistort", "VoiceBackground", "VoicePhone"]:
+	for bus: String in ["Voices", "VoiceWhisper", "VoiceDistort", "VoiceBackground", "VoiceMuffled", "VoicePhone"]:
 		_check(AudioServer.get_bus_index(bus) != -1, "audio bus %s exists" % bus)
+	var tenant: VoicePersona = _vs.personas.get(&"the_tenant")
+	if tenant and _vs.stage:
+		var fg := VoiceUtterance.from_dict({"id": "t1", "agent": "the_tenant", "text": "x", "subtitle": "x", "priority": "fg", "delivery": "mumble"})
+		var bg := VoiceUtterance.from_dict({"id": "t2", "agent": "the_tenant", "text": "x", "subtitle": "x", "priority": "bg", "delivery": "mumble"})
+		_check(_vs.stage._bus_for(fg, tenant) == VoiceBuses.MUFFLED, "the Tenant's foreground lines use the un-ducked muffled bus (audible)")
+		_check(_vs.stage._bus_for(bg, tenant) == &"VoiceBackground", "the Tenant's background lines stay on the ducked background bus")
 	_check(_vs.get_agent(&"wren") != null, "VoiceAgentRegistry API still works (get_agent)")
 	_check(TextUtil.replace_dashes("Go ahead — describe it.") == "Go ahead, describe it.", "mid-sentence dash becomes a comma")
 	_check(TextUtil.replace_dashes("I did— <breath> the grass") == "I did... <breath> the grass", "trailing dash becomes an ellipsis")
@@ -231,7 +239,10 @@ func _run() -> void:
 	_phone.submit_text(ANSWER)
 	await _wait_until(func() -> bool: return _phone.state == InGameTelephonyBridge.State.IDLE, 60.0)
 	_check(_phone.state == InGameTelephonyBridge.State.IDLE, "the call ended")
-	_check(player.movement_enabled, "player can move again after the call")
+	# M3B: the eyes close after the call (blackout while the memory is written).
+	await _wait_until(func() -> bool: return player.movement_enabled, 20.0)
+	_check(player.movement_enabled, "player can move again after the call (after the blackout)")
+	_check(_phone.blackout_count >= 1, "the call ended in a blackout")
 	await _wait_until(func() -> bool: return memory_done[0], 90.0)
 	var info: Dictionary = memory_done[1]
 	print("       memory: ", info.get("title", ""), " via ", info.get("source", ""), " ", info.get("error", ""))

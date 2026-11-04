@@ -189,6 +189,8 @@ func _bus_for(u: VoiceUtterance, persona: VoicePersona) -> StringName:
 		return VoiceBuses.bus_for("background")
 	if u.delivery == "whisper" or u.delivery == "breathy":
 		return VoiceBuses.bus_for("whisper")
+	if persona and persona.bus == "background":
+		return VoiceBuses.MUFFLED # foreground: muffled, but not ducked by its own line
 	return VoiceBuses.bus_for(persona.bus if persona else "direct")
 
 

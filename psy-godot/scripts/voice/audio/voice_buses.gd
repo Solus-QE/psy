@@ -7,11 +7,17 @@ extends RefCounted
 ##                                 ◀─ VoiceWhisper     high-pass, close reverb, chorus
 ##                                 ◀─ VoiceDistort     pitched down, overdrive, long reverb
 ##                                 ◀─ VoiceBackground  muffled, distant, ducked
+##                                 ◀─ VoiceMuffled     muffled like the background but never ducked:
+##                                                     foreground lines of a "background" voice (the Tenant)
 ##          ◀─ VoicePhone (band-limited telephone line)
 
 const VOICES := &"Voices"
 const BUS_FOR := {"direct": &"VoiceDirect", "whisper": &"VoiceWhisper", "distort": &"VoiceDistort", "background": &"VoiceBackground"}
 const PHONE := &"VoicePhone"
+## Foreground lines of a persona whose bus is "background". Putting them on
+## VoiceBackground made the voice duck itself (the bus drops 8 dB whenever a
+## foreground line plays, including that one) and become inaudible.
+const MUFFLED := &"VoiceMuffled"
 
 
 static func ensure(config: VoiceConfig = null) -> void:
@@ -27,6 +33,7 @@ static func ensure(config: VoiceConfig = null) -> void:
 		dist.post_gain = -4.0
 		_add(&"VoiceDistort", VOICES, [shift, dist, _reverb(0.8, 0.3)])
 		_add(&"VoiceBackground", VOICES, [_lpf(1700.0), _reverb(0.7, 0.45)])
+		_add(MUFFLED, VOICES, [_lpf(3200.0), _reverb(0.55, 0.3)])
 		var phone_dist := AudioEffectDistortion.new()
 		phone_dist.mode = AudioEffectDistortion.MODE_CLIP
 		phone_dist.drive = 0.25

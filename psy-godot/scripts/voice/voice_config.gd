@@ -53,3 +53,15 @@ extends Resource
 @export var auto_call_after_shifts: int = 3
 @export var auto_call_delay: float = 6.0
 @export var ring_timeout: float = 25.0
+
+@export_group("Real telephone (Milestone 3B)")
+## Offer to ring the player's own phone when the voice director has telephony
+## configured (VOICE_PHONE_PROVIDER=twilio or sim). The player always chooses,
+## enters a number and confirms each call; nothing is stored.
+@export var real_phone_enabled: bool = true
+## Seconds between call-state polls (backup for the long-poll stream).
+@export var phone_status_poll: float = 2.0
+## Seconds the consent screen stays up before the call is let go.
+@export var consent_timeout: float = 120.0
+## Longest blackout after the call while the memory is being written.
+@export var blackout_max_hold: float = 8.0

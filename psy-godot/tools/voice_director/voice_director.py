@@ -23,6 +23,12 @@ Endpoints (127.0.0.1:8766 by default; JSON unless noted):
     POST /v1/stop                    {conversation_id?}       POST /v1/silence {seconds}
     POST /v1/address                 {agent, prompt}
     POST /v1/call/start|reply|end    {agent} | {call_id, text} | {call_id}
+    GET  /v1/phone                   real-phone capabilities (provider, ready, limits; never credentials)
+    POST /v1/phone/request           {number, session_id} -> {request_id, masked_number, confirm_token}
+    POST /v1/phone/confirm           {request_id, confirm_token, session_id} -> the call is placed
+    POST /v1/phone/cancel|ack        {phone_call_id, session_id[, result_id]}
+    POST /v1/phone/sim_say           {phone_call_id, text, session_id}   (simulated phone only)
+    GET  /v1/phone/<id>?session_id=  call state, and the transcript once it is complete
     GET  /v1/audio/<utterance id>    audio/wav, 204 if there is no audio (placeholder)
     GET  /v1/audio/<id>?stream=1     chunked audio/l16 (24 kHz mono) as it is synthesised
     GET  /v1/log?n=100               structured session log tail
@@ -53,6 +59,7 @@ sys.path.insert(0, str(HERE.parent / "memory_proxy"))
 from dialogue import MockDialogue, ProxyChatClient  # noqa: E402
 from memory_proxy import _is_loopback, load_env_file  # noqa: E402
 from orchestrator import Director, Limits  # noqa: E402
+from phone import PhoneError, PhoneService, PhoneSettings  # noqa: E402
 from personas import VOICES_DIR, load_personas  # noqa: E402
 from relay import MemoryRelay, RelaycastRelay, RelayError  # noqa: E402
 from session_log import JsonFilePersistentMemory, PersistentMemory  # noqa: E402
@@ -63,6 +70,7 @@ log = logging.getLogger("voice_director")
 MAX_BODY = 16 * 1024
 AUDIO_WAIT = 25.0
 AUDIO_ID = re.compile(r"^/v1/audio/([A-Za-z0-9_-]{1,64})(?:\.wav|\.pcm)?$")
+PHONE_ID = re.compile(r"^/v1/phone/(pc-[0-9a-f]{10})$")
 
 DEFAULTS = {
     "VOICE_LLM_URL": "http://127.0.0.1:8765/v1/chat",
@@ -79,6 +87,12 @@ DEFAULTS = {
     "VOICE_TTS_SESSION_CHARS": "20000",
     "VOICE_TTS_TIERS": "flash,lite",
     "VOICE_TTS_TIMEOUT": "25",
+    "VOICE_TTS_FALLBACK": "none",
+    "VOICE_TTS_FALLBACK_TIERS": "flash,lite",
+    "BREEZE_TTS_URL": "http://127.0.0.1:7860",
+    "BREEZE_CFG_SCALE": "4",
+    "BREEZE_TTS_TIMEOUT": "90",
+    "BREEZE_VOICE_ANCHOR": "1",
     "VOICE_LLM_RPM": "20",
     "VOICE_LLM_SESSION_CAP": "300",
     "VOICE_MAX_TOKENS": "180",
@@ -134,12 +148,27 @@ def build_director(args) -> Director:
     elif tts_mode == "openrouter":
         provider = OpenRouterAudioTts(os.environ.get("OPENROUTER_API_KEY", ""), env("VOICE_TTS_OPENROUTER_MODEL"),
                                       env("VOICE_TTS_OPENROUTER_LITE_MODEL"))
+    elif tts_mode == "breeze":
+        provider = build_breeze()
     else:
         provider = MockTts()
-    tiers = tuple(t.strip() for t in env("VOICE_TTS_TIERS").split(",") if t.strip() in ("flash", "lite")) or ("flash", "lite")
-    tts = TtsService(provider, TtsCache(HERE / ".cache" / "tts"), rpm=env_int("VOICE_TTS_RPM"),
-                     session_char_cap=env_int("VOICE_TTS_SESSION_CHARS"), streaming=stream, tiers=tiers,
-                     call_timeout=float(env_int("VOICE_TTS_TIMEOUT")))
+    fb_mode = "none" if args.mock else (args.tts_fallback or env("VOICE_TTS_FALLBACK")).strip().lower()
+    fallback = build_breeze() if fb_mode == "breeze" and tts_mode != "breeze" else None
+
+    def tier_list(name: str) -> tuple:
+        return tuple(t.strip() for t in env(name).split(",") if t.strip() in ("flash", "lite")) or ("flash", "lite")
+    # A local model has no per-request cost: it runs as fast as the GPU allows.
+    rpm = 1000 if tts_mode == "breeze" else env_int("VOICE_TTS_RPM")
+    timeout = float(env("BREEZE_TTS_TIMEOUT")) if tts_mode == "breeze" else float(env_int("VOICE_TTS_TIMEOUT"))
+    tts = TtsService(provider, TtsCache(HERE / ".cache" / "tts"), rpm=rpm,
+                     session_char_cap=10 ** 9 if tts_mode == "breeze" else env_int("VOICE_TTS_SESSION_CHARS"),
+                     streaming=stream, tiers=tier_list("VOICE_TTS_TIERS"), call_timeout=timeout,
+                     workers=1 if tts_mode == "breeze" else 2, fallback=fallback,
+                     fallback_tiers=tier_list("VOICE_TTS_FALLBACK_TIERS"),
+                     fallback_timeout=float(env("BREEZE_TTS_TIMEOUT")))
+    if fallback is not None:
+        ok, why = fallback.ready()
+        log.info("tts fallback: breeze %s", "ready" if ok else f"not reachable yet ({why}); checked again per line")
     if not tts.ok:
         log.info("tts: %s -> no audio (the game plays placeholder voices)", tts.why)
     persistent: PersistentMemory = PersistentMemory()
@@ -149,9 +178,60 @@ def build_director(args) -> Director:
                     seed=args.seed)
 
 
+def build_breeze():
+    from tts_breeze import BreezeTts
+    return BreezeTts(env("BREEZE_TTS_URL"), timeout=float(env("BREEZE_TTS_TIMEOUT")),
+                     cfg_scale=float(env("BREEZE_CFG_SCALE")), anchor=env("BREEZE_VOICE_ANCHOR") not in ("0", "false", "no"),
+                     voices_dir=VOICES_DIR, anchor_dir=HERE / ".cache" / "breeze_voices")
+
+
+def build_phone(args, director: Director) -> PhoneService | None:
+    settings = PhoneSettings.from_env(lambda name, default: os.environ.get(name, default))
+    if args.phone:
+        settings.provider = args.phone
+    if settings.provider == "sim" and args.phone == "sim" and "PHONE_MIN_INTERVAL" not in os.environ:
+        settings.min_interval, settings.max_per_hour = 0.0, 30
+    if settings.provider == "bluetooth" and "PHONE_RING_TIMEOUT" not in os.environ:
+        settings.ring_timeout = 20  # hang up before the carrier's voicemail answers
+    if settings.provider == "none":
+        return None
+    service = PhoneService(director, settings)
+    ok, why = service.ready()
+    log.info("phone: %s %s%s", settings.provider, "ready" if ok else "NOT ready:", "" if ok else " " + why)
+    return service
+
+
+def start_gateway(service: PhoneService | None):
+    """The public Twilio routes, only when real calls are configured."""
+    if service is None or service.settings.provider != "twilio":
+        return None
+    ok, why = service.provider.ready()
+    if not ok:
+        log.warning("phone gateway not started: %s", why)
+        return None
+    from phone_gateway import PhoneGateway  # aiohttp comes with the twilio SDK
+    gw = PhoneGateway(service, service.provider, service.settings.gateway_host, service.settings.gateway_port)
+    gw.start()
+    log.info("phone gateway on http://%s:%d (tunnel this port only; public URL %s)", gw.host, gw.port,
+             service.settings.public_url)
+    return gw
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "psy-voice-director/1"
     director: Director
+    phone: PhoneService | None = None
+
+    def _phone_caps(self) -> dict:
+        if self.phone is None:
+            return {"provider": "none", "ready": False, "reason": "real telephone calls are not configured",
+                    "tts": "", "fallback": "", "simulated": False, "limits": {}, "active": ""}
+        return self.phone.capabilities()
+
+    def _require_phone(self) -> PhoneService:
+        if self.phone is None:
+            raise PhoneError("real telephone calls are not configured", 503, "unavailable")
+        return self.phone
 
     def log_message(self, fmt, *args):
         if "/v1/stream" not in (args[0] if args else ""):
@@ -189,7 +269,16 @@ class Handler(BaseHTTPRequestHandler):
         d = self.director
         try:
             if url.path == "/health":
-                self._send(200, d.health())
+                self._send(200, {**d.health(), "phone": self.phone.health() if self.phone else
+                                 {"provider": "none", "ready": False}})
+            elif url.path == "/v1/phone":
+                self._send(200, {"ok": True, **self._phone_caps()})
+            elif PHONE_ID.match(url.path):
+                try:
+                    self._send(200, {"ok": True, **self._require_phone().get(PHONE_ID.match(url.path).group(1),
+                                                                              q.get("session_id", ""))})
+                except PhoneError as e:
+                    self._send(e.status, {"ok": False, "error": str(e), "code": e.code})
             elif url.path == "/v1/stream":
                 after = int(q.get("after", "0") or 0)
                 wait = float(q.get("wait", "0") or 0)
@@ -275,8 +364,12 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(200, {"ok": True, **d.call_reply(str(body.get("call_id", "")), str(body.get("text", "")))})
             elif path == "/v1/call/end":
                 self._send(200, {"ok": True, **d.call_end(str(body.get("call_id", "")))})
+            elif path.startswith("/v1/phone/"):
+                self._phone_post(path, body)
             else:
                 self._send(404, {"ok": False, "error": "not found"})
+        except PhoneError as e:
+            self._send(e.status, {"ok": False, "error": str(e), "code": e.code})
         except (ValueError, TypeError) as e:
             self._send(400, {"ok": False, "error": str(e)[:200]})
         except Exception as e:  # noqa: BLE001 - never leak tracebacks
@@ -284,8 +377,29 @@ class Handler(BaseHTTPRequestHandler):
             self._send(500, {"ok": False, "error": f"internal error: {type(e).__name__}"})
 
 
-def make_server(director: Director, host: str = "127.0.0.1", port: int = 8766) -> ThreadingHTTPServer:
-    handler = type("BoundHandler", (Handler,), {"director": director})
+    def _phone_post(self, path: str, body: dict) -> None:
+        ph = self._require_phone()
+        sid = str(body.get("session_id", ""))
+        pcid = str(body.get("phone_call_id", ""))
+        if path == "/v1/phone/request":
+            r = ph.request(str(body.get("number", "")), sid, str(body.get("sim_scenario", "")))
+        elif path == "/v1/phone/confirm":
+            r = ph.confirm(str(body.get("request_id", "")), str(body.get("confirm_token", "")), sid)
+        elif path == "/v1/phone/cancel":
+            r = ph.cancel(pcid, sid)
+        elif path == "/v1/phone/ack":
+            r = ph.ack(pcid, str(body.get("result_id", "")), sid)
+        elif path == "/v1/phone/sim_say":
+            r = ph.sim_say(pcid, str(body.get("text", "")), sid)
+        else:
+            self._send(404, {"ok": False, "error": "not found"})
+            return
+        self._send(200, {"ok": True, **r})
+
+
+def make_server(director: Director, host: str = "127.0.0.1", port: int = 8766,
+                phone: PhoneService | None = None) -> ThreadingHTTPServer:
+    handler = type("BoundHandler", (Handler,), {"director": director, "phone": phone})
     server = ThreadingHTTPServer((host, port), handler)
     server.daemon_threads = True
     return server
@@ -298,7 +412,13 @@ def main(argv=None) -> int:
     p.add_argument("--mock", action="store_true", help="in-memory relay, scripted lines, no TTS")
     p.add_argument("--relay", choices=("memory", "relaycast"), help="override VOICE_RELAY_MODE")
     p.add_argument("--llm", choices=("proxy", "mock"), help="dialogue via the memory proxy or scripted")
-    p.add_argument("--tts", choices=("gemini", "openrouter", "mock"), help="override VOICE_TTS_PROVIDER")
+    p.add_argument("--tts", choices=("gemini", "openrouter", "breeze", "mock"),
+                   help="override VOICE_TTS_PROVIDER (breeze = local Breeze TTS 2 server, start_breeze.sh)")
+    p.add_argument("--tts-fallback", choices=("none", "breeze"),
+                   help="override VOICE_TTS_FALLBACK: voice lines locally when the TTS provider is rate limited or fails")
+    p.add_argument("--phone", choices=("none", "sim", "twilio", "bluetooth"),
+                   help="real telephone calls: none, sim (simulated, no network), twilio, or bluetooth "
+                        "(a phone paired with this computer places the call) (override VOICE_PHONE_PROVIDER)")
     p.add_argument("--voices", default=str(VOICES_DIR), help="persona directory")
     p.add_argument("--seed", type=int, default=None)
     p.add_argument("--env-file", type=Path, action="append",
@@ -322,7 +442,13 @@ def main(argv=None) -> int:
     director.start_session({})
     if not _is_loopback(args.host):
         log.warning("binding to %s exposes the director beyond this machine", args.host)
-    server = make_server(director, args.host, args.port)
+    phone = build_phone(args, director)
+    try:
+        gateway = start_gateway(phone)
+    except (OSError, RuntimeError) as e:
+        print(f"voice director: phone gateway: {e}", file=sys.stderr)
+        return 2
+    server = make_server(director, args.host, args.port, phone)
     h = director.health()
     log.info("voice director on http://%s:%d  relay=%s%s  llm=%s  tts=%s (%s)", args.host, args.port,
              h["relay"]["mode"], f" [{h['relay'].get('workspace', '')}]" if h["relay"].get("workspace") else "",
@@ -332,6 +458,10 @@ def main(argv=None) -> int:
     except KeyboardInterrupt:
         pass
     finally:
+        if phone is not None:
+            phone.close()
+        if gateway is not None:
+            gateway.stop()
         director.stop_threads()
         server.server_close()
     return 0

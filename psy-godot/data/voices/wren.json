@@ -34,6 +34,7 @@
 	},
 	"delivery_default": "whisper",
 	"tts": {
+		"breeze": {"instruction": "A young girl with a soft, breathy voice, whispering close to the listener, playful and secretive."},
 		"voice": "Leda",
 		"style": "a young girl whispering very close to the listener's ear, breathy, playful and secretive",
 		"lite_style": "a faint childish whisper from somewhere else in the room, giggling under her breath",
@@ -43,7 +44,12 @@
 			"<short pause>",
 			"<breath>"
 		],
-		"openrouter_voice": "shimmer"
+		"openrouter_voice": "shimmer",
+		"telephone": {
+			"provider": "Google",
+			"voice": "en-US-Chirp3-HD-Leda",
+			"language": "en-US"
+		}
 	},
 	"audio": {
 		"placement": "ear_left",

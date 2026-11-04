@@ -91,12 +91,13 @@ telephony = NodePath("../Telephony")
 script = ExtResource("24_handoff")
 memory_system = NodePath("../../MemorySystem")
 
-[node name="Telephony" type="Node" parent="Integrations" node_paths=PackedStringArray("voice_system", "ui", "handoff", "player")]
+[node name="Telephony" type="Node" parent="Integrations" node_paths=PackedStringArray("voice_system", "ui", "handoff", "player", "blink_controller")]
 script = ExtResource("17_phone")
 voice_system = NodePath("../VoiceAgents")
 ui = NodePath("../../PhoneCallUI")
 handoff = NodePath("../PhoneMemoryHandoff")
 player = NodePath("../../Player")
+blink_controller = NodePath("../../BlinkController")
 
 [node name="VoiceDevPanel" parent="." node_paths=PackedStringArray("voice_system", "telephony", "handoff", "memory_system", "player") instance=ExtResource("23_voice_panel")]
 voice_system = NodePath("../Integrations/VoiceAgents")

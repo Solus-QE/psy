@@ -35,7 +35,8 @@ class TurnRequest:
     reply_to: str = ""                 # agent id the speaker is answering
     address_player: bool = False
     closing: bool = False
-    phone: str = ""                    # "", "opening", "follow_up", "closing"
+    phone: str = ""                    # "", "opening", "follow_up", "closing", "silence", "goodbye"
+    medium: str = "game"               # phone calls: "game" (typed in the game) | "telephone" (the player's real phone)
     player_text: str = ""              # what the player said (phone / player_said)
     session_context: dict = field(default_factory=dict)
     persistent: str = ""               # summary from PersistentMemory
@@ -102,16 +103,33 @@ def build_messages(req: TurnRequest) -> list[dict]:
             f"- {t['name']}{' (to ' + t['to'] + ')' if t.get('to') not in ('', 'all') else ''}: {t['text']}"
             for t in req.transcript[-8:]))
     steer = []
+    real = req.medium == "telephone"
+    if real and req.phone:
+        steer.append("You are speaking into the listener's own real telephone, on a faint, crackling line. "
+                     "They hear your voice in their hand, outside the room. Short spoken sentences, nothing that "
+                     "only makes sense written down. Never ask for their name, where they live or any real detail "
+                     "about them.")
     if req.phone == "opening":
         steer.append("You are calling the listener on a telephone. Greet them briefly in character, then ask them "
                      "to describe a place they have imagined or half-remember: the light, the weather, what was there. "
                      "Up to 60 words for this. Address the player.")
     elif req.phone == "follow_up":
-        steer.append(f'On the phone the listener answered: "{req.player_text[:600]}". Ask ONE short follow-up '
-                     "question about a sensory detail of that place. Address the player.")
+        steer.append(f'On the phone the listener answered: "{req.player_text[:600]}". '
+                     + ("React to ONE specific detail they gave in a way that is quietly wrong, as if you already "
+                        "knew it or had been there, then " if real else "")
+                     + "ask ONE short follow-up question about a sensory detail of that place. Address the player.")
     elif req.phone == "closing":
-        steer.append(f'On the phone the listener described: "{req.player_text[:600]}". Thank them in character and '
-                     "hint that the place will be waiting for them somewhere familiar. Address the player. end=true.")
+        steer.append(f'On the phone the listener described: "{req.player_text[:600]}". '
+                     + ("Repeat back one detail they gave, slightly changed, as though it was always yours to keep. "
+                        if real else "")
+                     + "Thank them in character and hint that the place will be waiting for them somewhere familiar. "
+                       "Address the player. end=true.")
+    elif req.phone == "silence":
+        steer.append("The line has gone quiet; the listener has not answered. Ask, once and gently, whether they are "
+                     "still there, and invite them to describe the place. One short sentence. Address the player.")
+    elif req.phone == "goodbye":
+        steer.append("The listener never answered. Close the call in character, unhurried, as if you will try again "
+                     "another time. One short sentence. Address the player. end=true.")
     else:
         topic = req.topic.get("summary") or req.topic.get("kind", "")
         if topic:
@@ -230,6 +248,13 @@ class MockDialogue:
         "You're the one we were waiting for. You're late.",
     ]
     FOLLOW_UPS_DEFAULT = ["And the light? What was the light like?", "Was there anyone else there?"]
+    PHONE_DEFAULTS = {
+        "opening": ["Describe a place for me. Somewhere you imagined once. Go ahead."],
+        "follow_up": FOLLOW_UPS_DEFAULT,
+        "closing": ["Thank you. It's filed. You'll find it somewhere familiar."],
+        "silence": ["Are you still there, caller? Go ahead, I'm listening."],
+        "goodbye": ["The line seems to be quiet tonight. I'll try you again."],
+    }
 
     def __init__(self, seed: int | None = None):
         self.rng = random.Random(seed)
@@ -243,12 +268,11 @@ class MockDialogue:
         values.setdefault("other", re.sub(r"^the\s+", "", other, flags=re.IGNORECASE) or "you")
         if req.phone:
             phone = p.phone or {}
-            key = {"opening": "opening", "follow_up": "follow_up", "closing": "closing"}[req.phone]
-            pool = phone.get(key) or {"opening": ["Describe a place for me. Somewhere you imagined once. Go ahead."],
-                                      "follow_up": self.FOLLOW_UPS_DEFAULT,
-                                      "closing": ["Thank you. It's filed. You'll find it somewhere familiar."]}[key]
-            text = pick(self.rng, pool, self.used)
-            return {"text": text, "to": "player", "delivery": "speak", "end": req.phone == "closing", "source": "mock"}
+            key = req.phone if req.phone in self.PHONE_DEFAULTS else "closing"
+            pool = phone.get(key) or self.PHONE_DEFAULTS[key]
+            text = pick(self.rng, pool, self.used) or pick(self.rng, self.PHONE_DEFAULTS[key], set())
+            return {"text": text, "to": "player", "delivery": "speak", "end": key in ("closing", "goodbye"),
+                    "source": "mock"}
         kind = req.topic.get("kind", "")
         choice = None
         if req.reply_to and req.transcript:

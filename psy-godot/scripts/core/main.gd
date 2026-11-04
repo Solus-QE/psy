@@ -27,6 +27,10 @@ func _ready() -> void:
 		var vtest: Node = load("res://tests/voice_test.gd").new()
 		vtest.name = "VoiceTest"
 		add_child(vtest)
+	elif "--phone-test" in args:
+		var ptest: Node = load("res://tests/phone_test.gd").new()
+		ptest.name = "PhoneTest"
+		add_child(ptest)
 	_wake_up()
 
 

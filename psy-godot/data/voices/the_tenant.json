@@ -34,6 +34,7 @@
 	},
 	"delivery_default": "mumble",
 	"tts": {
+		"breeze": {"instruction": "A tired, frightened middle-aged man with a rough, low voice, mumbling to himself, uneven breathing, sentences trailing off."},
 		"voice": "Algenib",
 		"style": "a tired, frightened man mumbling to himself behind the listener, rough voice, uneven breathing, trailing off",
 		"lite_style": "an indistinct low mumble from the next room, barely articulated",
@@ -44,12 +45,17 @@
 			"<long pause>",
 			"<cough>"
 		],
-		"openrouter_voice": "echo"
+		"openrouter_voice": "echo",
+		"telephone": {
+			"provider": "Google",
+			"voice": "en-US-Chirp3-HD-Algenib",
+			"language": "en-US"
+		}
 	},
 	"audio": {
 		"placement": "behind",
 		"pitch": 0.97,
-		"volume_db": -7.0,
+		"volume_db": -3.0,
 		"bus": "background",
 		"synth": {
 			"f0": 118.0,

@@ -1,16 +1,28 @@
 class_name PhoneCallUI
 extends CanvasLayer
-## Provisional telephone: an incoming-call card while ringing ([E] answer,
-## [X] let it ring), then a call panel with the caller's words and a text box
-## for the player's description. The mic button is a placeholder for the
-## future microphone input. Does not pause the game.
+## The telephone: an incoming-call card while ringing ([E] answer, [X] let it
+## ring), then a call panel with the caller's words and a text box for the
+## player's description (the in-game call, also the mock mode).
+## Milestone 3B adds, when the voice director can place real calls:
+##   CONSENT  explicit opt-in: the player may enter their own number and agree to
+##            one call now, then confirm it once more; or answer here instead.
+##            The number is never stored and the field is cleared on close.
+##   REMOTE   the call is on the player's real phone: live status and captions,
+##            Cancel / Hang up (Esc), and after a failure "Answer here instead".
+## Does not pause the game.
 
 signal answered
 signal ignored
 signal submitted(text: String)
 signal hung_up
+## Consent screen (real telephone)
+signal consent_number(number: String)
+signal consent_confirmed
+signal consent_back
+signal consent_declined
+signal answer_here
 
-enum Mode { HIDDEN, RINGING, CONNECTED }
+enum Mode { HIDDEN, RINGING, CONNECTED, CONSENT, REMOTE }
 
 var mode: Mode = Mode.HIDDEN
 var input: LineEdit
@@ -23,6 +35,25 @@ var _log: RichTextLabel
 var _send: Button
 var _hang: Button
 var _status: Label
+var _input_row: HBoxContainer
+var _alt: Button
+# Consent
+var _consent: PanelContainer
+var _consent_title: Label
+var _consent_body: Label
+var number_input: LineEdit
+var agree: CheckBox
+var _number_hint: Label
+var _consent_error: Label
+var _call_me: Button
+var _here: Button
+var _not_now: Button
+var _ask_box: VBoxContainer
+var _confirm_box: VBoxContainer
+var _confirm_label: Label
+var confirm_button: Button
+var _back: Button
+var remote_simulated: bool = false
 
 
 func _ready() -> void:
@@ -49,6 +80,98 @@ func hide_all() -> void:
 	_set_mode(Mode.HIDDEN)
 
 
+## Real-telephone opt-in. `info`: {"max_call_seconds", "simulated"}.
+func show_consent(caller: String, info: Dictionary) -> void:
+	var minutes := maxi(1, int(ceil(float(info.get("max_call_seconds", 180)) / 60.0)))
+	_consent_title.text = "%s would like to call your telephone." % caller
+	_consent_body.text = ("If you agree, the voice will place ONE real call to the number you enter, right now, "
+		+ "lasting at most %d minutes. Answer it and describe a place out loud.\n\n" % minutes
+		+ "The number is used for this call only. It is not saved and will not be called again "
+		+ "without asking you. Your phone plan's normal charges for incoming calls may apply. "
+		+ "You can cancel at any time.")
+	if bool(info.get("simulated", false)):
+		_consent_body.text += "\n\n(Simulated telephone: no real call is placed. Any valid number works.)"
+	number_input.text = ""
+	agree.button_pressed = false
+	_consent_error.text = ""
+	_ask_box.visible = true
+	_confirm_box.visible = false
+	_set_consent_busy(false)
+	_update_consent()
+	_set_mode(Mode.CONSENT)
+	number_input.grab_focus()
+
+
+func show_consent_confirm(masked: String) -> void:
+	_confirm_label.text = "Call %s now?\nOne call, from the game's own number." % masked
+	_ask_box.visible = false
+	_confirm_box.visible = true
+	_consent_error.text = ""
+	_set_consent_busy(false)
+	confirm_button.grab_focus()
+
+
+func back_to_consent_number() -> void:
+	_ask_box.visible = true
+	_confirm_box.visible = false
+	_set_consent_busy(false)
+	_update_consent()
+
+
+func consent_error(text: String) -> void:
+	_consent_error.text = text
+	_set_consent_busy(false)
+	back_to_consent_number()
+
+
+func _set_consent_busy(busy: bool) -> void:
+	_call_me.disabled = busy or not _consent_valid()
+	confirm_button.disabled = busy
+	_back.disabled = busy
+	number_input.editable = not busy
+
+
+func _consent_valid() -> bool:
+	return RemotePhoneLine.is_valid_number(number_input.text) and agree.button_pressed
+
+
+func _update_consent(_v: Variant = null) -> void:
+	var t := number_input.text.strip_edges()
+	if t == "":
+		_number_hint.text = "International format: + country code, then the number (e.g. +1 555 010 0100)."
+	elif RemotePhoneLine.is_valid_number(t):
+		_number_hint.text = "Looks right."
+	else:
+		_number_hint.text = "Start with + and the country code; digits only after that."
+	_call_me.disabled = not _consent_valid()
+
+
+## The call is on the player's real phone.
+func show_remote(caller: String, simulated: bool) -> void:
+	remote_simulated = simulated
+	_caller_label.text = "On your telephone: %s" % caller
+	_log.text = ""
+	input.text = ""
+	input.placeholder_text = "(simulated phone) say..."
+	_set_mode(Mode.REMOTE)
+	_input_row.visible = simulated
+	_hang.text = "Cancel call"
+	_alt.visible = false
+	set_input_enabled(simulated)
+
+
+func set_remote_connected() -> void:
+	_hang.text = "Hang up"
+
+
+## After a failed or unanswered real call: offer the in-game call, or close.
+func show_remote_failed(text: String) -> void:
+	set_status(text)
+	_input_row.visible = false
+	_hang.text = "Close"
+	_alt.visible = true
+
+
 func add_caller_line(speaker: String, color: Color, text: String) -> void:
 	_log.append_text("[color=#%s]%s:[/color] %s\n" % [color.to_html(false), speaker, text.replace("[", "[lb]")])
 
@@ -64,21 +187,39 @@ func set_status(text: String) -> void:
 func set_input_enabled(on: bool) -> void:
 	input.editable = on
 	_send.disabled = not on
-	if on and mode == Mode.CONNECTED:
+	if on and (mode == Mode.CONNECTED or mode == Mode.REMOTE):
 		input.grab_focus()
 
 
 func _set_mode(m: Mode) -> void:
 	mode = m
 	_ring_card.visible = m == Mode.RINGING
-	_call_panel.visible = m == Mode.CONNECTED
-	_dim.visible = m == Mode.CONNECTED
+	_call_panel.visible = m == Mode.CONNECTED or m == Mode.REMOTE
+	_consent.visible = m == Mode.CONSENT
+	_dim.visible = m == Mode.CONNECTED or m == Mode.CONSENT or m == Mode.REMOTE
+	if m != Mode.REMOTE:
+		_input_row.visible = true
+		input.placeholder_text = "Describe it..."
+		_hang.text = "Hang up"
+		_alt.visible = false
+	if m != Mode.CONSENT and number_input:
+		number_input.text = "" # the number is never kept on screen or in memory
+		agree.button_pressed = false
 
 
 func _input(event: InputEvent) -> void:
-	if mode != Mode.RINGING or not (event is InputEventKey) or not event.pressed or event.echo:
+	if not (event is InputEventKey) or not event.pressed or event.echo:
 		return
 	var key := (event as InputEventKey).physical_keycode
+	if key == KEY_ESCAPE and (mode == Mode.CONSENT or mode == Mode.REMOTE):
+		if mode == Mode.CONSENT:
+			consent_declined.emit()
+		else:
+			hung_up.emit()
+		get_viewport().set_input_as_handled()
+		return
+	if mode != Mode.RINGING:
+		return
 	if key == KEY_E:
 		answered.emit()
 		get_viewport().set_input_as_handled()
@@ -139,6 +280,7 @@ func _build() -> void:
 	_log.add_theme_font_size_override(&"italics_font_size", 17)
 	box.add_child(_log)
 	var row := HBoxContainer.new()
+	_input_row = row
 	box.add_child(row)
 	input = LineEdit.new()
 	input.placeholder_text = "Describe it..."
@@ -162,10 +304,111 @@ func _build() -> void:
 	_status.add_theme_color_override(&"font_color", Color(0.65, 0.65, 0.6))
 	_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bottom.add_child(_status)
+	_alt = Button.new()
+	_alt.text = "Answer here instead"
+	_alt.visible = false
+	_alt.pressed.connect(func() -> void: answer_here.emit())
+	bottom.add_child(_alt)
 	_hang = Button.new()
 	_hang.text = "Hang up"
 	_hang.pressed.connect(func() -> void: hung_up.emit())
 	bottom.add_child(_hang)
+	_build_consent(root)
+
+
+func _build_consent(root: Control) -> void:
+	_consent = _panel(Color(0.05, 0.05, 0.06, 0.96))
+	_consent.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_consent.offset_left = -340
+	_consent.offset_right = 340
+	_consent.offset_top = -250
+	_consent.offset_bottom = 250
+	root.add_child(_consent)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override(&"separation", 10)
+	_consent.add_child(box)
+	_consent_title = UiStyle.label("", 22)
+	_consent_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(_consent_title)
+	_consent_body = Label.new()
+	_consent_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_consent_body.add_theme_font_size_override(&"font_size", 15)
+	_consent_body.add_theme_color_override(&"font_color", Color(0.82, 0.8, 0.74))
+	box.add_child(_consent_body)
+
+	_ask_box = VBoxContainer.new()
+	_ask_box.add_theme_constant_override(&"separation", 6)
+	box.add_child(_ask_box)
+	number_input = LineEdit.new()
+	number_input.placeholder_text = "+1 555 010 0100"
+	number_input.max_length = 24
+	number_input.secret = false
+	number_input.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_PHONE
+	number_input.context_menu_enabled = false
+	number_input.text_changed.connect(_update_consent)
+	number_input.text_submitted.connect(func(_t: String) -> void:
+		if _consent_valid():
+			_request_call())
+	_ask_box.add_child(number_input)
+	_number_hint = Label.new()
+	_number_hint.add_theme_font_size_override(&"font_size", 12)
+	_number_hint.add_theme_color_override(&"font_color", Color(0.6, 0.6, 0.56))
+	_ask_box.add_child(_number_hint)
+	agree = CheckBox.new()
+	agree.text = "This is my own phone, and I agree to receive this one call now."
+	agree.toggled.connect(_update_consent)
+	_ask_box.add_child(agree)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override(&"separation", 8)
+	_ask_box.add_child(row)
+	_call_me = Button.new()
+	_call_me.text = "Call my phone"
+	_call_me.pressed.connect(_request_call)
+	row.add_child(_call_me)
+	_here = Button.new()
+	_here.text = "Answer here instead"
+	_here.pressed.connect(func() -> void: answer_here.emit())
+	row.add_child(_here)
+	_not_now = Button.new()
+	_not_now.text = "Not now"
+	_not_now.pressed.connect(func() -> void: consent_declined.emit())
+	row.add_child(_not_now)
+
+	_confirm_box = VBoxContainer.new()
+	_confirm_box.add_theme_constant_override(&"separation", 8)
+	_confirm_box.visible = false
+	box.add_child(_confirm_box)
+	_confirm_label = UiStyle.label("", 19)
+	_confirm_box.add_child(_confirm_label)
+	var crow := HBoxContainer.new()
+	crow.add_theme_constant_override(&"separation", 8)
+	_confirm_box.add_child(crow)
+	confirm_button = Button.new()
+	confirm_button.text = "Yes, call me"
+	confirm_button.pressed.connect(func() -> void:
+		_set_consent_busy(true)
+		consent_confirmed.emit())
+	crow.add_child(confirm_button)
+	_back = Button.new()
+	_back.text = "Back"
+	_back.pressed.connect(func() -> void:
+		back_to_consent_number()
+		consent_back.emit())
+	crow.add_child(_back)
+
+	_consent_error = Label.new()
+	_consent_error.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_consent_error.add_theme_font_size_override(&"font_size", 13)
+	_consent_error.add_theme_color_override(&"font_color", Color(0.95, 0.5, 0.45))
+	box.add_child(_consent_error)
+
+
+func _request_call() -> void:
+	if not _consent_valid():
+		return
+	_set_consent_busy(true)
+	_call_me.disabled = true
+	consent_number.emit(RemotePhoneLine.normalize_number(number_input.text))
 
 
 static func _panel(color: Color) -> PanelContainer:

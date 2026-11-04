@@ -1,7 +1,9 @@
 """Text-to-speech for voice lines.
 
     TtsService ─ cache (disk, LRU) ─ budget (req/min, chars/session) ─ workers
-        └ provider: GeminiTts (google-genai SDK) | OpenRouterAudioTts | MockTts
+        ├ provider: GeminiTts (google-genai SDK) | OpenRouterAudioTts | BreezeTts (local) | MockTts
+        └ fallback (optional, e.g. local Breeze TTS 2): used when the provider is
+          rate limited, over budget, paused or fails before any audio was produced
 
 Every utterance is submitted as soon as it exists (eager synthesis), so audio
 is usually ready by the time the game asks for it. Providers yield raw PCM
@@ -359,6 +361,9 @@ class TtsJob:
     chunks: list = field(default_factory=list)
     cond: threading.Condition = field(default_factory=threading.Condition)
     created: float = field(default_factory=time.monotonic)
+    # Lines spoken on a live telephone call: never skipped as stale and not
+    # limited by the session budget (a provider 429 still pauses them).
+    reserved: bool = False
 
     def finish(self, status: str, reason: str = "") -> None:
         with self.cond:
@@ -376,13 +381,21 @@ class TtsJob:
 class TtsService:
     def __init__(self, provider: TtsProvider, cache: TtsCache, rpm: int = 20, session_char_cap: int = 20000,
                  workers: int = 2, streaming: bool = True, stale_after: float = 20.0,
-                 call_timeout: float = 25.0, tiers: tuple = ("flash", "lite"), pause_after_timeout: float = 60.0):
+                 call_timeout: float = 25.0, tiers: tuple = ("flash", "lite"), pause_after_timeout: float = 15.0,
+                 timeouts_before_pause: int = 2, fallback: TtsProvider | None = None,
+                 fallback_tiers: tuple = ("flash", "lite"), fallback_timeout: float = 90.0):
         # Hard deadline per request. Provider SDKs may sleep for a server's
         # Retry-After inside the call (google-genai does on 429), which would
         # pin a worker; past the deadline the request is abandoned and treated
         # as a rate limit.
         self.call_timeout = call_timeout
+        # A request past the deadline is a stalled stream (the Gemini client
+        # makes one attempt, so it is not sleeping on a 429). One stall fails
+        # only that line; `timeouts_before_pause` in a row pause TTS briefly.
+        # Real 429s pause for the provider's retry delay (paused_until).
         self.pause_after_timeout = pause_after_timeout
+        self.timeouts_before_pause = max(1, timeouts_before_pause)
+        self.timeout_streak = 0
         self.timeouts = 0
         # Which line tiers get real speech ("flash" = to the player / phone /
         # opening lines, "lite" = background and voice-to-voice). With a small
@@ -408,22 +421,42 @@ class TtsService:
         self._lock = threading.Lock()
         self._pool = ThreadPoolExecutor(max_workers=max(1, workers), thread_name_prefix="tts")
         ok, why = provider.ready()
+        self.primary_ok = ok
+        # A local fallback is checked per line (its server may start later).
+        self.fallback = fallback
+        self.fallback_tiers = tuple(fallback_tiers)
+        self.fallback_timeout = fallback_timeout
+        self.fallback_used = 0
+        # When the flash model stalls or is rate limited (its quota is separate
+        # from the lite model's), flash lines use the lite model for a while.
+        self.flash_down_until = 0.0
+        self.flash_cooldown = 120.0
+        self.flash_downgrades = 0
+        self.reserved_flash_timeout = 8.0  # phone lines: give up on flash quickly, then lite
+        self._fb_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="tts-fallback") if fallback else None
+        if not ok and fallback is not None:
+            ok, why = True, f"{provider.name} not ready ({why}); every line uses the {fallback.name} fallback"
         self.ok, self.why = ok, why
 
-    def request_for(self, utt: dict, persona: Persona) -> TtsRequest:
+    def request_for(self, utt: dict, persona: Persona, provider: TtsProvider | None = None) -> TtsRequest:
+        provider = provider or self.provider
         tier = utt.get("tier", "lite")
         base = persona.tts.get("lite_style" if tier == "lite" else "style", "") or persona.tts.get("style", "")
         delivery = DELIVERY_STYLE.get(utt.get("delivery", ""), "")
         style = "; ".join(s for s in (base, delivery) if s)
         # Tags stay in: Gemini performs them, other providers turn them into hints.
-        return TtsRequest(text=utt["text"], voice=self.provider.voice_for(persona), style=style,
-                          model=self.provider.model_for(tier), tier=tier)
+        return TtsRequest(text=utt["text"], voice=provider.voice_for(persona), style=style,
+                          model=provider.model_for(tier), tier=tier)
 
-    def _budget_ok(self, chars: int) -> tuple[bool, str]:
+    def _budget_ok(self, chars: int, reserved: bool = False) -> tuple[bool, str]:
         now = time.monotonic()
         with self._lock:
             if now < self.paused_until:
                 return False, f"TTS provider rate limit, retrying in {int(self.paused_until - now)}s"
+            if reserved:
+                self.chars_used += chars
+                self.requests += 1
+                return True, ""
             self._times = [t for t in self._times if now - t < 60]
             if len(self._times) >= self.rpm:
                 return False, "TTS rate limit"
@@ -434,8 +467,8 @@ class TtsService:
             self.requests += 1
             return True, ""
 
-    def submit(self, utt: dict, persona: Persona) -> TtsJob:
-        job = TtsJob(utt["id"])
+    def submit(self, utt: dict, persona: Persona, reserved: bool = False) -> TtsJob:
+        job = TtsJob(utt["id"], reserved=reserved)
         with self._lock:
             self.jobs[job.utt_id] = job
             while len(self.jobs) > 300:
@@ -443,44 +476,51 @@ class TtsService:
         if not self.ok:
             job.finish("none", self.why)
             return job
-        if utt.get("tier", "lite") not in self.tiers:
-            job.finish("none", f"tier {utt.get('tier')} not voiced (VOICE_TTS_TIERS)")
-            return job
+        tier = utt.get("tier", "lite")
+        fb = None
+        if self.fallback is not None and (tier in self.fallback_tiers or reserved):
+            fb = self.request_for(utt, persona, self.fallback)
         req = self.request_for(utt, persona)
+        if self._flash_down() and req.model == self.provider.flash_model:
+            req = self._lite(req)
         job.model = req.model
         key = req.cache_key(self.provider.name)
-        cached = self.cache.get(key)
-        if cached:
-            job.chunks.append(cached)
-            job.cached = True
-            job.finish("ready")
+        for r, k in ((req, key), (fb, fb.cache_key(self.fallback.name) if fb else "")):
+            cached = self.cache.get(k) if r is not None else None
+            if cached:
+                job.chunks.append(cached)
+                job.cached = True
+                job.model = r.model
+                job.finish("ready")
+                return job
+        if not self.primary_ok:
+            why = self.why
+        elif tier not in self.tiers and not reserved:
+            why = f"tier {tier} not voiced (VOICE_TTS_TIERS)"
+        else:
+            ok, why = self._budget_ok(len(req.text), reserved)
+            if ok:
+                self._pool.submit(self._run, job, req, key, fb)
+                return job
+        if fb is not None:
+            self._fb_pool.submit(self._run_fallback, job, fb, why)
             return job
-        ok, why = self._budget_ok(len(req.text))
-        if not ok:
-            job.finish("none", why)
-            return job
-        self._pool.submit(self._run, job, req, key)
+        job.finish("none", why)
         return job
 
-    def _run(self, job: TtsJob, req: TtsRequest, key: str) -> None:
-        if time.monotonic() - job.created > self.stale_after:
-            self.stale_skipped += 1
-            job.finish("none", "stale (waited too long in the TTS queue)")
-            return
-        if time.monotonic() < self.paused_until:
-            job.finish("none", "TTS provider rate limit")
-            return
-        job.status = "running"
+    def _stream(self, job: TtsJob, provider: TtsProvider, req: TtsRequest, timeout: float):
+        """Run one provider request into the job. -> (error or None, timed out)."""
         outcome: dict = {}
 
         def work() -> None:
             try:
-                source = self.provider.stream(req) if self.streaming else iter([self.provider.synthesize(req)])
+                source = provider.stream(req) if (self.streaming or provider is not self.provider) \
+                    and provider.supports_streaming else iter([provider.synthesize(req)])
                 for chunk in source:
-                    if outcome.get("abandoned"):
-                        return
-                    if chunk:
-                        with job.cond:
+                    with job.cond:  # checked under the lock: a late chunk never lands after a retry
+                        if outcome.get("abandoned"):
+                            return
+                        if chunk:
                             job.chunks.append(chunk)
                             job.cond.notify_all()
                 outcome["ok"] = True
@@ -489,35 +529,112 @@ class TtsService:
 
         worker = threading.Thread(target=work, name=f"tts-{job.utt_id}", daemon=True)
         worker.start()
-        worker.join(self.call_timeout)
+        worker.join(timeout)
         if worker.is_alive():
-            outcome["abandoned"] = True
-            self.errors += 1
-            self.timeouts += 1
-            self.rate_limited += 1
-            self.paused_until = time.monotonic() + self.pause_after_timeout
-            self.last_error = (f"TTS request took over {self.call_timeout:.0f}s (provider rate limit / Retry-After); "
-                               f"pausing TTS for {self.pause_after_timeout:.0f}s")
-            log.warning("tts timeout for %s: %s", job.utt_id, self.last_error)
-            job.finish("error", self.last_error)
+            with job.cond:
+                outcome["abandoned"] = True
+            return f"TTS request took over {timeout:.0f}s", True
+        if "error" in outcome:
+            return str(outcome["error"])[:300], False
+        if len(job.pcm()) < 2:
+            return "empty audio", False
+        return None, False
+
+    def _flash_down(self) -> bool:
+        return time.monotonic() < self.flash_down_until
+
+    def _lite(self, req: TtsRequest) -> TtsRequest:
+        return TtsRequest(text=req.text, voice=req.voice, style=req.style, model=self.provider.lite_model,
+                          tier=req.tier)
+
+    def _can_downgrade(self, req: TtsRequest) -> bool:
+        p = self.provider
+        return bool(p.lite_model) and p.lite_model != p.flash_model and req.model == p.flash_model
+
+    def _run(self, job: TtsJob, req: TtsRequest, key: str, fb: TtsRequest | None = None) -> None:
+        if not job.reserved and time.monotonic() - job.created > self.stale_after:
+            self.stale_skipped += 1
+            job.finish("none", "stale (waited too long in the TTS queue)")
             return
-        try:
-            if "error" in outcome:
-                raise outcome["error"]
-            pcm = job.pcm()
-            if len(pcm) < 2:
-                raise TtsError("empty audio")
-            self.cache.put(key, pcm)
+        if time.monotonic() < self.paused_until:
+            self._fail_over(job, fb, "TTS provider rate limit", "none")
+            return
+        if self._flash_down() and self._can_downgrade(req):
+            req = self._lite(req)
+            key = req.cache_key(self.provider.name)
+        job.status = "running"
+        job.model = req.model
+        timeout = self.call_timeout
+        if job.reserved and self._can_downgrade(req):
+            timeout = min(timeout, self.reserved_flash_timeout)
+        err, timed_out = self._stream(job, self.provider, req, timeout)
+        if err is not None and not job.chunks and self._can_downgrade(req) and \
+                (timed_out or is_rate_limit(err)):
+            # The flash model is stuck or out of quota: this line, and flash
+            # lines for the next while, go to the lite model instead.
+            self.flash_down_until = time.monotonic() + self.flash_cooldown
+            self.flash_downgrades += 1
+            self.last_error = f"{req.model} {'stalled' if timed_out else 'rate limited'}; using {self.provider.lite_model} for {self.flash_cooldown:.0f}s"
+            log.warning("tts: %s", self.last_error)
+            req = self._lite(req)
+            key = req.cache_key(self.provider.name)
+            job.model = req.model
+            err, timed_out = self._stream(job, self.provider, req, self.call_timeout)
+        if err is None:
+            self.cache.put(key, job.pcm())
+            self.timeout_streak = 0
             job.finish("ready")
-        except Exception as e:  # noqa: BLE001
-            self.errors += 1
-            self.last_error = str(e)[:300]
+            return
+        self.errors += 1
+        if timed_out:
+            self.timeouts += 1
+            self.timeout_streak += 1
+            if self.timeout_streak >= self.timeouts_before_pause:
+                self.rate_limited += 1
+                self.paused_until = time.monotonic() + self.pause_after_timeout
+                self.last_error = (f"{self.timeout_streak} TTS requests in a row took over {self.call_timeout:.0f}s; "
+                                   f"pausing TTS for {self.pause_after_timeout:.0f}s")
+            else:
+                self.last_error = f"TTS request took over {self.call_timeout:.0f}s; skipped that line only"
+            log.warning("tts timeout for %s: %s", job.utt_id, self.last_error)
+        else:
+            self.last_error = err
             if is_rate_limit(self.last_error):
-                # The provider said slow down: placeholder voices until the window passes.
+                # The provider said slow down: the fallback (or placeholders) until the window passes.
                 self.rate_limited += 1
                 self.paused_until = time.monotonic() + retry_delay(self.last_error)
             log.warning("tts failed for %s: %s", job.utt_id, self.last_error)
-            job.finish("error", self.last_error)
+        if job.chunks:
+            job.finish("error", self.last_error)  # part of the line already went out: no switching voices
+        else:
+            self._fail_over(job, fb, self.last_error, "error")
+
+    def _fail_over(self, job: TtsJob, fb: TtsRequest | None, why: str, status: str) -> None:
+        if fb is not None and self._fb_pool is not None:
+            self._fb_pool.submit(self._run_fallback, job, fb, why)
+        else:
+            job.finish(status, why)
+
+    def _run_fallback(self, job: TtsJob, req: TtsRequest, why: str) -> None:
+        """The fallback provider, one line at a time (a local model has one slot)."""
+        if not job.reserved and time.monotonic() - job.created > self.stale_after:
+            self.stale_skipped += 1
+            job.finish("none", f"stale ({why}; the fallback queue was too long)")
+            return
+        ok, reason = self.fallback.ready()
+        if not ok:
+            job.finish("none", f"{why}; fallback unavailable: {reason}")
+            return
+        job.status = "running"
+        job.model = req.model
+        err, _ = self._stream(job, self.fallback, req, self.fallback_timeout)
+        if err is None:
+            self.fallback_used += 1
+            self.cache.put(req.cache_key(self.fallback.name), job.pcm())
+            job.finish("ready")
+            return
+        log.warning("tts fallback failed for %s: %s", job.utt_id, err)
+        job.finish("error", f"{why}; fallback failed: {err}")
 
     def get(self, utt_id: str) -> TtsJob | None:
         with self._lock:
@@ -562,6 +679,11 @@ class TtsService:
                 "char_cap": self.session_char_cap, "rpm": self.rpm, "cache_hits": self.cache.hits,
                 "errors": self.errors, "last_error": self.last_error, "rate_limited": self.rate_limited, "stale_skipped": self.stale_skipped, "timeouts": self.timeouts,
                 "tiers": list(self.tiers),
+                "fallback": self.fallback.name if self.fallback else "none",
+                "fallback_ready": self.fallback.ready()[0] if self.fallback else False,
+                "fallback_used": self.fallback_used,
+                "flash_downgraded_for": max(0, int(self.flash_down_until - time.monotonic())),
+                "flash_downgrades": self.flash_downgrades,
                 "paused_for": max(0, int(self.paused_until - time.monotonic()))}
 
     def reset_session(self) -> None:
@@ -570,3 +692,5 @@ class TtsService:
 
     def close(self) -> None:
         self._pool.shutdown(wait=False, cancel_futures=True)
+        if self._fb_pool is not None:
+            self._fb_pool.shutdown(wait=False, cancel_futures=True)

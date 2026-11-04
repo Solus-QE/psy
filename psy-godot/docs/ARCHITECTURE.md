@@ -75,7 +75,7 @@ reopen onto the plains, with the entity in front of you.
 | AI voice character | Add `data/voices/<id>.json` (persona, relationships, interests, TTS voice/style, placement, fallback lines). Both the voice director and the game load it. See `docs/VOICE_SYSTEM.md`. |
 | Voice backend | Subclass `VoiceBackend` (`scripts/voice/backends/`). `VoiceSystem` (`Integrations/VoiceAgents`, still a `VoiceAgentRegistry`) switches between `DirectorVoiceBackend` and `OfflineVoiceBackend`. |
 | TTS provider / relay transport | `TtsProvider` in `tools/voice_director/tts.py` (Gemini, OpenRouter, mock). `RelayBus` in `tools/voice_director/relay.py` (Relaycast, memory). |
-| Real phone calls | Implemented in 3B: `InGameTelephonyBridge` offers a consent screen, `RemotePhoneLine` follows the call, and the director's `PhoneService` (`tools/voice_director/phone.py`) places it through a provider (`TwilioProvider`, `SimProvider`). Another telephony service is another provider. Public Twilio routes: `phone_gateway.py`. See `docs/PHONE_SYSTEM.md`. |
+| Real phone calls | Implemented in 3B: `InGameTelephonyBridge` offers a consent screen, `RemotePhoneLine` follows the call, and the director's `PhoneService` (`tools/voice_director/phone.py`) places it through a provider: `BluetoothProvider` (a spare phone paired over Bluetooth; what 3B uses, `phone_bluetooth.py`), `SimProvider`, or `TwilioProvider` (outside 3B, untested live; public routes in `phone_gateway.py`). Another telephony service is another provider. See `docs/PHONE_SYSTEM.md`. |
 | Voice memory across restarts | `PersistentMemory` in `tools/voice_director/session_log.py`, plus the `MemoryStore` `voice/*` namespaces. |
 | Memories from descriptions | `MemorySystem.load_spec(json)` validates (`MemorySpecValidator` against `MemorySchema`), builds (`MemoryWorldBuilder`) and registers a `MemoryWorld`; the landscape painting becomes its entrance. Text → JSON comes from a `MemoryGenerator` (`HeuristicMemoryGenerator` offline, `LlmMemoryGenerator` via `tools/memory_proxy`). See `docs/MEMORY_SYSTEM.md`. |
 | New memory object / behaviour / instability effect | `MemoryObjectLibrary` + `MemorySchema.OBJECT_KINDS`; `MemoryBehavior.create()`; subclass `MemoryInstabilityEffect` and add it in `MemoryWorldBuilder._build_instability()`. |
@@ -89,7 +89,7 @@ GameState / MemorySystem signals ─▶ VoiceEventBridge ─▶ VoiceSystem ─�
   OfflineVoiceBackend  (scripted fallback, no network)
 lines ─▶ VoiceStage (3D placement, voice buses, overlap) + VoiceSubtitles
 phone ─▶ InGameTelephonyBridge ─▶ PhoneMemoryHandoff ─▶ MemoryGenerator ─▶ MemorySystem (M2)
-  real phone (3B) ─▶ consent ─▶ RemotePhoneLine ─HTTP─▶ director PhoneService ─▶ Twilio ConversationRelay │ simulator
+  real phone (3B) ─▶ consent ─▶ RemotePhoneLine ─HTTP─▶ director PhoneService ─▶ ConversationRelay logic ─▶ Bluetooth phone │ simulator │ (Twilio)
 ```
 
 Voices are independent agents in the voice director. Each one is registered in AgentRelay with its own token, and they talk over the relay. The game only sends events and plays the lines back. It holds no credentials and runs without any backend. The voices never change game state. `GameState.player_interacted` is the only new signal, and it is emitted by `Interactable`.

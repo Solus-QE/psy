@@ -1,6 +1,8 @@
 # Real telephone calls (Milestone 3B)
 
-At the same moment in the Victorian room where the in-game telephone rings (Milestone 3A), the Operator can instead ring the player's **actual phone**. The player answers and describes an imagined place out loud. Twilio transcribes it, the description goes through the existing memory pipeline, the screen goes black, and the eyes open in the bedroom with the painting armed. The memory is entered later through the painting, as before.
+At the same moment in the Victorian room where the in-game telephone rings (Milestone 3A), the Operator can instead ring the player's **actual phone**. The player answers and describes an imagined place out loud. The answer is transcribed, the description goes through the existing memory pipeline, the screen goes black, and the eyes open in the bedroom with the painting armed. The memory is entered later through the painting, as before.
+
+Milestone 3B ships with the **Bluetooth** provider (a spare phone paired with the computer places the call), verified on live calls. The **Twilio** provider below is implemented and tested against fakes, but it is outside 3B: it has not been tried on a live call.
 
 Everything is optional and opt-in. Without configuration the game uses the 3A in-game call, which is also the mock mode.
 
@@ -13,7 +15,7 @@ ring ─ answer ─ consent screen              PhoneService                    
   ◀ masked number + confirm token           ├ Director.call_start/reply/end         GET  /twilio/relay/<token>    signed WS
   "Yes, call me"                            │   (same Operator, LLM, AgentRelay)    GET  /twilio/audio/<token>/<id>.wav
   ─POST /v1/phone/confirm────────────────▶  ├ Gemini TTS → 8 kHz WAV → `play`
-RemotePhoneLine                             └ provider: twilio │ sim (no network)   Twilio ──▶ tunnel ──▶ :8767
+RemotePhoneLine                             └ provider: bluetooth │ sim │ twilio    Twilio ──▶ tunnel ──▶ :8767
   "phone" items on the long poll  ◀───────    calls.create(twiml=<Connect><ConversationRelay …>)
   + status poll every 2 s                     ConversationRelay WebSocket: setup / prompt / interrupt / error
   completed → transcript, result id           ◀─ play | text | end
@@ -134,7 +136,7 @@ Behaviour:
 
 **If she says nothing on a live call:** the call needs her voice within `PHONE_GEMINI_WAIT` (20 s). Phone lines give the Gemini flash model 8 s, then retry on Flash-Lite, which has a separate quota. If both are stalled or out of quota, the call ends with "the caller's voice is unavailable".
 
-Confirmed on a live call (3 November 2026): an iPhone dials over Bluetooth from PipeWire's telephony service. Still to confirm: that the phone routes the call audio to the computer, which PipeWire node names the HFP audio uses, recognition quality on a real line, and the VAD threshold for your line noise.
+Confirmed on live calls (3 November 2026): an iPhone dials over Bluetooth from PipeWire's telephony service, the call audio reaches the computer both ways, the Operator is heard on the player's phone and the answers are transcribed. Her lines are levelled to `PHONE_LEVEL_DB`, and the computer's own microphone and speakers are kept off the call (`PHONE_BT_ISOLATE`). The VAD threshold may need tuning for your line noise.
 
 ## Run
 
@@ -163,4 +165,4 @@ tools/voice_director/.venv/bin/python tools/voice_director/voice_director.py --r
 | Game, offline (mock call, blackout, memory, hang-up) | `godot --headless --path . -- --phone-test` |
 | Game against the simulated telephone | `PHONE_SIM_TIME_SCALE=0.1 python3 tools/voice_director/voice_director.py --mock --phone sim --port 8796 --env-file /dev/null` then `godot --headless --path . -- --phone-test --voice-url=http://127.0.0.1:8796` |
 
-What only a live call can confirm: Twilio's real `setup` payload and signatures, speech recognition quality, the audio formats `play` accepts (the gateway serves 8 kHz 16-bit PCM WAV), the actual delay of Gemini on the phone, and the trial-account notice.
+Twilio (outside 3B): what only a live call can confirm is Twilio's real `setup` payload and signatures, speech recognition quality, the audio formats `play` accepts (the gateway serves 8 kHz 16-bit PCM WAV), the actual delay of Gemini on the phone, and the trial-account notice.

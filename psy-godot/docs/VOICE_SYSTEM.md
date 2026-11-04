@@ -21,7 +21,7 @@ VoiceSystem ── DirectorVoiceBackend ┼─HTTP─▶ tools/voice_director  :
         └ transcript ─▶ PhoneMemoryHandoff ─▶ MemoryGenerator ─▶ MemorySystem.load_spec  (M2)
 ```
 
-Milestone 3B (real telephone calls through Twilio ConversationRelay, with consent, limits and a simulator) is documented in [`PHONE_SYSTEM.md`](PHONE_SYSTEM.md).
+Milestone 3B (the Operator calling the player's real phone, through a spare phone paired over Bluetooth, with consent, limits and a simulator) is documented in [`PHONE_SYSTEM.md`](PHONE_SYSTEM.md).
 
 ## The voices
 
@@ -194,7 +194,7 @@ uv pip install --python tools/voice_director/.venv/bin/python -r tools/voice_dir
 | director | `VOICE_TTS_STREAM`, `VOICE_TTS_RPM`, `VOICE_TTS_SESSION_CHARS`, `VOICE_TTS_TIERS`, `VOICE_TTS_TIMEOUT` | 1, 10, 20000, `flash,lite` (use `flash` with a small quota), 25 |
 | director | `VOICE_LLM_RPM`, `VOICE_LLM_SESSION_CAP`, `VOICE_MAX_TOKENS`, `VOICE_MAX_CONCURRENT_LLM`, `VOICE_MAX_TURNS`, `VOICE_MAX_LINE_CHARS` | 20, 300, 180, 2, 6, 200 (phone 400) |
 | director | `VOICE_PERSISTENT_MEMORY` | `none` (`json`) |
-| director | `VOICE_PHONE_PROVIDER`, `TWILIO_*`, `PHONE_*` | `none`; see [`PHONE_SYSTEM.md`](PHONE_SYSTEM.md) |
+| director | `VOICE_PHONE_PROVIDER`, `PHONE_*` | `none`; see [`PHONE_SYSTEM.md`](PHONE_SYSTEM.md#settings) |
 
 The director reads `tools/voice_director/.env`, then `tools/memory_proxy/.env`. Real environment variables win. Both `.env` files are gitignored, and so are `.relay/` (relay DB plus a 0600 credentials file), `.cache/`, `.sessions/` and `.venv/`. **The game never holds a key or a relay token.**
 

@@ -192,5 +192,5 @@ The pipeline is complete and safe, but expressiveness is bounded by the vocabula
 5. **Assets.** Everything is procedural primitives. Imported models, textures and recorded audio, chosen by tag, would raise fidelity a lot.
 6. **Iterative repair.** Feed `MemoryValidationResult.warnings` back to the model for a second pass when it used unknown kinds.
 7. **Latency and caching.** LLM calls take seconds. During the phone call, the description should stream into the proxy, and the memory should be pre-generated before the call ends.
-8. **Telephony.** Out of scope here. `TelephonyBridge.call_ended(transcript)` → `LlmMemoryGenerator` → `MemorySystem.load_spec()` is the intended path.
+8. **Telephony.** Done in Milestones 3A and 3B: a phone call's transcript goes `TelephonyBridge.call_ended(transcript)` → `LlmMemoryGenerator` → `MemorySystem.load_spec()`. See [`PHONE_SYSTEM.md`](PHONE_SYSTEM.md).
 9. **A deeper merge with the room.** Room objects leaking into memories and memory surfaces replacing wallpaper build on `RoomBleedEffect` and the `victorian_*` materials.

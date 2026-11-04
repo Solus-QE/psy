@@ -11,7 +11,7 @@ Everything is procedural: no 3D models, textures or audio files ship with the ga
 | 1 | Bedroom, prairie, first-person controls, psychedelic effects, blinking between worlds, the approaching figure |
 | 2 | AI-generated memories: a description becomes an explorable 3D scene, entered through a painting, that slowly falls apart |
 | 3A | Autonomous AI voices over AgentRelay, text-to-speech, 3D voice audio, a provisional in-game phone call that feeds memory generation |
-| 3B | The Operator can ring your **real phone** through a spare phone paired with the computer over Bluetooth (opt-in per call). What you say becomes the memory behind the painting. Fully testable without a phone through a simulated telephone. A Twilio provider is included but is outside 3B and untested on a live call. |
+| 3B | The Operator can call your **real phone**, through a spare phone paired with the computer over Bluetooth. You agree to each call. What you say becomes the memory behind the painting. A simulated phone lets you try it without one. |
 
 ---
 
@@ -30,7 +30,7 @@ Everything is procedural: no 3D models, textures or audio files ship with the ga
 11. [Tests](#11-tests)
 12. [Troubleshooting](#12-troubleshooting)
 13. [Security notes](#13-security-notes)
-14. [Optional: real telephone calls (a paired phone, or Twilio)](#14-optional-real-telephone-calls-a-paired-phone-or-twilio)
+14. [Optional: the Operator calls your real phone](#14-optional-the-operator-calls-your-real-phone)
 15. [Optional: local voices (Breeze TTS 2)](#15-optional-local-voices-breeze-tts-2)
 
 ---
@@ -52,24 +52,22 @@ That is the whole game, offline. Everything below is about the optional AI servi
 ## 2. How the pieces fit
 
 ```
-Godot game (holds no API keys)
- ├─ HTTP ─▶ tools/memory_proxy      :8765   LLM proxy: memories (/v1/memory) + voice dialogue (/v1/chat)
- │                                           └─▶ OpenRouter (or any OpenAI-compatible API)
- └─ HTTP ─▶ tools/voice_director    :8766   the AI voices: agents, conversations, limits, text-to-speech
-                                             ├─▶ memory proxy /v1/chat   (what the voices say)
-                                             ├─▶ AgentRelay / Relaycast :8787  (how the voices talk to each other; optional)
-                                             ├─▶ Gemini TTS or OpenRouter audio (how they sound; optional)
-                                             └─▶ real telephone (optional): a spare phone paired over Bluetooth, or a simulator
-                                                  (Twilio, outside 3B: phone gateway :8767 is the only port a tunnel exposes)
+Godot game  (holds no API keys)
+ ├─▶ memory proxy    :8765   turns descriptions into memories, and writes the voices' lines (OpenRouter)
+ └─▶ voice director  :8766   runs the voices: who speaks, what they say, how they sound
+        ├─▶ memory proxy                 what the voices say
+        ├─▶ Relaycast engine :8787       how the voices message each other     (optional)
+        ├─▶ Gemini or OpenRouter         their spoken voices                    (optional)
+        └─▶ a spare phone over Bluetooth the Operator's real phone calls        (optional)
 ```
 
 | Service | Needed for | Without it |
 |---|---|---|
-| **memory proxy** (Python, stdlib only) | LLM-written memories and voice dialogue | Offline memory generator and scripted voice lines |
-| **voice director** (Python, stdlib only; the Gemini SDK is optional) | AI voices that talk to each other and react to the game | Offline scripted voices |
-| **Relaycast engine** (Node.js) | Voices exchanging messages through AgentRelay | In-memory message bus, same behaviour |
+| **Memory proxy** (Python, no packages needed) | Memories and voice lines written by an LLM | An offline memory generator and scripted voice lines |
+| **Voice director** (Python; the Gemini SDK is optional) | AI voices that talk to each other and react to the game | Scripted voices |
+| **Relaycast engine** (Node.js) | Voices exchanging messages through AgentRelay | An in-memory message bus that behaves the same |
 | **Gemini or OpenRouter TTS** | Real spoken voices | Placeholder "murmur" voices with subtitles |
-| **A spare phone paired over Bluetooth** (optional, section 14.1) | The Operator calling your real phone | The call happens inside the game (typed) |
+| **A spare phone paired over Bluetooth** | The Operator calling your real phone (section 14) | The call happens inside the game, typed |
 
 The game finds the services by itself and retries every 20 seconds, so you can start them in any order, even while the game is running.
 
@@ -96,7 +94,6 @@ The game never sees a key. Keys go in `.env` files read by the local services. T
 |---|---|---|---|
 | `OPENROUTER_API_KEY` | <https://openrouter.ai/keys> | memory proxy (and the voice director for OpenRouter TTS) | memory generation, voice dialogue, optional `gpt-audio-mini` TTS |
 | `GEMINI_API_KEY` | <https://aistudio.google.com> → *Get API key* | voice director | Gemini text-to-speech (recommended voice quality) |
-| `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` *(optional)* | <https://console.twilio.com> front page | voice director | only for real phone calls through Twilio (outside 3B; the Bluetooth phone needs no key, section 14) |
 
 > **Gemini TTS and quotas:** free-tier keys allow only a few TTS requests per minute. You will hear real voices for a few lines, then murmurs while the director waits out the limit. For continuous voices, enable billing on the key's Google Cloud project; the same key then gets the higher limits.
 
@@ -355,7 +352,7 @@ The game's voice tunables are in `psy-godot/config/voice_config.tres`, which you
 | `GEMINI_API_KEY` | | Gemini TTS |
 | `VOICE_TTS_MODEL` / `VOICE_TTS_LITE_MODEL` | `gemini-3.8-flash-tts` / `gemini-3.8-flash-lite-tts` | Flash for important lines, Flash-Lite for background |
 | `VOICE_TTS_OPENROUTER_MODEL` | `openai/gpt-audio-mini` | OpenRouter TTS |
-| `VOICE_TTS_TIERS` | `flash,lite` | Which lines get real speech. Every line is either **flash** (spoken to you, phone calls, a conversation's first line) or **lite** (voices talking to each other, murmurs elsewhere). `flash` saves quota: background lines play placeholder sounds, but their subtitles still show. Leaving it out, or writing `flash,lite`, voices everything. |
+| `VOICE_TTS_TIERS` | `flash,lite` | Which lines get real speech. `flash,lite` voices everything. `flash` voices only the important lines (to you, on the phone, the start of a conversation) and saves quota; the rest get placeholder sounds, with subtitles. |
 | `VOICE_TTS_FALLBACK` | `none` | `breeze`: voice a line locally when Gemini is rate limited or failing (section 15) |
 | `VOICE_TTS_RPM`, `VOICE_TTS_SESSION_CHARS` | 10, 20000 | TTS budget |
 | `VOICE_RELAY_MODE` | `memory` | `relaycast` to use AgentRelay |
@@ -363,13 +360,22 @@ The game's voice tunables are in `psy-godot/config/voice_config.tres`, which you
 | `VOICE_LLM_URL` | `http://127.0.0.1:8765/v1/chat` | the memory proxy |
 | `VOICE_LLM_RPM`, `VOICE_LLM_SESSION_CAP`, `VOICE_MAX_TOKENS` | 20, 300, 180 | dialogue budget |
 | `VOICE_PERSISTENT_MEMORY` | `none` | `json` = voices remember lines across restarts (basic) |
-| `VOICE_PHONE_PROVIDER` | `none` | `bluetooth`, `twilio` or `sim` (section 14); same as `--phone` |
-| `PHONE_ALLOWED_NUMBERS` | | comma-separated numbers the game may call; set it to your own |
-| `PHONE_MIN_INTERVAL`, `PHONE_MAX_CALLS_PER_HOUR` | 300, 3 | call limits |
-| `PHONE_RING_TIMEOUT`, `PHONE_MAX_CALL_SECONDS` | 20 (Bluetooth) / 25, 180 | |
-| `PHONE_GEMINI_WAIT` | 20 | seconds a phone line waits for its voice before the call gives up |
+| `VOICE_PHONE_PROVIDER` | `none` | `bluetooth` for real calls, `sim` for the simulator (section 14). Same as `--phone`. |
+| `PHONE_ALLOWED_NUMBERS` | | Comma-separated numbers the game may call. Set it to your own. |
+| `PHONE_MIN_INTERVAL`, `PHONE_MAX_CALLS_PER_HOUR` | 300, 3 | Call limits |
+| `PHONE_*` (more) | | Volume, ring time, speech detection: see the settings table in [`PHONE_SYSTEM.md`](psy-godot/docs/PHONE_SYSTEM.md#settings) |
 
-Useful flags: `--mock` (both services, no network), `--relay`, `--llm proxy|mock`, `--tts gemini|openrouter|breeze|mock`, `--tts-fallback none|breeze`, `--phone none|sim|twilio|bluetooth`, `--port`.
+Useful flags:
+
+| Flag | Service | Does |
+|---|---|---|
+| `--mock` | both | no network at all |
+| `--relay relaycast` | director | use AgentRelay (section 8) |
+| `--llm proxy\|mock` | director | where the voice lines come from |
+| `--tts gemini\|openrouter\|breeze\|mock` | director | how the voices sound |
+| `--tts-fallback none\|breeze` | director | local voice when Gemini fails (section 15) |
+| `--phone none\|bluetooth\|sim` | director | real phone calls (section 14) |
+| `--port N` | both | listen on another port |
 
 **Gemini models.** Flash and Flash-Lite have separate quotas. If the flash model stalls or is rate limited, which is what an exhausted flash quota looks like, that line and the next two minutes of flash lines use Flash-Lite instead. `curl http://127.0.0.1:8766/health` shows this as `tts.flash_downgraded_for`.
 
@@ -377,53 +383,81 @@ Useful flags: `--mock` (both services, no network), `--relay`, `--llm proxy|mock
 
 ## 11. Tests
 
-Run these from `psy/psy-godot`. On Windows use `py -3` and the Godot `*_console.exe`. On macOS use `/Applications/Godot.app/Contents/MacOS/Godot`.
+Run these from `psy/psy-godot`. Each command exits with 0 on success.
+
+**Python services**
 
 ```sh
 python3 -m unittest discover -s tools/memory_proxy   -p "test_*.py"
 python3 -m unittest discover -s tools/voice_director -p "test_*.py"
-
-godot --headless --path . -- --smoke-test     # Milestone 1 playthrough
-godot --headless --path . -- --memory-test    # Milestone 2 memories
-godot --headless --path . -- --voice-test     # Milestone 3A: watch -> voices -> event -> phone -> memory
-godot --headless --path . -- --voice-test --voice-url=http://127.0.0.1:8766   # against a running director
-godot --headless --path . -- --phone-test     # Milestone 3B, offline: mock call -> blackout -> memory
-# Milestone 3B against the simulated telephone (no account, no network):
-PHONE_SIM_TIME_SCALE=0.1 python3 tools/voice_director/voice_director.py --mock --phone sim --port 8796 --env-file /dev/null &
-godot --headless --path . -- --phone-test --voice-url=http://127.0.0.1:8796
-# with the twilio SDK installed (section 14), the phone tests also cover the Twilio REST calls,
-# signed webhooks and the ConversationRelay WebSocket:
-tools/voice_director/.venv/bin/python -m unittest discover -s tools/voice_director -p "test_*.py"
 ```
 
-Each command exits with 0 on success. Add `--screenshots=/absolute/dir` (without `--headless`) to save pictures. Windowed runs play sound.
+**The game** (headless, no window)
+
+```sh
+godot --headless --path . -- --smoke-test     # Milestone 1: a scripted playthrough
+godot --headless --path . -- --memory-test    # Milestone 2: memories
+godot --headless --path . -- --voice-test     # Milestone 3A: watch → voices → event → phone → memory
+godot --headless --path . -- --phone-test     # Milestone 3B: phone call → blackout → memory
+```
+
+**Against running services**
+
+```sh
+# the voices, against a running director
+godot --headless --path . -- --voice-test --voice-url=http://127.0.0.1:8766
+
+# the phone, against the simulated phone (no network, no phone)
+PHONE_SIM_TIME_SCALE=0.1 python3 tools/voice_director/voice_director.py --mock --phone sim --port 8796 --env-file /dev/null &
+godot --headless --path . -- --phone-test --voice-url=http://127.0.0.1:8796
+```
+
+On Windows use `py -3` and the Godot `*_console.exe`. On macOS use `/Applications/Godot.app/Contents/MacOS/Godot`. To save pictures, drop `--headless` and add `--screenshots=/absolute/dir`. Windowed runs play sound.
 
 ---
 
 ## 12. Troubleshooting
 
-| Symptom | Cause / fix |
-|---|---|
-| Voices only **murmur** | No real TTS. Press F7: if *Backend: offline*, the director is not running or not reachable. If *TTS: (placeholder audio)*, check `VOICE_TTS_PROVIDER`, the key, and for Gemini that you started the director with the **venv's** Python. If it worked for a few lines and then stopped, you hit the provider's rate limit (see the Gemini note in section 4, or set `VOICE_TTS_TIERS=flash`). A single stalled Gemini request (over `VOICE_TTS_TIMEOUT`) only skips that line; two in a row pause TTS for 15 s. `curl http://127.0.0.1:8766/health` shows `tts.last_error` and `paused_for`. |
-| The phone never offers to ring your real phone | `curl http://127.0.0.1:8766/v1/phone`: `reason` says what is missing (provider, SDK, credentials, `PHONE_PUBLIC_URL`, Gemini TTS, no Bluetooth phone connected). |
-| On a real call the Operator **says nothing**, and the call ends with "Gemini TTS did not answer" | Her voice didn't arrive in time. Gemini TTS was stalled or out of quota. With **Answer here instead** you still see her lines, with placeholder sound. The director now switches to Flash-Lite automatically. If both models are out, wait for the quota to reset. `curl http://127.0.0.1:8766/health` shows `tts.last_error`. |
-| `OSError: [Errno 98] Address already in use` when starting the director | Another director is still running, possibly a leftover with no terminal. Find it with `ss -ltnp | grep 8766`, stop it with `kill <pid>`, then start again. |
-| Director says `memory proxy unreachable ... scripted mock lines` | Start the memory proxy **before** the director, then restart the director. |
-| `--check` shows `connected phones: 0` | Pair and connect the phone again in `bluetoothctl` (`connect <MAC>`). After a reboot you may need to reconnect. |
-| The spare phone says calling is only available in an app (TextNow, Google Voice) | App-only numbers can't be dialled over Bluetooth. Use a real cellular line (section 14.1). |
-| The Operator is **very quiet** on the call | First turn up your phone's volume during the call (the in-call volume is separate from media volume). Her lines are levelled to `PHONE_LEVEL_DB` (−16; try −12, louder up to −8), and the computer sets the Bluetooth call audio to `PHONE_BT_SINK_VOLUME` (100%). The director log shows the volumes on the `Bluetooth call audio:` line. |
-| **Room noise** drowns out the Operator, or your own voice comes out of the computer | PipeWire connects the phone's call audio to the computer's microphone and speakers like a car kit. The director cuts those links when the call connects (log line `kept this computer's audio off the call`). Leave `PHONE_BT_ISOLATE` on. Also check the operator phone's call screen: its audio output should be the computer, not iPhone or Speaker. |
-| The call goes to voicemail or call screening | Save the spare phone's number as a contact on your phone, and answer within 20 s. |
-| `google-genai is not installed` | Start the director with `tools/voice_director/.venv/bin/python` (Windows: `.venv\Scripts\python.exe`), not the system Python. |
-| `memory proxy is running an older version without /v1/chat` | Restart the memory proxy after updating the code. |
-| Memories come from the "offline heuristic" | The memory proxy is not running, or it has no key. Check `curl http://127.0.0.1:8765/health`. |
-| Relay: `workspace_create_idempotency_unavailable` or setup fails | Use the shipped director code, which does not send that header, and check that the engine runs on Node 22. The voices still work through the in-memory bus. |
-| `agent ... exists but its token was lost` | Delete `tools/voice_director/.relay/credentials.json`; a new workspace is created. |
-| Ambience drowns the voices | Esc → Audio: lower *Ambience & effects*, raise *Voices*, keep *Lower ambience while voices speak* on. |
-| Two games at once | One director serves one game. A second game resets the first one's conversations, though phone calls survive. |
-| Services on other ports | `--port N` on the service, then `PSY_VOICE_DIRECTOR_URL` / `PSY_MEMORY_PROXY_URL` for the game. |
+First check that the services are up: `curl http://127.0.0.1:8765/health` (memory proxy) and `curl http://127.0.0.1:8766/health` (voice director). On Windows use `Invoke-RestMethod`. The director keeps a log of every session in `tools/voice_director/.sessions/`.
 
-Health checks: `curl http://127.0.0.1:8765/health` and `curl http://127.0.0.1:8766/health`. On Windows use `Invoke-RestMethod http://127.0.0.1:8766/health`. The voice director keeps a structured log of every session in `tools/voice_director/.sessions/`.
+### Starting the services
+
+| Problem | Fix |
+|---|---|
+| `Address already in use` when starting the director | Another director is still running, maybe one left over without a terminal. Find it with `ss -ltnp \| grep 8766`, stop it with `kill <pid>`, and start again. |
+| `google-genai is not installed` | Start the director with the venv's Python: `tools/voice_director/.venv/bin/python` (Windows: `.venv\Scripts\python.exe`). |
+| `memory proxy unreachable ... scripted mock lines` | Start the memory proxy **before** the director, then restart the director. |
+| `memory proxy is running an older version without /v1/chat` | Restart the memory proxy after updating the code. |
+| Services on other ports | Start the service with `--port N`, then point the game at it with `PSY_VOICE_DIRECTOR_URL` / `PSY_MEMORY_PROXY_URL`. |
+| Two games at once | One director serves one game. A second game resets the first one's conversations (phone calls survive). |
+
+### Voices and memories
+
+| Problem | Fix |
+|---|---|
+| Voices only **murmur** | Press F7. *Backend: offline* means the director isn't running. *TTS: (placeholder audio)* means check `VOICE_TTS_PROVIDER`, the key, and (for Gemini) that you used the venv's Python. |
+| Real voices for a few lines, then murmurs | You hit the TTS rate limit. See the Gemini note in section 4, or set `VOICE_TTS_TIERS=flash`. `/health` shows `tts.last_error` and `paused_for`. |
+| Memories come from the "offline heuristic" | The memory proxy isn't running or has no key. |
+| Ambience drowns out the voices | Esc → Audio: lower *Ambience & effects*, raise *Voices*, and keep *Lower ambience while voices speak* on. |
+
+### Phone calls
+
+| Problem | Fix |
+|---|---|
+| The game never offers to call your real phone | `curl http://127.0.0.1:8766/v1/phone`. Its `reason` says what's missing, e.g. no provider set, no Gemini TTS, or no Bluetooth phone connected. |
+| `--check` shows `connected phones: 0` | Reconnect the phone in `bluetoothctl` (`connect <MAC>`). After a reboot you may need to do this again. |
+| The spare phone says calling only works in an app (TextNow, Google Voice) | App-only numbers can't be dialled over Bluetooth. Use a real cellular line (section 14.1). |
+| The call goes to voicemail or call screening | Save the spare phone's number as a contact on your phone, and answer within 20 s. |
+| The Operator **says nothing**, and the call ends with "the caller's voice is unavailable" | Gemini TTS was stalled or out of quota. The director already retries on Flash-Lite; if both are out, wait for the quota to reset. **Answer here instead** still shows her lines. |
+| The Operator is **very quiet** | Turn up your phone's volume *during* the call (in-call volume is separate from media volume). If that's not enough, set `PHONE_LEVEL_DB=-12` (−8 is the loudest). The director log shows the volumes on the `Bluetooth call audio:` line. |
+| **Room noise** over the Operator, or your voice comes out of the computer | Leave `PHONE_BT_ISOLATE` on. The log should say `kept this computer's audio off the call`. Also check the spare phone's call screen: its audio should go to the computer, not "iPhone" or "Speaker". |
+
+### AgentRelay
+
+| Problem | Fix |
+|---|---|
+| `workspace_create_idempotency_unavailable`, or setup fails | Use the director code in this repo and run the engine on Node 22. The voices keep working through the in-memory bus meanwhile. |
+| `agent ... exists but its token was lost` | Delete `tools/voice_director/.relay/credentials.json`. A new workspace is created. |
 
 ---
 
@@ -432,7 +466,7 @@ Health checks: `curl http://127.0.0.1:8765/health` and `curl http://127.0.0.1:87
 - API keys live only in the local services' environment or `.env` files. They are never sent to the game, never logged, and scrubbed from error messages.
 - The memory proxy and the voice director bind to `127.0.0.1` and warn if you bind them elsewhere.
 - **The Relaycast engine listens on all network interfaces** (`*:8787`) and allows anyone who can reach it to create workspaces. Run it only on a trusted network, or block port 8787 in your firewall.
-- Real phone calls (section 14): the number is typed by the player for one call, confirmed twice, kept in memory only for that call and masked everywhere else. Over Bluetooth nothing is exposed to the network. With Twilio (outside 3B), its webhooks and the ConversationRelay WebSocket must carry a valid Twilio signature; tunnel only the phone gateway (8767), never the director (8766).
+- Real phone calls (section 14): you type the number for one call and confirm it twice. It is kept in memory only for that call, masked everywhere else and never saved. Nothing is exposed to the network.
 - Runtime state is gitignored: `.env` files, `tools/voice_director/.relay/` (relay DB and agent tokens, mode 0600), `.cache/` (TTS audio), `.sessions/` (logs) and `.venv/`.
 - Player data (saves, memories, audio settings) lives in Godot's user folder:
   - Linux: `~/.local/share/godot/app_userdata/psy-godot/`
@@ -441,84 +475,92 @@ Health checks: `curl http://127.0.0.1:8765/health` and `curl http://127.0.0.1:87
 
 ---
 
-## 14. Optional: real telephone calls (a paired phone, or Twilio)
+## 14. Optional: the Operator calls your real phone
 
-There are three ways to place the call: **a spare phone over Bluetooth** (free, 14.1; this is what Milestone 3B uses), a **simulator** for trying the flow (14.2), or **Twilio** (paid, below; outside 3B and not yet tried on a live call).
+When the in-game telephone rings and you answer, the game can offer to have the Operator call **your own phone** instead. You type your number, tick *This is my own phone, and I agree to receive this one call now*, and confirm once more. She calls, asks you to describe a place, reacts to what you say, and hangs up. The screen goes black, and the painting now leads into what you described. Every call needs fresh consent, and the number is never saved.
 
-When the in-game telephone rings and you answer, the game can offer to have the Operator call **your own phone**. You type your number, tick *This is my own phone, and I agree to receive this one call now*, and confirm once more. She calls, asks you to describe a place, reacts to what you say, and hangs up. The screen goes black, and the painting now leads into what you described. Every call needs fresh consent; the number is never saved.
+The call is placed by **a spare phone paired with your computer over Bluetooth**: the computer acts as its hands-free unit, like a car kit. It's free and needs no account. To try the flow without a phone, use the simulator (14.2).
 
-**Twilio.** You need a Twilio account (Account SID + Auth Token; a free trial can call your own verified number), a Twilio number to call from, the ConversationRelay AI addendum accepted in the console, and a public tunnel (`cloudflared` or `ngrok`) to `127.0.0.1:8767`.
-
-```sh
-uv pip install --python tools/voice_director/.venv/bin/python -r tools/voice_director/requirements-phone.txt
-cloudflared tunnel --url http://127.0.0.1:8767     # then put the https URL in PHONE_PUBLIC_URL
-tools/voice_director/.venv/bin/python tools/voice_director/voice_director.py --relay relaycast --tts gemini --phone twilio
-```
-
-### 14.1 Without Twilio: a spare phone over Bluetooth (free)
-
-A spare phone with its own number places the call, and the computer acts as its hands-free unit, like a car kit. You don't need an account, a tunnel or an extra API key: the Gemini key both voices the Operator and transcribes what you say.
+### 14.1 Set up a spare phone
 
 **What you need**
-- A spare phone (e.g. an iPhone) with a **real cellular line**. The line must show under *Settings → Cellular* and make calls from the phone's normal **Phone** app.
-  - Numbers that only work inside an app, such as TextNow or Google Voice, **don't work**. A Bluetooth device can't start a call in an app, and automating those apps is against their terms.
-  - A free way to get a line: the **Verizon Free Trial**. It's a free eSIM for up to 30 days with talk and text, on an unlocked eSIM phone (iPhone XR or newer). Install the *My Verizon* app and tap *Start Free Trial*, with iCloud Drive turned on.
-- A computer with Bluetooth, running **PipeWire 1.4 or newer** with its native Bluetooth telephony (current Arch has this). `busctl`, `pw-play`, `pw-record` and `pw-dump` must be installed.
-- The voice director with Gemini TTS (`VOICE_TTS_PROVIDER=gemini` and `GEMINI_API_KEY`).
+
+- **A spare phone with a real cellular line**, e.g. an old iPhone. The line must appear under *Settings → Cellular* and make calls from the normal **Phone** app.
+  - Numbers that only work inside an app, such as TextNow or Google Voice, **won't work**: a Bluetooth device can't start a call in an app.
+  - A free option in the US: the **Verizon Free Trial**, a free eSIM for up to 30 days, on an unlocked eSIM phone (iPhone XR or newer). Install the *My Verizon* app and tap *Start Free Trial*, with iCloud Drive on.
+- **A Linux computer with Bluetooth and PipeWire 1.4 or newer** (current Arch has it), with `busctl`, `pw-play`, `pw-record` and `pw-dump` installed.
+- **Gemini TTS** set up in the voice director (`VOICE_TTS_PROVIDER=gemini` and `GEMINI_API_KEY`). The same key voices the Operator and understands what you say.
 
 **One-time setup**
-1. On the phone you will answer, **save the spare phone's number as a contact**. Otherwise call screening (e.g. Pixel Call Screen) or voicemail may answer first, and the game treats that as "no answer".
-2. Pair the spare phone. On the phone, open *Settings → Bluetooth* and keep that screen open. On the computer, run `bluetoothctl` and type:
+
+1. On the phone you'll answer with, **save the spare phone's number as a contact**. Otherwise call screening (e.g. Pixel Call Screen) or voicemail may pick up first, and the game counts that as "no answer".
+2. **Pair the spare phone.** On it, open *Settings → Bluetooth* and leave that screen open. On the computer, run `bluetoothctl` and type:
    ```
    agent on
    default-agent
    discoverable on
    scan on
    ```
-   When `[NEW] Device XX:XX:XX:XX:XX:XX iPhone` appears, continue with that address:
+   When `[NEW] Device XX:XX:XX:XX:XX:XX iPhone` appears, use that address:
    ```
    scan off
-   pair XX:XX:XX:XX:XX:XX        # type yes, tap Pair on the phone
+   pair XX:XX:XX:XX:XX:XX        # type yes, then tap Pair on the phone
    trust XX:XX:XX:XX:XX:XX
    connect XX:XX:XX:XX:XX:XX
    exit
    ```
-3. Check the connection. This is read-only and dials nothing: `python3 tools/voice_director/phone_bluetooth.py --check`. It should show `connected phones (audio gateways): 1`.
-4. Add to `tools/voice_director/.env`:
+   On an iPhone, allow it to share call audio with the computer.
+3. **Check the connection.** This dials nothing:
+   ```sh
+   python3 tools/voice_director/phone_bluetooth.py --check
    ```
+   It should show `connected phones (audio gateways): 1`.
+4. **Add to `tools/voice_director/.env`:**
+   ```ini
    PHONE_ALLOWED_NUMBERS=+1XXXXXXXXXX   # your own phone: the game can call only this number
    PHONE_MIN_INTERVAL=60                # seconds between calls (default 300)
    ```
 
-**Every time.** Start the services in this order, each in its own terminal:
+**Each time you play**, start the services in this order, each in its own terminal:
+
 ```sh
-python3 tools/memory_proxy/memory_proxy.py                       # or with --env-file <your file>
-tools/voice_director/start_relay.sh                               # optional, AgentRelay
+python3 tools/memory_proxy/memory_proxy.py
+tools/voice_director/start_relay.sh                     # optional (AgentRelay)
 tools/voice_director/.venv/bin/python tools/voice_director/voice_director.py --relay relaycast --phone bluetooth
 ```
+
 The director should print `phone: bluetooth ready`. If it prints `NOT ready`, the reason follows.
 
-**Making the call.**
+**Making the call**
+
 1. When the in-game phone rings, answer it (E).
 2. Enter your number, tick the box, click **Call my phone**, then **Yes, call me**.
-3. Answer your phone and wait for the Operator to finish speaking.
+3. Answer your phone and let the Operator finish speaking.
 4. Describe a place, then pause for about a second so she knows you've finished.
 
 When she hangs up, the screen goes black and the painting leads into what you described.
 
-**How the call behaves**
-- One voice at a time: the Operator isn't interrupted, and the computer listens only while she is silent.
-- It stops ringing after 20 s (`PHONE_RING_TIMEOUT`), before most carriers' voicemail picks up.
+**What to expect**
+
+- One voice at a time: she isn't interrupted, and the computer only listens while she's silent.
+- It stops ringing after 20 s, before most carriers' voicemail answers.
 - If a recording or a screening assistant answers, the call ends as "no answer" and nothing becomes a memory.
-- The computer hangs up only the call it placed, and it won't dial if the spare phone is already on a call.
+- The computer hangs up only the call it placed, and won't dial if the spare phone is already on a call.
+- Cost: the spare line's own minutes (nothing on a trial line), plus about a cent of Gemini per call.
 
-Cost: the spare line's own minutes (nothing on a trial line), plus Gemini for her voice and for transcribing you (about a cent per call).
+If something sounds wrong, see "Phone calls" in section 12. How it all works, every setting and the tests: [`psy-godot/docs/PHONE_SYSTEM.md`](psy-godot/docs/PHONE_SYSTEM.md).
 
-### 14.2 Simulated phone (no account, no phone)
+### 14.2 Try it without a phone
 
-To try the whole flow without an account: `python3 tools/voice_director/voice_director.py --phone sim`. The call panel then has a "(simulated phone) say..." box that stands in for speaking.
+```sh
+python3 tools/voice_director/voice_director.py --phone sim
+```
 
-Step-by-step setup, settings, costs, the security model and what each test covers: [`psy-godot/docs/PHONE_SYSTEM.md`](psy-godot/docs/PHONE_SYSTEM.md).
+The whole flow runs against a simulated phone. The call panel gets a "(simulated phone) say…" box that stands in for speaking.
+
+### 14.3 Twilio (not part of 3B)
+
+The code can also place calls through Twilio, a paid service that needs an account and a public tunnel. It has never been tried on a live call, so it isn't part of Milestone 3B. If you want to try it, see the [Twilio appendix](psy-godot/docs/PHONE_SYSTEM.md#appendix-twilio-not-part-of-3b) in `PHONE_SYSTEM.md`.
 
 ---
 

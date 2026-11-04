@@ -1,168 +1,189 @@
 # Real telephone calls (Milestone 3B)
 
-At the same moment in the Victorian room where the in-game telephone rings (Milestone 3A), the Operator can instead ring the player's **actual phone**. The player answers and describes an imagined place out loud. The answer is transcribed, the description goes through the existing memory pipeline, the screen goes black, and the eyes open in the bedroom with the painting armed. The memory is entered later through the painting, as before.
+When the in-game telephone rings, the Operator can call the player's **real phone** instead. The player answers, describes an imagined place out loud, and hangs up. The screen goes black, the description becomes a memory, and the player wakes in the bedroom with the painting leading into it.
 
-Milestone 3B ships with the **Bluetooth** provider (a spare phone paired with the computer places the call), verified on live calls. The **Twilio** provider below is implemented and tested against fakes, but it is outside 3B: it has not been tried on a live call.
+In 3B the call is placed by **a spare phone paired with the computer over Bluetooth**. This has been confirmed on live calls. A Twilio version also exists but is **not part of 3B** and has never been tried on a live call. It is described in the [appendix](#appendix-twilio-not-part-of-3b).
 
-Everything is optional and opt-in. Without configuration the game uses the 3A in-game call, which is also the mock mode.
+Everything here is optional and opt-in. Without it, the phone call happens inside the game, typed (the 3A call in [`VOICE_SYSTEM.md`](VOICE_SYSTEM.md#phone-call)).
+
+**Setting it up:** follow the step-by-step guide in the main README, [section 14](../../README.md#14-optional-the-operator-calls-your-real-phone). This file explains how it works.
+
+---
+
+## What the player sees
+
+1. **The phone rings.** Same trigger as the in-game call: once per session, after 3 world shifts with the watch wound, when no memory is loaded and the figure is not almost there. F7 → Phone → Ring also works.
+2. **They answer (E).** If the director has a phone ready, a **consent screen** opens:
+   - It explains what happens: one call, now, at most 3 minutes. The number is not saved. Their phone plan's normal charges for incoming calls may apply. They can cancel at any time.
+   - They type their number (with `+` and country code) and tick *This is my own phone, and I agree to receive this one call now*.
+   - **Call my phone** asks once more: **Call +1••••••0100 now?** → **Yes, call me** or **Back**.
+   - **Answer here instead** switches to the in-game call. **Not now** (or Esc) closes the screen, which also closes itself after 120 s.
+3. **The call.** Their phone rings. The Operator's first line is prepared while it rings, so she speaks as soon as they pick up. She asks for an imagined place, or a half-remembered one. They answer naturally. She reacts, unsettlingly, to one detail they gave (a short answer gets one follow-up question), then closes in character and hangs up.
+4. **On screen** a call panel shows the status (*Dialling… / Your phone is ringing / On the line: listening / the caller is speaking*), captions for both sides, and **Cancel call** / **Hang up** (Esc). The player can't move during the call, but the game isn't paused.
+5. **Blackout.** If the call ended with a description, the eyes close (*The receiver goes dead in your hand. Everything goes dark.*). They stay shut while the memory is generated (at most 8 s), then open in the bedroom: *Somewhere in the bedroom, paint is still wet.* No blink is counted, so the world doesn't shift and the figure doesn't move. The painting now leads into the new memory.
+6. **If something goes wrong** (no answer, busy, a dropped line, the director stopping), the panel says what happened and offers **Answer here instead** or **Close**. Nothing is generated and nothing crashes.
+
+---
+
+## How a Bluetooth call works
+
+The computer acts as the spare phone's **hands-free unit**, the way a car kit does. It tells the phone to dial, plays the Operator's voice into the call, and listens to the player's answers. No account, tunnel or extra API key is needed.
 
 ```
-Godot (no credentials)                      voice director (127.0.0.1:8766)         phone gateway (127.0.0.1:8767)
-──────────────────────                      ───────────────────────────────         ───────────────────────────────
-ring ─ answer ─ consent screen              PhoneService                            the ONLY port behind a tunnel
-  number + "this is my phone, call now"     ├ consent: request → one-time token      POST /twilio/status/<token>   signed
-  ─POST /v1/phone/request────────────────▶  ├ limits, state machine, session bind   POST /twilio/action/<token>   signed
-  ◀ masked number + confirm token           ├ Director.call_start/reply/end         GET  /twilio/relay/<token>    signed WS
-  "Yes, call me"                            │   (same Operator, LLM, AgentRelay)    GET  /twilio/audio/<token>/<id>.wav
-  ─POST /v1/phone/confirm────────────────▶  ├ Gemini TTS → 8 kHz WAV → `play`
-RemotePhoneLine                             └ provider: bluetooth │ sim │ twilio    Twilio ──▶ tunnel ──▶ :8767
-  "phone" items on the long poll  ◀───────    calls.create(twiml=<Connect><ConversationRelay …>)
-  + status poll every 2 s                     ConversationRelay WebSocket: setup / prompt / interrupt / error
-  completed → transcript, result id           ◀─ play | text | end
-  → PhoneMemoryHandoff (once) → blackout → MemorySystem.load_spec → painting armed → ack
+Godot game                    voice director (127.0.0.1:8766)                   spare phone
+──────────                    ───────────────────────────────                   ───────────
+consent screen ──request──▶   PhoneService: consent, limits, call state
+               ◀──token────
+"Yes, call me" ──confirm──▶   BluetoothProvider ──Dial──────────────────────▶   calls the player
+                                 │                                               over its own line
+RemotePhoneLine ◀─status──       ├─ Operator's lines: Gemini TTS ─▶ pw-play ──▶  into the call
+  captions, states               └─ player's answers: ◀── pw-record ◀──────────  out of the call
+                                      VAD ─▶ Gemini transcription ─▶ Operator replies
+completed ─▶ transcript ─▶ memory generator ─▶ blackout ─▶ painting armed
 ```
 
-## The sequence
+**Placing and ending the call.** The director controls the phone through PipeWire's Bluetooth telephony service (`org.pipewire.Telephony` on the user session bus, driven with `busctl`). It asks the phone to dial, follows the call's state (`dialing → alerting → active`), and hangs up when the conversation ends. It never dials if the phone is already on a call, and it only ever hangs up the call it placed.
 
-1. **It rings.** Same trigger as 3A: once per session, after 3 world shifts with the watch active, no memory loaded, the entity not almost there. F7 → Phone → Ring works too.
-2. **Answer ([E]).** If the director reports a ready telephone (`GET /v1/phone`) and `real_phone_enabled` is on, a **consent screen** opens instead of the in-game call:
-   - what will happen: one call, now, at most 3 minutes; the number is not saved; normal charges of the player's phone plan for incoming calls may apply; it can be canceled at any time;
-   - a number field (validated live, `+` country code), and a checkbox: *This is my own phone, and I agree to receive this one call now*;
-   - **Call my phone** → a second step, **Call +1••••••0100 now?** [Yes, call me] [Back];
-   - **Answer here instead** (the in-game call) and **Not now** (or Esc; the screen also times out after 120 s).
-3. **The call.** The director dials. The Operator's opening line (and its Gemini audio) is written while the phone rings, so it plays as soon as the player picks up. She asks for an imagined place or a half-remembered one. The player answers naturally; ConversationRelay transcribes it (Deepgram by default). She reacts, unsettlingly, to a detail they gave (a short answer gets one follow-up question), then closes in character and hangs up.
-4. **On screen.** A call panel shows the live status (*Dialling… / Your phone is ringing / On the line: listening / the caller is speaking*), captions of both sides, and **Cancel call** / **Hang up** (Esc). The player is held still while on the phone; the game is not paused.
-5. **Blackout.** When the call completes with a description, the eyes close (*The receiver goes dead in your hand. Everything goes dark.*), stay shut while the memory is generated (at most 8 s), and open in the bedroom. No blink is resolved: no world shift, no entity step. *Somewhere in the bedroom, paint is still wet.* The painting leads into the new memory.
-6. **Failures.** No answer, busy, a dropped line, a relay error, the director going away: the panel says what happened and offers **Answer here instead** or **Close**. Nothing is generated, nothing crashes.
+**Her voice.** Each of the Operator's lines is voiced by Gemini, levelled to a steady loudness (`PHONE_LEVEL_DB`, with a limiter so it never distorts) and played into the call with `pw-play`. Faint line hiss plays while her next line is being voiced. When the call connects, the director turns the call's outgoing Bluetooth volume up to `PHONE_BT_SINK_VOLUME` (100%).
 
-## Voice and conversation
+**Hearing the player.** `pw-record` reads the call audio. A simple voice detector finds where each answer starts and ends (an answer ends after `PHONE_VAD_END_SILENCE`, 1.3 s, of quiet). Gemini transcribes it with the same `GEMINI_API_KEY`. The calls are **one voice at a time**: the Operator is never interrupted, and the director only listens while she is silent.
 
-- **Same character.** The phone dialogue is the existing 3A call (`Director.call_start/call_reply/call_end`): the same persona file, LLM path (memory proxy `/v1/chat`), recent game events, session context and safety rules. On a real line the prompt also tells her she is on a crackling telephone, to keep sentences short, never to ask for real details about the listener, and to react to one specific thing the listener said.
-- **Same voice.** `PHONE_TTS=gemini` (default): each line is synthesised by Gemini with the persona's own voice and style (the Operator: Erinome), converted to 8 kHz 16-bit WAV, and sent as a ConversationRelay `play` message. Faint line static plays while a reply is being voiced.
-- **Fallback (off by default).** `PHONE_TTS_FALLBACK=relay`: a line Gemini has not voiced within `PHONE_TTS_DEADLINE` (3.5 s) is spoken by ConversationRelay itself (`text` message) with the persona's `tts.telephone` voice (`Google` / `en-US-Chirp3-HD-Erinome` for the Operator). With the fallback off, Gemini gets up to 12 s per line (one retry); if it still fails, the call ends (or closes politely, keeping the description if one was given). `PHONE_TTS=relay` uses the relay voice for every line.
-- **AgentRelay.** Each answer is posted to `#psy-world` as a `player_said` event as it arrives; the Operator's lines go to `#psy-voices` under her own token (as in 3A); `phone_call_ended` follows the call. While the line is open the other voices stay quiet (3A rule); they react afterwards.
-- **Silence.** After 20 s of silence she asks once whether the listener is still there; after 40 s she closes with what she has, or says goodbye with no memory. She also closes in character 15 s before the duration limit.
+**Keeping the room off the line.** Because the computer is a hands-free unit, PipeWire connects the call to the computer's own microphone and speakers, just as a car kit would. Room noise would then go down the line under the Operator's voice, and the player's voice would come out of the computer's speakers. So when the call connects, and every 1.5 s after, the director cuts every connection to the call except its own `pw-play` and `pw-record` (which it tags `psy.phone`). The director log says what it cut: `kept this computer's audio off the call: cut …`. `PHONE_BT_ISOLATE=0` turns this off.
 
-## Synchronisation
+**If she says nothing.** The call waits up to `PHONE_GEMINI_WAIT` (20 s) for her voice. A phone line gives Gemini's flash model 8 s, then retries on Flash-Lite, which has a separate quota. If both are stalled or out of quota, the call ends with "the caller's voice is unavailable".
+
+**Cost:** the spare line's own minutes (nothing on a trial line), plus Gemini for her voice and for the transcription, about a cent per call.
+
+**Confirmed on live calls (3 November 2026):** an iPhone dials over Bluetooth, the call audio reaches the computer both ways, the Operator is heard clearly on the player's phone, and the answers are transcribed. The voice detector's threshold (`PHONE_VAD_THRESHOLD_DB`) may need tuning for a noisy line.
+
+---
+
+## The conversation
+
+- **Same character.** The phone dialogue is the same Operator as the in-game call (`Director.call_start`, `call_reply`, `call_end`): the same persona file, the same LLM path (the memory proxy's `/v1/chat`), recent game events, session context and safety rules. On a real line her prompt also tells her she is on a crackling telephone, to keep sentences short, never to ask for real details about the listener, and to react to one specific thing they said.
+- **Same voice.** Gemini voices her lines with the persona's own voice and style (Erinome).
+- **Silence.** After 20 s of silence she asks once whether the listener is still there. After 40 s she closes with what she has, or says goodbye with no memory. She also closes in character 15 s before the call's time limit.
+- **The other voices.** While the line is open, the other voices stay quiet. Each answer is posted to AgentRelay (`#psy-world`, as a `player_said` event), and the Operator's lines go to `#psy-voices` under her own token. A `phone_call_ended` event follows the call, and the other voices react afterwards.
+
+---
+
+## How the game follows the call
 
 | State | Meaning |
 |---|---|
-| `dialing` | the call was confirmed and is being placed |
-| `ringing` | the player's phone is ringing (Twilio status callback) |
-| `answered` | picked up; the ConversationRelay session is opening |
-| `speaking` / `listening` | the caller is talking / waiting for the player |
-| `completed` | the call ended with a description: `transcript` and `result_id` are available |
-| `failed`, `canceled`, `no_answer`, `busy` | terminal, no result |
+| `dialing` | confirmed, being placed |
+| `ringing` | the player's phone is ringing |
+| `answered` | picked up; the conversation is starting |
+| `speaking` / `listening` | the Operator is talking / waiting for the player |
+| `completed` | ended with a description; `transcript` and `result_id` are ready |
+| `failed`, `canceled`, `no_answer`, `busy` | ended with no result |
 
-- Every change is pushed as a `{"type": "phone", …}` item on the director's existing long-poll stream. `RemotePhoneLine` also polls `GET /v1/phone/<id>` every 2 s, so a missed item never strands the game; three failed polls end the call locally as failed.
-- A call belongs to the game **session** that requested it (`session_id` from `/v1/session`). Requests from an old session are refused; items and results for other sessions are ignored.
-- **Exactly once.** The result is handed over with a random `result_id`. The game records consumed ids in `MemoryStore` (`voice/system/consumed_phone_results`) and ignores a repeat; then it acks (`POST /v1/phone/ack`). The director also allows one active call at a time, and each consent token works once.
+- Every state change is pushed to the game on the director's existing long-poll stream. `RemotePhoneLine` also checks `GET /v1/phone/<id>` every 2 s, so a missed update never strands the game. Three failed checks in a row end the call locally as failed.
+- A call belongs to the game **session** that requested it. Requests from an old session are refused, and updates for other sessions are ignored.
+- **The memory is made exactly once.** The result comes with a random `result_id`. The game records the ids it has used (in `MemoryStore`, `voice/system/consumed_phone_results`), ignores a repeat, and then acknowledges it (`POST /v1/phone/ack`).
 
-## Security and consent
+---
 
-- **Consent per call.** The number is typed by the player on the consent screen, sent once to the local director and kept in memory for that call only: it is erased when the call ends, masked everywhere else (`+1••••••0100`), never written to session logs, never stored by the game (the field is cleared whenever the screen closes), and never reused. A call needs two explicit steps: request (returns a one-time token valid for 90 s) and confirm.
-- **Limits.** One call at a time; `PHONE_MIN_INTERVAL` 300 s between calls; `PHONE_MAX_CALLS_PER_HOUR` 3; ring timeout 25 s; Twilio `time_limit` 180 s plus our own closing watchdog. Optional allowlists: `PHONE_ALLOWED_NUMBERS`, `PHONE_ALLOWED_COUNTRY_CODES`.
-- **Credentials stay on the backend.** `TWILIO_ACCOUNT_SID` and `TWILIO_AUTH_TOKEN` live in `tools/voice_director/.env` (gitignored). The game only talks to `127.0.0.1:8766` and never sees a SID, token, call SID or full number (tested).
-- **Webhooks are verified.** Status and action callbacks and the ConversationRelay WebSocket handshake must carry a valid `X-Twilio-Signature`, checked with the official `RequestValidator` against `PHONE_PUBLIC_URL` + path (form parameters included; for the WebSocket the exact `wss://` URL with no parameters, or its `https://` spelling). Each call has a random path token, the relay `setup` must carry the matching `<Parameter name="token">` and `callSid`, and only one relay connection per call is accepted.
-- **Audio URLs.** Twilio does not document signing media fetches, so audio is served from short-lived (120 s, at most 3 fetches) random URLs under the call's token.
-- **Exposure.** The public gateway listens on 127.0.0.1:8767 and serves only `/twilio/*`; the tunnel points there. The control API (8766) must never be tunnelled.
-- **No billed extras.** No answering-machine detection, no recording.
+## Consent, privacy and limits
 
-## Configure Twilio
+- **Consent for every call.** A call takes two explicit steps: a request, which returns a one-time token valid for 90 s, and a confirmation. Each token works once.
+- **The number is never kept.** The player types it for one call. It goes only to the local director and is held in memory for that call alone. It is erased when the call ends, masked everywhere else (`+1••••••0100`), never written to logs and never reused. The game clears the field whenever the consent screen closes.
+- **Limits.** One call at a time, at least `PHONE_MIN_INTERVAL` (300 s) between calls, at most `PHONE_MAX_CALLS_PER_HOUR` (3), at most `PHONE_MAX_CALL_SECONDS` (180 s) per call. It stops ringing after `PHONE_RING_TIMEOUT` (20 s), before most carriers' voicemail answers.
+- **Allowlists.** `PHONE_ALLOWED_NUMBERS` limits who can be called. Set it to your own number. `PHONE_ALLOWED_COUNTRY_CODES` limits countries.
+- **Nothing is exposed.** Over Bluetooth, nothing listens on the network beyond the director on `127.0.0.1`. The game never sees a full number or call id.
+- **No recording.** The call audio is never saved. Only the transcript of the answers is kept, as the memory and as context for the voices.
 
-1. **Account.** Sign up at <https://www.twilio.com/try-twilio>. A trial account comes with trial credit and can call **verified** numbers only, which is fine for calling your own phone. Trial calls start with a short Twilio notice and ask you to press a key before the call continues.
-2. **Credentials.** On the console front page, copy the **Account SID** (starts with `AC`) and **Auth Token**. The Auth Token is required, because webhook signatures are checked with it.
-3. **A number to call from.** The trial number Twilio gives you, or a voice-capable number you buy (Phone Numbers → Buy a number). Buying a number has a monthly cost; do this yourself.
-4. **Verify your own phone** (trial accounts): Phone Numbers → Manage → Verified Caller IDs → add your mobile number.
-5. **Enable ConversationRelay.** Voice → Settings → Privacy & Security (legacy console: Voice → General settings): accept the **Predictive and Generative AI/ML Features Addendum** and save.
-6. **Geo permissions.** Voice → Settings → Geo permissions: allow the country of your phone.
-7. **A public tunnel** to the gateway (install one yourself; the game installs nothing):
+---
+
+## Settings
+
+All in `tools/voice_director/.env`, all optional except the provider.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `VOICE_PHONE_PROVIDER` | `none` | `bluetooth` for real calls, `sim` for the simulator. Same as `--phone`. |
+| `PHONE_ALLOWED_NUMBERS` | | Comma-separated numbers the game may call. Set it to your own. |
+| `PHONE_ALLOWED_COUNTRY_CODES` | | e.g. `1` |
+| `PHONE_MIN_INTERVAL` | 300 | Seconds between calls |
+| `PHONE_MAX_CALLS_PER_HOUR` | 3 | |
+| `PHONE_MAX_CALL_SECONDS` | 180 | |
+| `PHONE_RING_TIMEOUT` | 20 | Seconds before it stops ringing |
+| `PHONE_GEMINI_WAIT` | 20 | Seconds to wait for her voice before giving up |
+| `PHONE_LEVEL_DB` | −16 | How loud her voice is on the line (−8 is the loudest) |
+| `PHONE_BT_SINK_VOLUME` | 1.0 | Outgoing Bluetooth call volume set when the call connects (0 leaves it alone) |
+| `PHONE_BT_ISOLATE` | 1 | Keep the computer's microphone and speakers off the call |
+| `PHONE_BT_DEVICE` | | Which phone, if several are paired (its Bluetooth address) |
+| `PHONE_BT_SINK` / `PHONE_BT_SOURCE` | | PipeWire node names, if the call audio isn't found automatically. `--check` lists them during a call. |
+| `PHONE_STT_MODEL` | `gemini-flash-latest` | Model that transcribes the answers |
+| `PHONE_VAD_THRESHOLD_DB` | −42 | How loud speech must be to count as an answer |
+| `PHONE_VAD_END_SILENCE` | 1.3 | Seconds of quiet that end an answer |
+| `PHONE_SIM_SCENARIO` | `ok` | Simulator only: `no_answer`, `busy`, `drop_mid_call`, `ws_error`, `tts_fail` |
+
+**Read-only check** (dials nothing): `python3 tools/voice_director/phone_bluetooth.py --check` shows whether a phone is connected and, during a call, which audio nodes it uses.
+
+---
+
+## Tests
+
+| What | Command |
+|---|---|
+| Phone service, simulator and Bluetooth calls (with fake D-Bus and audio) | `python3 -m unittest discover -s tools/voice_director -p "test_*.py"` |
+| The game, offline: mock call, consent, blackout, memory, hang-up | `godot --headless --path . -- --phone-test` |
+| The game against the simulated phone | `PHONE_SIM_TIME_SCALE=0.1 python3 tools/voice_director/voice_director.py --mock --phone sim --port 8796 --env-file /dev/null`, then `godot --headless --path . -- --phone-test --voice-url=http://127.0.0.1:8796` |
+
+The simulator (`--phone sim`) runs the whole flow with no phone and no network: consent, call states, captions, and a "(simulated phone) say…" box in the call panel that stands in for speaking.
+
+---
+
+## Appendix: Twilio (not part of 3B)
+
+A `TwilioProvider` places the call through Twilio's ConversationRelay instead of a paired phone. It is implemented and tested against fakes, but it has **never been tried on a live call** and is not part of Milestone 3B. It costs money (roughly $0.25 for a 3-minute call in the US) and needs a public tunnel.
+
+**How it differs from Bluetooth**
+
+- Twilio dials the call and connects it back to the computer over a WebSocket. Twilio needs to reach the computer, so a small **phone gateway** listens on `127.0.0.1:8767` and serves only `/twilio/*`, and a tunnel (`cloudflared` or `ngrok`) exposes that one port. **Never tunnel the director's port (8766).**
+- Twilio transcribes the answers (Deepgram by default), and the player can interrupt the Operator.
+- Her lines are sent as 8 kHz WAV files from short-lived URLs (valid 120 s, at most 3 fetches).
+- `PHONE_TTS_FALLBACK=relay` can speak a line Gemini hasn't voiced within `PHONE_TTS_DEADLINE` (3.5 s) with Twilio's own voice (`en-US-Chirp3-HD-Erinome`). `PHONE_TTS=relay` uses that voice for every line.
+
+```
+Godot ─▶ director :8766 ─▶ TwilioProvider ─ calls.create(<Connect><ConversationRelay>) ─▶ Twilio ─▶ player's phone
+                            phone gateway :8767 ◀── tunnel ◀── Twilio: status / action webhooks,
+                                                                 ConversationRelay WebSocket, audio fetches
+```
+
+**Security.** The Twilio credentials stay in `tools/voice_director/.env`; the game never sees them. Every webhook and the WebSocket handshake must carry a valid `X-Twilio-Signature`, checked against `PHONE_PUBLIC_URL` + path. Each call has a random path token, the relay `setup` must carry the matching token and `callSid`, and only one relay connection per call is accepted. No answering-machine detection or recording is used.
+
+**Setup**
+
+1. Sign up at <https://www.twilio.com/try-twilio>. A trial account can only call **verified** numbers, which is fine for your own phone. Trial calls start with a short notice and ask you to press a key.
+2. Copy the **Account SID** (starts with `AC`) and **Auth Token** from the console front page.
+3. Get a number to call from: the trial number, or a voice-capable number you buy (this costs monthly).
+4. Trial accounts: verify your own phone under Phone Numbers → Manage → Verified Caller IDs.
+5. Under Voice → Settings → Privacy & Security, accept the **Predictive and Generative AI/ML Features Addendum**.
+6. Under Voice → Settings → Geo permissions, allow your phone's country.
+7. Start a tunnel to the gateway. Quick tunnels get a new address on each run, so update `PHONE_PUBLIC_URL` and restart the director each time.
    ```sh
-   cloudflared tunnel --url http://127.0.0.1:8767      # prints https://<random>.trycloudflare.com
-   # or: ngrok http 8767                               # prints https://<random>.ngrok-free.app
+   cloudflared tunnel --url http://127.0.0.1:8767      # or: ngrok http 8767
    ```
-   Quick tunnels get a new address each run; update `PHONE_PUBLIC_URL` and restart the director.
-8. **`tools/voice_director/.env`:**
+8. Add to `tools/voice_director/.env`:
    ```ini
    VOICE_PHONE_PROVIDER=twilio
    TWILIO_ACCOUNT_SID=AC...
    TWILIO_AUTH_TOKEN=...
    TWILIO_FROM_NUMBER=+1...                # your Twilio number
    PHONE_PUBLIC_URL=https://<tunnel host>  # no trailing slash
-   PHONE_ALLOWED_NUMBERS=+1...             # your own phone, strongly recommended
-   # PHONE_TTS=gemini                      # default: the in-game Gemini voice
-   # PHONE_TTS_FALLBACK=relay              # optional: Chirp 3 when Gemini is late
+   PHONE_ALLOWED_NUMBERS=+1...             # your own phone
    ```
-9. **Install the SDK** into the existing venv (once):
+9. Install the SDK and run:
    ```sh
    uv pip install --python tools/voice_director/.venv/bin/python -r tools/voice_director/requirements-phone.txt
+   tools/voice_director/.venv/bin/python tools/voice_director/voice_director.py --relay relaycast --tts gemini --phone twilio
+   # look for "phone: twilio ready" and "phone gateway on http://127.0.0.1:8767"
    ```
 
-**Cost of a live call (approximate, check Twilio's pricing page):** ConversationRelay is billed per minute (listed at $0.07/min) plus normal outbound voice minutes (about $0.014/min within the US), so a 3-minute call is roughly $0.25. The Gemini audio for the caller's lines adds about one or two cents.
+Twilio-only settings: `PHONE_PUBLIC_URL`, `PHONE_GATEWAY_PORT` (8767), `PHONE_TTS` (`gemini`), `PHONE_TTS_FALLBACK` (`none`), `PHONE_TTS_DEADLINE` (3.5), `PHONE_LANGUAGE` (`en-US`), `PHONE_TRANSCRIPTION_PROVIDER` (`Deepgram`), `PHONE_SPEECH_MODEL`. Its ring timeout defaults to 25 s.
 
-## Without Twilio: a phone paired over Bluetooth (`--phone bluetooth`)
+**Tests.** With the Twilio SDK installed in the venv, `tools/voice_director/.venv/bin/python -m unittest discover -s tools/voice_director -p "test_*.py"` also covers the Twilio REST calls (fake client), signed webhooks and the WebSocket. The system `python3` skips those 4 tests.
 
-A spare phone with its own number places the call, and the computer acts as its hands-free unit, like a car kit. You need no account, tunnel or extra API key. Gemini voices the Operator, and the same `GEMINI_API_KEY` transcribes the answers.
-
-```
-PhoneService ── BluetoothProvider ──busctl──▶ org.pipewire.Telephony (PipeWire's HFP telephony, user bus)
-                 │                              AudioGateway1.Dial(number) → Call1.State  dialing → alerting → active
-                 │                              Call1.Hangup()   (only the call it placed)
-                 ├─ pw-play  ──▶ the phone's HFP sink    Gemini lines (8 kHz) and line hiss
-                 ├─ pw-record ◀── the phone's HFP source  → VAD → Gemini transcription → `prompt`
-                 └─ RelaySession (the same ConversationRelay logic Twilio uses, run locally)
-```
-
-Setup:
-1. The calling phone needs a real cellular line, listed under *Settings → Cellular*, that makes normal calls from its own Phone app. If it has several lines, set its default voice line. App-only numbers such as TextNow or Google Voice can't be dialled over Bluetooth: iOS sends a hands-free unit's dial request only to the cellular line. A free option in the US is the Verizon Free Trial eSIM (up to 30 days).
-2. On the phone you will answer, **save the calling number as a contact**. Otherwise call screening (e.g. Pixel Call Screen) or voicemail may answer first. If a recording or a screening assistant answers instead of you, the call ends as "no answer" and nothing becomes a memory.
-3. Pair and connect the calling phone to this computer: `bluetoothctl` → `scan on`, `pair <MAC>`, `trust <MAC>`, `connect <MAC>`. On an iPhone, allow it to share call audio and use the computer for calls.
-4. Check, read-only (nothing is dialled): `python3 tools/voice_director/phone_bluetooth.py --check`. It should list one connected phone (audio gateway).
-5. Run `tools/voice_director/.venv/bin/python tools/voice_director/voice_director.py --relay relaycast --tts gemini --phone bluetooth`. Look for "phone: bluetooth ready".
-
-Settings (all optional):
-- `PHONE_BT_DEVICE`: which phone, if several are paired.
-- `PHONE_BT_SINK` / `PHONE_BT_SOURCE`: PipeWire node names, if the call audio is not found automatically. `--check` lists them during a call.
-- `PHONE_BT_ISOLATE` (on): as a hands-free unit the phone's call nodes are PipeWire streams, so WirePlumber links them to the computer's default microphone and speakers, like a car kit. The room would then go down the line under the Operator, and the player's voice would come out of the speakers. The director cuts every link to the call nodes except its own `pw-play` / `pw-record` (tagged `psy.phone`), when the call connects and every 1.5 s after.
-- `PHONE_STT_MODEL`: default `gemini-flash-latest`.
-- `PHONE_VAD_THRESHOLD_DB` (-42) and `PHONE_VAD_END_SILENCE` (1.3 s).
-- `PHONE_RING_TIMEOUT`: default 20 s, so the call ends before the carrier's voicemail picks up.
-
-Behaviour:
-- **Half duplex:** the Operator isn't interrupted, and speech is only listened for while she is silent.
-- **Same rules as Twilio:** the consent steps, limits, silence prompts, watchdog and exactly-once result all apply unchanged.
-- **Existing calls are left alone:** if the calling phone is already on a call, nothing is dialled. The computer hangs up only the call it placed.
-- **Cost:** the calling line's own minutes (free on a trial line), plus Gemini for the voice and the transcription (about a cent per call).
-
-**If she says nothing on a live call:** the call needs her voice within `PHONE_GEMINI_WAIT` (20 s). Phone lines give the Gemini flash model 8 s, then retry on Flash-Lite, which has a separate quota. If both are stalled or out of quota, the call ends with "the caller's voice is unavailable".
-
-Confirmed on live calls (3 November 2026): an iPhone dials over Bluetooth from PipeWire's telephony service, the call audio reaches the computer both ways, the Operator is heard on the player's phone and the answers are transcribed. Her lines are levelled to `PHONE_LEVEL_DB`, and the computer's own microphone and speakers are kept off the call (`PHONE_BT_ISOLATE`). The VAD threshold may need tuning for your line noise.
-
-## Run
-
-```sh
-# 1. the LLM (as before)
-python3 tools/memory_proxy/memory_proxy.py
-# 2. (optional) AgentRelay
-tools/voice_director/start_relay.sh
-# 3. the tunnel (separate terminal), then set PHONE_PUBLIC_URL
-cloudflared tunnel --url http://127.0.0.1:8767
-# 4. the director with Gemini TTS and the telephone
-tools/voice_director/.venv/bin/python tools/voice_director/voice_director.py --relay relaycast --tts gemini --phone twilio
-#    look for "phone: twilio ready" and "phone gateway on http://127.0.0.1:8767"
-# 5. the game (F5)
-```
-
-**Without any account:** `python3 tools/voice_director/voice_director.py --phone sim` runs the whole real-telephone flow against a local simulator of Twilio's side: consent, call states, captions, and a "(simulated phone) say…" box in the call panel that stands in for speaking. Add `PHONE_SIM_SCENARIO=no_answer|busy|drop_mid_call|ws_error|tts_fail` to try failures.
-
-**Testing with your own phone:** start everything as above, play until the phone rings (or F7 → Phone → Ring), answer with E, enter your number, tick the box, **Call my phone**, **Yes, call me**. Answer your phone, wait for the Operator, describe a place, and listen to her reply. When she hangs up, the screen goes black and the painting is armed. The director log shows each state; F7 shows the call log.
-
-## Tests
-
-| What | Command |
-|---|---|
-| Phone service, simulator, Twilio REST (fake client), signed webhooks and WebSocket, Bluetooth calls (fake D-Bus and audio) | `tools/voice_director/.venv/bin/python -m unittest discover -s tools/voice_director -p "test_*.py"` (system `python3` skips the 4 SDK tests) |
-| Game, offline (mock call, blackout, memory, hang-up) | `godot --headless --path . -- --phone-test` |
-| Game against the simulated telephone | `PHONE_SIM_TIME_SCALE=0.1 python3 tools/voice_director/voice_director.py --mock --phone sim --port 8796 --env-file /dev/null` then `godot --headless --path . -- --phone-test --voice-url=http://127.0.0.1:8796` |
-
-Twilio (outside 3B): what only a live call can confirm is Twilio's real `setup` payload and signatures, speech recognition quality, the audio formats `play` accepts (the gateway serves 8 kHz 16-bit PCM WAV), the actual delay of Gemini on the phone, and the trial-account notice.
+**Still unknown without a live call:** Twilio's real `setup` payload and signatures, recognition quality, which audio formats `play` accepts, Gemini's actual delay on the line, and the trial-account notice.

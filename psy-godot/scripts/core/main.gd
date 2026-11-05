@@ -15,8 +15,13 @@ func _ready() -> void:
 	player.prompt_changed.connect(hud.set_prompt)
 	capture_mouse()
 	var args := OS.get_cmdline_user_args()
-	for flag: String in ["--smoke-test", "--memory-test", "--voice-test", "--phone-test", "--perception-test"]:
-		if flag in args:
+	var e2e := false
+	for a in args:
+		if a.begins_with("--restart-e2e="):
+			e2e = true
+	for flag: String in ["--smoke-test", "--memory-test", "--voice-test", "--phone-test", "--perception-test",
+			"--narrative-test"]:
+		if flag in args or (flag == "--narrative-test" and e2e):
 			# Automated runs ignore the player's saved comfort/tuning settings.
 			PerceptionSettings.use_defaults(false)
 	if "--smoke-test" in args:
@@ -39,6 +44,14 @@ func _ready() -> void:
 		var pertest: Node = load("res://tests/perception_test.gd").new()
 		pertest.name = "PerceptionTest"
 		add_child(pertest)
+	elif "--narrative-test" in args:
+		var ntest: Node = load("res://tests/narrative_test.gd").new()
+		ntest.name = "NarrativeTest"
+		add_child(ntest)
+	elif e2e:
+		var etest: Node = load("res://tests/restart_e2e.gd").new()
+		etest.name = "RestartE2E"
+		add_child(etest)
 	_wake_up()
 
 

@@ -34,7 +34,9 @@
 	},
 	"delivery_default": "speak",
 	"tts": {
-		"breeze": {"instruction": "An elderly English man with a dry, thin, slightly hoarse voice who speaks slowly and quietly, every word clipped and deliberate, faintly amused."},
+		"breeze": {
+			"instruction": "An elderly English man with a dry, thin, slightly hoarse voice who speaks slowly and quietly, every word clipped and deliberate, faintly amused."
+		},
 		"voice": "Charon",
 		"style": "an elderly, exacting man speaking slowly and quietly, every word clipped and deliberate, faintly amused",
 		"lite_style": "a distant, low, measured murmur, as if from inside a wooden case",
@@ -126,5 +128,35 @@
 		"{other} is wrong by several minutes.",
 		"Quite.",
 		"I have heard that before. At this exact hour."
-	]
+	],
+	"history_lines": {
+		"memory": [
+			"{title}. I kept the hour you spent there. It was not yours to spend.",
+			"You have been to {title}. The clock remembers it, even if you do not."
+		],
+		"object": [
+			"The {object}. You touched it once. Once is recorded.",
+			"You put your hand on the {object}. I noted the time."
+		],
+		"echo": [
+			"The {object} has been moved. Not by me. By you.",
+			"That {object} belongs to another hour."
+		],
+		"said": [
+			"You described {said}. I wrote it down. Precisely.",
+			"{said}. You said that. I do not forget what is said."
+		],
+		"own_line": [
+			"I have told you this before. I will tell you again, at the same time."
+		],
+		"arrived": [
+			"The figure reached you in {count} blinks. I counted every one."
+		],
+		"left": [
+			"{title} stopped. As all things stop."
+		],
+		"count": [
+			"{count} blinks, the last time. You are behind schedule."
+		]
+	}
 }

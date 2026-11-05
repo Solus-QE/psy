@@ -16,3 +16,6 @@ tools/voice_director/.relay/
 tools/voice_director/.cache/
 tools/voice_director/.sessions/
 tools/voice_director/.venv/
+
+# Regression runner output (tests/run_all.sh)
+tests/results/

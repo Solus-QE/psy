@@ -15,19 +15,23 @@ var prefer_llm: bool = true
 var busy: bool = false
 var last_result: Dictionary = {}
 var _queued: String = ""
+var _queued_origin: Dictionary = {}
 
 
-func submit(description: String) -> void:
+## `origin` is passed to MemorySystem.load_spec for the narrative history
+## ({ref: call id, description_record: record id, medium}).
+func submit(description: String, origin: Dictionary = {}) -> void:
 	var text := description.strip_edges()
 	if text == "":
 		completed.emit(false, {"error": "empty description"})
 		return
 	if busy or (memory_system and memory_system.is_inside()):
 		_queued = text
+		_queued_origin = origin
 		return
 	busy = true
 	started.emit(text)
-	var info := await _generate_and_load(text)
+	var info := await _generate_and_load(text, origin)
 	busy = false
 	last_result = info
 	completed.emit(bool(info.ok), info)
@@ -36,11 +40,13 @@ func submit(description: String) -> void:
 func _process(_delta: float) -> void:
 	if _queued != "" and not busy and memory_system and not memory_system.is_inside():
 		var t := _queued
+		var o := _queued_origin
 		_queued = ""
-		submit(t)
+		_queued_origin = {}
+		submit(t, o)
 
 
-func _generate_and_load(text: String) -> Dictionary:
+func _generate_and_load(text: String, origin: Dictionary = {}) -> Dictionary:
 	if memory_system == null:
 		return {"ok": false, "error": "no memory system"}
 	var gens: Array[MemoryGenerator] = []
@@ -53,7 +59,9 @@ func _generate_and_load(text: String) -> Dictionary:
 		if not r.ok:
 			errors.append("%s: %s" % [gen.name(), r.error])
 			continue
-		var res := memory_system.load_spec(r.raw)
+		var o := origin.duplicate()
+		o["source"] = str(r.source)
+		var res := memory_system.load_spec(r.raw, o)
 		if res.ok:
 			return {"ok": true, "source": r.source, "title": memory_system.current.spec.title() if memory_system.current else "",
 				"world_id": String(memory_system.current.world_id) if memory_system.current else "", "errors": errors,

@@ -67,6 +67,10 @@ class PersistentMemory:
     def save(self, agent_id: str, log: SessionLog) -> None:
         pass
 
+    def forget(self) -> None:
+        """The player erased their history (Milestone 5): delete everything kept."""
+        pass
+
 
 class JsonFilePersistentMemory(PersistentMemory):
     """Minimal file-backed implementation: keeps the last few lines each agent
@@ -86,6 +90,13 @@ class JsonFilePersistentMemory(PersistentMemory):
             return d if isinstance(d, dict) else {}
         except (OSError, ValueError):
             return {}
+
+    def forget(self):
+        with self._lock:
+            try:
+                self.path.unlink()
+            except FileNotFoundError:
+                pass
 
     def load(self, agent_id):
         lines = self._read().get(agent_id, [])

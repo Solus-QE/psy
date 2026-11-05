@@ -148,6 +148,8 @@ The voices only speak. They cannot move the player, change physics or write `Gam
 
 ## Memory (conversation history)
 
+**Milestone 5:** the voices now remember earlier playthroughs. At session start the game sends each voice a small selection of earlier events (`narrative.per_agent`, chosen by `NarrativeRecall`). Voices are shown it only on a fraction of turns, and it adds no model calls. The director has a new `POST /v1/forget` endpoint and accepts `forget_before` in `/v1/session`. Personas have a new `history_lines` key for the mock and offline voices. See [`NARRATIVE_SYSTEM.md`](NARRATIVE_SYSTEM.md#the-voices-narrativerecall).
+
 - **Director:** `SessionLog` writes JSONL to `tools/voice_director/.sessions/<id>.jsonl` (events, utterances, conversation start and end, calls, errors) and keeps rolling windows: the last 8 events and the conversation transcript go into each prompt. `PersistentMemory` is the extension point for memory across restarts. The default `NullPersistentMemory` keeps nothing. `VOICE_PERSISTENT_MEMORY=json` enables a minimal file stand-in.
 - **Game:** `VoiceSessionLog` (in-session, feeds F7 and tests). At session start, the director receives `MemoryStore`-derived context: session count, titles of earlier memories, and earlier phone answers. The voice system writes only `record_event(...)` and the `voice/*` namespaces, and never touches generated memories.
 

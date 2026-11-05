@@ -185,6 +185,10 @@ To add an effect, subclass `MemoryInstabilityEffect` and implement `effect_id()`
 - **Painting:** the landscape painting's interactable is in group `memory_portal`. `MemorySystem` rewrites its prompt while a memory is loaded and restores it afterwards.
 - **`MemoryStore`:** records `memory_loaded`, `memory_entered`, `memory_collapsed` and `memory_object_taken`, and keeps every generated spec in `generated_memories`.
 
+## Cross-playthrough contamination (Milestone 5)
+
+Between validation and building, `MemorySystem.load_spec` asks `MemoryStore.plan_contamination()` for fragments of memories formed in earlier playthroughs: named objects, objects with their own words, things the player touched. They are appended as ordinary object entries, and the result is validated again. If that fails, the spec is built exactly as generated. The builder, the schema and the generators are unchanged. The record keeps both the generated (base) spec and the built (final) one, so `MemorySystem.load_record(id)` can rebuild it. See [`NARRATIVE_SYSTEM.md`](NARRATIVE_SYSTEM.md).
+
 ## What unrestricted natural-language generation still needs
 
 The pipeline is complete and safe, but expressiveness is bounded by the vocabulary:

@@ -35,7 +35,9 @@
 	},
 	"delivery_default": "speak",
 	"tts": {
-		"breeze": {"instruction": "A woman in her thirties with a calm, courteous, softly spoken voice, like a 1940s telephone switchboard operator: unhurried, precise and faintly clinical."},
+		"breeze": {
+			"instruction": "A woman in her thirties with a calm, courteous, softly spoken voice, like a 1940s telephone switchboard operator: unhurried, precise and faintly clinical."
+		},
 		"voice": "Erinome",
 		"style": "a calm, courteous telephone switchboard operator, softly spoken, unhurried and faintly clinical",
 		"lite_style": "a soft professional voice on a crossed line, slightly distant",
@@ -133,5 +135,33 @@
 		"{other}, you're on a shared line.",
 		"I'll put that through, {other}.",
 		"Clearing the line."
-	]
+	],
+	"history_lines": {
+		"memory": [
+			"I still have {title} on file. It has not been disconnected.",
+			"Your earlier call is still holding. {title}. One moment."
+		],
+		"object": [
+			"The {object} is listed in your file. Go ahead."
+		],
+		"echo": [
+			"The {object} was transferred from another line. I'll hold."
+		],
+		"said": [
+			"You described {said}. I filed it. It's still ringing somewhere.",
+			"I have your earlier description. {said}. Go ahead."
+		],
+		"own_line": [
+			"We spoke before. I keep a record of every call."
+		],
+		"arrived": [
+			"Your last call was disconnected at {count} blinks."
+		],
+		"left": [
+			"{title} has been closed. The line is still open."
+		],
+		"count": [
+			"Your last call lasted {count} blinks. Go ahead."
+		]
+	}
 }

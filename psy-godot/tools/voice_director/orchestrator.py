@@ -123,6 +123,7 @@ class AgentWorker:
         self.cooldown_until = 0.0
         self.lines = 0
         self.persistent = ""
+        self.recollections: list = []
 
     def score(self, kind: str, rng: random.Random, now: float) -> float:
         s = self.persona.interest(kind) * (0.6 + 0.8 * rng.random())
@@ -176,6 +177,7 @@ class Director:
         self._threads: list[threading.Thread] = []
         self._utt_counter = itertools.count(1)
         self._conv_counter = itertools.count(1)
+        self._forgotten_at = 0.0
 
     # --- Lifecycle --------------------------------------------------------------------
     def _new_session_id(self) -> str:
@@ -499,7 +501,27 @@ class Director:
             transcript=list(conv.transcript), background=self.session.recent_lines(4, exclude_conversation=conv.id),
             topic=conv.topic, reply_to=conv.last_speaker if not first else "", address_player=address,
             closing=conv.turns_left == 1 and not first, player_text=conv.player_text,
-            session_context=self.session_context, persistent=w.persistent, max_words=self.limits.max_words)
+            session_context=self.session_context, persistent=w.persistent, max_words=self.limits.max_words,
+            recollections=w.recollections, reference=self._may_reference(w, conv, first))
+
+    # Event kinds on which a voice may let something from an earlier playthrough show.
+    REFERENCE_TOPICS = ("session_started", "watch_activated", "memory_formed", "memory_entered", "interaction",
+                        "idle", "player_said", "custom")
+
+    def _may_reference(self, w: "AgentWorker", conv: Conversation, first: bool) -> bool:
+        """Milestone 5: whether this turn is shown the voice's recollections.
+        Rare by design (the stage's reference chance per turn, higher on waking),
+        no extra model calls: the recollections only add a few prompt lines."""
+        nar = self.session_context.get("narrative") or {}
+        if not w.recollections and not nar.get("patterns"):
+            return False
+        kind = conv.topic.get("kind", "")
+        if kind not in self.REFERENCE_TOPICS:
+            return False
+        chance = float(nar.get("reference_chance", 0.0) or 0.0)
+        if kind == "session_started" and first:
+            chance = min(1.0, chance * 3.0)
+        return self.rng.random() < chance
 
     def _llm_allowed(self) -> tuple[bool, str]:
         if isinstance(self.primary, MockDialogue):
@@ -715,25 +737,104 @@ class Director:
             "session_count": int(ctx.get("session_count", 0) or 0),
             "known_memories": [str(x)[:120] for x in (ctx.get("known_memories") or [])[:6]],
             "previous_answers": [str(x)[:300] for x in (ctx.get("previous_answers") or [])[:3]],
+            "narrative": self.clean_narrative(ctx.get("narrative")),
         }
+        forget_before = ctx.get("forget_before")
+        erase = isinstance(forget_before, (int, float)) and not isinstance(forget_before, bool) \
+            and float(forget_before) > self._forgotten_at
         with self.lock:
             self._end_all("new session")
-            for w in self.workers:
-                self.persistent.save(w, self.session)
+            if erase:
+                # The player erased their history while the director was not
+                # reachable: drop what was logged before, and do not carry the
+                # previous session into persistent memory.
+                self.session.path = None
+                self.purge_logs(float(forget_before))
+                self._forgotten_at = float(forget_before)
+            else:
+                for w in self.workers:
+                    self.persistent.save(w, self.session)
             self.session = SessionLog(self.log_dir, self._new_session_id())
             self.session_context = clean
             self.silence_until = 0.0
             self.llm_calls = 0
             self.suppressed = 0
             self.last_player_address = -1e9
+            per_agent = clean["narrative"].get("per_agent", {})
             for w in self.workers.values():
                 w.persistent = self.persistent.load(w.persona.id)
+                w.recollections = per_agent.get(w.persona.id, [])
                 w.lines = 0
         if self.tts is not None:
             self.tts.reset_session()
         self.session.write("session_start", context=clean)
         return {"session_id": self.session.session_id,
                 "agents": [{**p.summary(), "relay_name": self.workers[pid].relay_name} for pid, p in self.personas.items()]}
+
+    def clean_narrative(self, raw) -> dict:
+        """Bound and type-check the game's narrative context (Milestone 5). The
+        game chooses what each voice remembers; the director only enforces
+        limits, so a malformed or oversized context can never bloat a prompt."""
+        if not isinstance(raw, dict):
+            return {}
+
+        def num(v, lo, hi, default=0.0):
+            return min(hi, max(lo, float(v))) if isinstance(v, (int, float)) and not isinstance(v, bool) else default
+
+        def texts(v, n):
+            return [str(x).replace("\n", " ")[:160] for x in (v if isinstance(v, list) else [])[:n] if str(x).strip()]
+
+        per_agent = {}
+        if isinstance(raw.get("per_agent"), dict):
+            for aid, items in raw["per_agent"].items():
+                if aid not in self.personas or not isinstance(items, list):
+                    continue
+                out = []
+                for it in items[:4]:
+                    if not isinstance(it, dict) or not str(it.get("text", "")).strip():
+                        continue
+                    vals = it.get("values") if isinstance(it.get("values"), dict) else {}
+                    out.append({"id": str(it.get("id", ""))[:64], "text": str(it["text"]).replace("\n", " ")[:160],
+                                "slot": str(it.get("slot", ""))[:16],
+                                "values": {str(k)[:12]: str(v)[:60] for k, v in list(vals.items())[:4]}})
+                per_agent[aid] = out
+        return {"stage": int(num(raw.get("stage"), 0, 9)), "stage_name": str(raw.get("stage_name", ""))[:24],
+                "awareness": num(raw.get("awareness"), 0.0, 1.0), "reference_chance": num(raw.get("reference_chance"), 0.0, 1.0),
+                "shared": texts(raw.get("shared"), 3), "patterns": texts(raw.get("patterns"), 2), "per_agent": per_agent}
+
+    def purge_logs(self, before: float = float("inf")) -> int:
+        """Delete session logs (they contain the player's descriptions) written
+        before `before` (unix time; default: all), and the persistent store."""
+        n = 0
+        if self.log_dir:
+            for f in Path(self.log_dir).glob("*.jsonl"):
+                try:
+                    if f.stat().st_mtime < before:
+                        f.unlink()
+                        n += 1
+                except OSError:
+                    pass
+        try:
+            if before == float("inf") or not hasattr(self.persistent, "path") \
+                    or Path(self.persistent.path).stat().st_mtime < before:
+                self.persistent.forget()
+        except OSError:
+            pass
+        return n
+
+    def forget(self) -> dict:
+        """POST /v1/forget: the player erased their narrative history."""
+        with self.lock:
+            self._end_all("forget")
+            self.session.path = None  # stop writing the current file before it is deleted
+            n = self.purge_logs()
+            self._forgotten_at = time.time()
+            self.session = SessionLog(self.log_dir, self._new_session_id())
+            self.session_context = {}
+            for w in self.workers.values():
+                w.persistent = ""
+                w.recollections = []
+        return {"deleted_logs": n}
 
     def _push(self, item: dict) -> None:
         with self.cond:

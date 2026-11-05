@@ -27,6 +27,8 @@
 [ext_resource type="Script" path="res://scripts/fx/afterimage_fx.gd" id="25_afterimage"]
 [ext_resource type="Script" path="res://scripts/audio/soundscape_director.gd" id="26_soundscape"]
 [ext_resource type="PackedScene" path="res://scenes/ui/perception_dev_panel.tscn" id="27_perception_panel"]
+[ext_resource type="Script" path="res://scripts/narrative/narrative_recorder.gd" id="28_recorder"]
+[ext_resource type="PackedScene" path="res://scenes/ui/narrative_dev_panel.tscn" id="29_narrative_panel"]
 
 [node name="Main" type="Node"]
 script = ExtResource("1_main")
@@ -120,3 +122,12 @@ player = NodePath("../Player")
 [node name="PerceptionDevPanel" parent="." node_paths=PackedStringArray("director", "memory_system") instance=ExtResource("27_perception_panel")]
 director = NodePath("../PerceptionDirector")
 memory_system = NodePath("../MemorySystem")
+
+[node name="NarrativeRecorder" type="Node" parent="Integrations" node_paths=PackedStringArray("memory_system", "telephony")]
+script = ExtResource("28_recorder")
+memory_system = NodePath("../../MemorySystem")
+telephony = NodePath("../Telephony")
+
+[node name="NarrativeDevPanel" parent="." node_paths=PackedStringArray("memory_system", "voice_system") instance=ExtResource("29_narrative_panel")]
+memory_system = NodePath("../MemorySystem")
+voice_system = NodePath("../Integrations/VoiceAgents")

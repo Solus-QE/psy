@@ -46,6 +46,8 @@ class Persona:
     fallback_lines: dict = field(default_factory=dict)
     replies: list = field(default_factory=list)
     phone: dict | None = None
+    # Milestone 5: scripted lines that reference earlier playthroughs, by slot.
+    history_lines: dict = field(default_factory=dict)
 
     @staticmethod
     def from_dict(d: dict) -> "Persona":
@@ -70,6 +72,9 @@ class Persona:
             delivery_default=delivery, tts=dict(d.get("tts", {})), audio=dict(d.get("audio", {})),
             fallback_lines=dict(d.get("fallback_lines", {})), replies=list(d.get("replies", [])),
             phone=d.get("phone") if isinstance(d.get("phone"), dict) else None,
+            history_lines={str(k): [str(x) for x in v if isinstance(x, str)]
+                           for k, v in (d.get("history_lines") or {}).items() if isinstance(v, list)}
+            if isinstance(d.get("history_lines"), dict) else {},
         )
 
     def interest(self, kind: str) -> float:

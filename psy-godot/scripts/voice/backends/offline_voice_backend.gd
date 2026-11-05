@@ -13,6 +13,15 @@ var _conv: Dictionary = {}
 var _silence_until: float = 0.0
 var _call: Dictionary = {}
 var lines_spoken: int = 0
+## Milestone 5: the session's recollections (NarrativeRecall) and how many
+## remembered lines have been used (they stay rare).
+var narrative: Dictionary = {}
+var history_lines_spoken: int = 0
+## The last remembered line: {text, recollection (record id), slot, values}.
+var last_history: Dictionary = {}
+var _history_used: Dictionary = {}
+const MAX_HISTORY_LINES := 3
+const HISTORY_TOPICS := ["session_started", "watch_activated", "memory_formed", "memory_entered", "interaction", "idle", "player_said"]
 
 
 func backend_name() -> String:
@@ -27,10 +36,13 @@ func _now() -> float:
 	return Time.get_ticks_msec() / 1000.0
 
 
-func start_session(_context: Dictionary) -> void:
+func start_session(context: Dictionary) -> void:
 	_conv = {}
 	_used.clear()
 	_silence_until = 0.0
+	narrative = context.get("narrative", {}) if context.get("narrative") is Dictionary else {}
+	history_lines_spoken = 0
+	_history_used.clear()
 
 
 func send_event(kind: String, detail: String = "", data: Dictionary = {}, importance: float = -1.0) -> void:
@@ -186,6 +198,9 @@ func _line_for(speaker: StringName) -> VoiceUtterance:
 	var other: VoicePersona = personas.get(_conv.last)
 	var want_player: bool = bool(_conv.address) and not bool(_conv.addressed) \
 			and (int(_conv.turns_left) == 1 or _conv.participants.size() == 1 or _conv.last == &"")
+	var remembered := _history_line(p, want_player)
+	if not remembered.is_empty():
+		return _make(p, remembered.text, "player", p.delivery_default, "fg")
 	var choice: Variant = null
 	if other != null and not p.replies.is_empty() and not want_player:
 		choice = _pick(p.replies)
@@ -211,6 +226,45 @@ func _line_for(speaker: StringName) -> VoiceUtterance:
 		to = String(other.id)
 	return _make(p, _fill(str(line.get("text", "...")), other), to, str(line.get("delivery", p.delivery_default)),
 			"bg" if _conv.background else "fg")
+
+
+## A line that lets something from an earlier playthrough show, or {}. Rare:
+## the stage's reference chance (higher on waking), each recollection once,
+## at most MAX_HISTORY_LINES per session.
+func _history_line(p: VoicePersona, want_player: bool) -> Dictionary:
+	if p.history_lines.is_empty() or history_lines_spoken >= MAX_HISTORY_LINES or _conv.is_empty():
+		return {}
+	if not str(_conv.topic) in HISTORY_TOPICS or not (want_player or _conv.last == &""):
+		return {}
+	var items: Array = (narrative.get("per_agent", {}) as Dictionary).get(String(p.id), []) if narrative.get("per_agent") is Dictionary else []
+	if items.is_empty():
+		return {}
+	var chance := float(narrative.get("reference_chance", 0.0))
+	if _conv.topic == "session_started":
+		chance = minf(1.0, chance * 3.0)
+	if _rng.randf() >= chance:
+		return {}
+	for it: Variant in items:
+		if not it is Dictionary or _history_used.has(str(it.get("id", ""))):
+			continue
+		var pool: Variant = p.history_lines.get(str(it.get("slot", "")), [])
+		if not pool is Array or (pool as Array).is_empty():
+			continue
+		var values: Dictionary = it.get("values", {}) if it.get("values") is Dictionary else {}
+		var template := str(_pick(pool))
+		if (template.contains("{title}") and str(values.get("title", "")) == "") \
+				or (template.contains("{object}") and str(values.get("object", "")) == "") \
+				or (template.contains("{said}") and str(values.get("said", "")) == ""):
+			continue
+		_history_used[str(it.get("id", ""))] = true
+		history_lines_spoken += 1
+		var text := template.format({"title": values.get("title", ""), "object": values.get("object", ""),
+			"said": values.get("said", ""), "count": values.get("count", "")})
+		text = text.left(1).to_upper() + text.substr(1)
+		last_history = {"text": TextUtil.replace_dashes(text), "recollection": it.get("id", ""), "slot": it.get("slot", ""),
+			"values": values}
+		return last_history
+	return {}
 
 
 func _make(p: VoicePersona, text: String, to: String, delivery: String, priority: String) -> VoiceUtterance:

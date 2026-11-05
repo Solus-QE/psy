@@ -34,7 +34,9 @@
 	},
 	"delivery_default": "whisper",
 	"tts": {
-		"breeze": {"instruction": "A young girl with a soft, breathy voice, whispering close to the listener, playful and secretive."},
+		"breeze": {
+			"instruction": "A young girl with a soft, breathy voice, whispering close to the listener, playful and secretive."
+		},
 		"voice": "Leda",
 		"style": "a young girl whispering very close to the listener's ear, breathy, playful and secretive",
 		"lite_style": "a faint childish whisper from somewhere else in the room, giggling under her breath",
@@ -145,5 +147,35 @@
 		"Old box, old box, counting socks.",
 		"Shh, {other}. You'll wake it.",
 		"Say it again, {other}. Say it slower."
-	]
+	],
+	"history_lines": {
+		"memory": [
+			"I went back to {title} without you. It was cold.",
+			"Can we play in {title} again? The {object} misses you."
+		],
+		"object": [
+			"You touched the {object}. I saw. <laugh>",
+			"The {object} was mine first."
+		],
+		"echo": [
+			"The {object} came with you. It wanted to.",
+			"It followed you. I told it to."
+		],
+		"said": [
+			"Tell me about {said} again. Slower.",
+			"{said}. I drew it. Do you want to see?"
+		],
+		"own_line": [
+			"I said that before, didn't I? You never listen."
+		],
+		"arrived": [
+			"He found you last time. He was so happy."
+		],
+		"left": [
+			"{title} melted. Like sugar. I kept a piece."
+		],
+		"count": [
+			"{count} blinks last time. I counted. <giggle>"
+		]
+	}
 }

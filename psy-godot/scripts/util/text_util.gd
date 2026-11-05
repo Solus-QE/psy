@@ -32,3 +32,22 @@ static func replace_dashes(s: String) -> String:
 	t = t.replace("..., ", "... ").replace("...,", "...")
 	t = _lead.sub(t, "")
 	return _spaces.sub(t, " ", true).strip_edges()
+
+
+static var _email: RegEx
+static var _phone: RegEx
+static var _digits: RegEx
+
+
+## Remove personal identifiers before text is stored (narrative history):
+## e-mail addresses, telephone numbers and long digit runs (card, account or
+## house numbers). The rest of the description is kept so it can be recalled.
+static func scrub_private(s: String) -> String:
+	if _email == null:
+		_email = RegEx.create_from_string("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}")
+		_phone = RegEx.create_from_string("(?:\\+?\\d[\\d\\s().-]{6,}\\d)")
+		_digits = RegEx.create_from_string("\\d{5,}")
+	var t := _email.sub(s, "[address]", true)
+	t = _phone.sub(t, "[number]", true)
+	t = _digits.sub(t, "[number]", true)
+	return t.strip_edges()

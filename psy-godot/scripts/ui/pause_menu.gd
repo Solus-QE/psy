@@ -44,7 +44,14 @@ func _ready() -> void:
 	box.add_child(columns)
 	columns.add_child(_audio_section())
 	columns.add_child(_visual_section())
-	var help := UiStyle.label("WASD move · Shift sprint · Space jump · E interact\nQ watch · Left mouse blink · F3 debug · F9 perception tuning", 16, Color(0.7, 0.68, 0.62))
+	_forget = Button.new()
+	_forget.text = FORGET_TEXT
+	_forget.add_theme_font_size_override(&"font_size", 15)
+	_forget.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_forget.tooltip_text = "Erase everything the game remembers between launches: earlier nights, what you described on the telephone and the memories made from it. Settings are kept."
+	_forget.pressed.connect(_on_forget)
+	box.add_child(_forget)
+	var help := UiStyle.label("WASD move · Shift sprint · Space jump · E interact\nQ watch · Left mouse blink · F3 debug · F9 perception tuning · F10 narrative", 16, Color(0.7, 0.68, 0.62))
 	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(help)
 
@@ -158,7 +165,27 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
+const FORGET_TEXT := "Forget everything that happened here..."
+var _forget: Button
+var _forget_armed: int = 0
+
+
+## Two presses (no system dialog): erase the persistent narrative history.
+## Telephone consent is separate (asked for every real call) and unaffected.
+func _on_forget() -> void:
+	if Time.get_ticks_msec() > _forget_armed:
+		_forget_armed = Time.get_ticks_msec() + 5000
+		_forget.text = "Press again to forget every earlier night, description and memory. This cannot be undone."
+		return
+	_forget_armed = 0
+	MemoryStore.erase_narrative()
+	_forget.text = "Forgotten. Settings were kept."
+
+
 func pause() -> void:
+	if _forget:
+		_forget_armed = 0
+		_forget.text = FORGET_TEXT
 	get_tree().paused = true
 	_panel.visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE

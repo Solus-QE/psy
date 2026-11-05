@@ -35,6 +35,7 @@ func _ready() -> void:
 		memory_system.memory_loaded.connect(_on_memory_loaded)
 		memory_system.memory_entered.connect(_on_memory_entered)
 		memory_system.memory_collapsed.connect(_on_memory_collapsed)
+		memory_system.echo_noticed.connect(_on_echo)
 
 
 func _now() -> float:
@@ -112,6 +113,16 @@ func _on_interaction(subject: String, text: String) -> void:
 	if text != "":
 		detail += " (%s)" % text.left(140)
 	_send("interaction", detail, {"subject": subject.left(60)})
+
+
+## Milestone 5: the player touched something that came from an earlier
+## playthrough's memory. Sent as an ordinary interaction (so the voices react
+## in their own way), once per object, ahead of the interaction throttle.
+func _on_echo(world: MemoryWorld, object: MemoryObject, echo: Dictionary) -> void:
+	_last_interaction = _now()
+	_send("interaction", "The listener touched the %s in \"%s\". It was in an earlier memory of theirs, \"%s\", and has followed them here." % [
+		object.display_name.to_lower(), world.spec.title(), str(echo.get("title", ""))],
+		{"subject": object.display_name.left(60), "echo_of": str(echo.get("title", "")).left(80)}, 0.65)
 
 
 func _on_memory_loaded(world: MemoryWorld) -> void:

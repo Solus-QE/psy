@@ -92,6 +92,7 @@ completed ─▶ transcript ─▶ memory generator ─▶ blackout ─▶ paint
 - **Allowlists.** `PHONE_ALLOWED_NUMBERS` limits who can be called. Set it to your own number. `PHONE_ALLOWED_COUNTRY_CODES` limits countries.
 - **Nothing is exposed.** Over Bluetooth, nothing listens on the network beyond the director on `127.0.0.1`. The game never sees a full number or call id.
 - **No recording.** The call audio is never saved. Only the transcript of the answers is kept, as the memory and as context for the voices.
+- **Remembered across launches (Milestone 5).** The description is stored once per call in the narrative history (`phone_description`), after numbers and e-mail addresses are scrubbed from it. Esc → *Forget everything that happened here...* erases it, together with the director's session logs (`POST /v1/forget`). Consent is not part of the history: every real call asks again, and a remembered player is never called because of their history. See [`NARRATIVE_SYSTEM.md`](NARRATIVE_SYSTEM.md).
 
 ---
 

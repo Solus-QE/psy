@@ -311,8 +311,8 @@ Then start the director with `--relay relaycast`, or set `VOICE_RELAY_MODE=relay
 | Q | raise/lower the wristwatch; **E while raised winds it** |
 | Left mouse | blink |
 | E / X while the phone rings | answer / let it ring |
-| Esc | pause menu: resume, restart, quit, **audio settings**, **visual comfort** |
-| F3 · F4 · F6 · F7 · F8 · F9 | dev builds: debug overlay · wind the watch instantly · memory generator · voice panel · force the ending · perception tuning |
+| Esc | pause menu: resume, restart, quit, **audio settings**, **visual comfort**, **forget everything** |
+| F3 · F4 · F6 · F7 · F8 · F9 · F10 | dev builds: debug overlay · wind the watch instantly · memory generator · voice panel · force the ending · perception tuning · narrative memory |
 
 - **Audio settings** (Esc): Master, Ambience & effects, Voices, Telephone, plus "lower ambience while voices speak". Saved to the Godot user folder (`settings.cfg`).
 - **Visual comfort** (Esc): effect intensity (0–150 %), reduced motion, reduced distortion, and limit flashes. Limit flashes is **on by default**: lightning, the ending and decaying memories never change brightness faster than about 3 times a second.
@@ -320,6 +320,7 @@ Then start the director with `--relay relaycast`, or set `VOICE_RELAY_MODE=relay
 - **The phone** rings once per session, a few seconds after you have wound the watch and blinked between worlds three times, provided no memory is loaded. Answer it, describe a place, and walk into it through the landscape painting.
 - **F6** generates a memory from a description you type.
 - **F7** shows which voice is speaking, the service status (relay, LLM, TTS, budgets) and errors. It can trigger events, make a voice speak to you, mute voices, and test the phone and memory pipeline.
+- **Every launch starts over, but not everything is forgotten.** The voices remember earlier nights, objects from earlier memories turn up in new ones, and later the bedroom changes too. All of this is stored locally (`memories.json` in the Godot user folder). **Esc → Forget everything that happened here...** erases it. **F10** shows the history, the progression stage and the room traces, and lets you simulate later stages. See [`docs/NARRATIVE_SYSTEM.md`](psy-godot/docs/NARRATIVE_SYSTEM.md).
 
 More detail: [`psy-godot/docs/ARCHITECTURE.md`](psy-godot/docs/ARCHITECTURE.md), [`docs/MEMORY_SYSTEM.md`](psy-godot/docs/MEMORY_SYSTEM.md), [`docs/VOICE_SYSTEM.md`](psy-godot/docs/VOICE_SYSTEM.md), [`docs/PERCEPTION_SYSTEM.md`](psy-godot/docs/PERCEPTION_SYSTEM.md).
 
@@ -403,6 +404,9 @@ godot --headless --path . -- --memory-test    # Milestone 2: memories
 godot --headless --path . -- --voice-test     # Milestone 3A: watch → voices → event → phone → memory
 godot --headless --path . -- --phone-test     # Milestone 3B: phone call → blackout → memory
 godot --headless --path . -- --perception-test  # Milestone 4: staged distortions → call → memory decays → room merges → blink loop
+godot --headless --path . -- --narrative-test   # Milestone 5: history, recovery, migration, contamination, room traces, recall, erase
+tests/restart_e2e.sh                            # Milestone 5: the game is really restarted between phases (mock director, no cost)
+tests/run_all.sh baseline                       # every suite above + Python, summary in tests/results/<label>/
 ```
 
 **Against running services**

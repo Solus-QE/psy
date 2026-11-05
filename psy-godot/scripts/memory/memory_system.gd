@@ -17,6 +17,10 @@ signal memory_loaded(world: MemoryWorld)
 signal memory_load_failed(result: MemoryValidationResult)
 signal memory_entered(world: MemoryWorld)
 signal memory_collapsed(world_id: StringName, reason: String)
+## The player used an object inside the memory (Milestone 5: narrative history).
+signal object_interacted(world: MemoryWorld, object: MemoryObject, action: String)
+## The object came from an earlier playthrough's memory (contamination).
+signal echo_noticed(world: MemoryWorld, object: MemoryObject, echo: Dictionary)
 
 const GROUP := &"memory_system"
 const PORTAL_GROUP := &"memory_portal"
@@ -34,6 +38,17 @@ var _counter: int = 0
 var _portals: Dictionary = {} # Interactable -> [prompt, message, altered_message]
 var _glows: Array[Node] = []
 var _pending_collapse: String = ""
+## Milestone 5: carry fragments of earlier playthroughs' memories into new
+## ones (ContaminationPlanner via MemoryStore). Off = build exactly the spec.
+var contamination_enabled: bool = true
+## Dev / tests: contaminate the next memory regardless of the stage's chance.
+var force_contamination: bool = false
+## Narrative record of the current memory, and what was injected into it.
+var current_record_id: String = ""
+var current_injected: Array = []
+var last_contamination: Dictionary = {}
+var _used: Dictionary = {} # MemoryObject -> uses
+var _peak: float = 0.0
 
 
 func _ready() -> void:
@@ -44,7 +59,9 @@ func _ready() -> void:
 
 ## Validate and build a memory from JSON text or a Dictionary. On success the
 ## previous memory (if the player is not inside it) is discarded.
-func load_spec(raw: Variant) -> MemoryValidationResult:
+## `origin` describes where it came from for the narrative history:
+## {source, ref (phone call), description_record, reconstruct (record id)}.
+func load_spec(raw: Variant, origin: Dictionary = {}) -> MemoryValidationResult:
 	var res := MemorySpecValidator.validate(raw)
 	last_result = res
 	if res.ok and is_inside():
@@ -56,6 +73,13 @@ func load_spec(raw: Variant) -> MemoryValidationResult:
 	if not res.ok:
 		memory_load_failed.emit(res)
 		return res
+	var base: Dictionary = res.spec
+	var plan := {"spec": base, "injected": [], "reason": "disabled"}
+	if contamination_enabled and str(origin.get("reconstruct", "")) == "":
+		plan = MemoryStore.plan_contamination(base, force_contamination)
+		force_contamination = false
+	last_contamination = plan
+	res.spec = plan.spec
 	var spec := MemorySpec.from_result(res)
 	_counter += 1
 	var id := StringName("memory_%d" % _counter)
@@ -68,10 +92,14 @@ func load_spec(raw: Variant) -> MemoryValidationResult:
 		return res
 	_discard_current("replaced")
 	current = world
+	current_injected = plan.injected
+	_tag_echoes(world, plan.injected)
 	world_manager.register_world(world)
 	world.instability.collapse_requested.connect(func() -> void: request_collapse("collapsed"))
+	world.instability.level_changed.connect(func(level: float) -> void: _peak = maxf(_peak, level))
+	_watch_interactions(world)
 	_arm_portals()
-	MemoryStore.add_generated_memory(spec.to_dict())
+	current_record_id = MemoryStore.record_memory_formed(base, spec.to_dict(), plan.injected, origin, String(id))
 	MemoryStore.record_event("memory_loaded", {"id": String(id), "title": spec.title()})
 	memory_loaded.emit(world)
 	return res
@@ -94,6 +122,77 @@ static func list_examples() -> PackedStringArray:
 		if f.ends_with(".json"):
 			out.append(f)
 	return out
+
+
+## Rebuild a memory from the history (its stored, already contaminated spec).
+func load_record(record_id: String) -> MemoryValidationResult:
+	var r := MemoryStore.history.get_record(record_id)
+	var spec: Variant = (r.get("data", {}) as Dictionary).get("spec") if not r.is_empty() else null
+	if not spec is Dictionary:
+		var res := MemoryValidationResult.new()
+		res.error("No stored specification for %s." % record_id)
+		last_result = res
+		memory_load_failed.emit(res)
+		return res
+	var result := load_spec(spec, {"source": "reconstructed", "reconstruct": record_id})
+	if result.ok and current:
+		current_injected = (r.data.get("injected", []) as Array).duplicate(true)
+		_tag_echoes(current, current_injected)
+	return result
+
+
+# --- Narrative (Milestone 5) -----------------------------------------------------------
+
+func _tag_echoes(world: MemoryWorld, injected: Array) -> void:
+	var by_entry := {}
+	for inj: Dictionary in injected:
+		if int(inj.get("entry_index", -1)) >= 0:
+			by_entry[int(inj.entry_index)] = inj
+	var n := 0
+	for o in world.objects:
+		if by_entry.has(o.entry_index):
+			o.set_meta(&"echo", by_entry[o.entry_index])
+			n += 1
+	world.manifest["echo_objects"] = n
+	world.manifest["echo_fragments"] = injected.map(func(i: Dictionary) -> String: return "%s:%s" % [i.type, i.label])
+
+
+func echo_objects(world: MemoryWorld = null) -> Array[MemoryObject]:
+	var w := world if world else current
+	var out: Array[MemoryObject] = []
+	if w:
+		for o in w.objects:
+			if o.has_meta(&"echo"):
+				out.append(o)
+	return out
+
+
+func _watch_interactions(world: MemoryWorld) -> void:
+	for it in world.interactables():
+		if it.target != null and not it.interacted.is_connected(_on_object_used):
+			it.interacted.connect(_on_object_used.bind(world, it))
+
+
+func _on_object_used(_by: Node, world: MemoryWorld, it: MemoryInteractable) -> void:
+	var o := it.target
+	# The frame you came in through is not part of the memory.
+	if o == null or world != current or o.kind == "entry_frame":
+		return
+	var uses := int(_used.get(o, 0)) + 1
+	_used[o] = uses
+	object_interacted.emit(world, o, it.action)
+	var label := o.display_name
+	var echo: Dictionary = o.get_meta(&"echo") if o.has_meta(&"echo") else {}
+	if uses == 1 or it.action == "pick_up":
+		MemoryStore.narrative("memory_interaction", {"memory_record": current_record_id, "title": world.spec.title(),
+			"kind": o.kind, "label": label, "action": it.action, "uses": 1,
+			"echo_of": str(echo.get("title", ""))}, "", 0.7 if not echo.is_empty() else -1.0)
+	if not echo.is_empty() and uses == 1:
+		MemoryStore.history.bump("echoes_noticed")
+		MemoryStore.narrative("echo_noticed", {"memory_record": current_record_id, "title": world.spec.title(),
+			"label": label, "kind": o.kind, "source_record": str(echo.get("record_id", "")),
+			"source_title": str(echo.get("title", ""))}, "echo:%s:%s" % [current_record_id, label], -1.0, true)
+		echo_noticed.emit(world, o, echo)
 
 
 # --- State --------------------------------------------------------------------------
@@ -135,6 +234,7 @@ func _do_enter() -> void:
 	GameState.set_room_side_world(current.world_id)
 	GameState.request_world(current.world_id)
 	MemoryStore.record_event("memory_entered", {"id": String(current.world_id), "title": current.spec.title()})
+	MemoryStore.narrative("memory_entered", {"memory_record": current_record_id, "title": current.spec.title()})
 	memory_entered.emit(current)
 	GameState.narrate(current.spec.title(), 3.0)
 
@@ -186,6 +286,12 @@ func _discard_current(reason: String) -> void:
 		push_warning("MemorySystem: memory '%s' is still active; it will be freed later." % id)
 	current = null
 	MemoryStore.record_event("memory_collapsed", {"id": String(id), "reason": reason})
+	MemoryStore.narrative("memory_collapsed", {"memory_record": current_record_id, "reason": reason,
+		"peak": snappedf(_peak, 0.01)}, "", 0.6 if reason == "collapsed" else 0.3)
+	current_record_id = ""
+	current_injected = []
+	_used.clear()
+	_peak = 0.0
 	memory_collapsed.emit(id, reason)
 
 

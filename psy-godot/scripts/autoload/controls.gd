@@ -21,6 +21,7 @@ const KEY_BINDINGS := {
 	&"debug_memory_panel": [KEY_F6],
 	&"debug_voice_panel": [KEY_F7],
 	&"debug_perception_panel": [KEY_F9],
+	&"debug_narrative_panel": [KEY_F10],
 }
 
 const MOUSE_BINDINGS := {

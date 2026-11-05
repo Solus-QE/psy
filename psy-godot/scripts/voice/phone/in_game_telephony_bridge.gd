@@ -483,12 +483,18 @@ func _deliver(transcript: String, ref: String, from_real_phone: bool) -> bool:
 	if from_real_phone:
 		call_ended.emit(text) # the in-game path emitted it in _finish()
 	calls_completed += 1
+	var medium := "telephone" if from_real_phone else "game"
 	MemoryStore.record_event("phone_call_completed", {"agent": String(agent), "chars": text.length(),
-		"medium": "telephone" if from_real_phone else "game"})
+		"medium": medium})
+	# Narrative history: the description (scrubbed of numbers and addresses),
+	# once per call even if the result is delivered again.
+	var key := ("call:" + ref) if ref != "" else ("call:%d:%s" % [hash(text), MemoryStore.playthrough_id])
+	var record_id := MemoryStore.narrative("phone_description", {"text": TextUtil.scrub_private(text).left(NarrativeSchema.MAX_TEXT),
+		"medium": medium, "agent": String(agent), "ref": ref}, key, -1.0, true)
 	voice_system.remember_answer(text)
 	delivered.emit(text, ref)
 	if handoff:
-		handoff.submit(text)
+		handoff.submit(text, {"ref": ref, "description_record": record_id, "medium": medium})
 	_blackout(from_real_phone)
 	return true
 

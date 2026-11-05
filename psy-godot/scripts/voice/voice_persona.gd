@@ -27,6 +27,10 @@ var replies: Array = []
 var phone: Dictionary = {}
 var tts_voice: String = ""
 var relationships: Dictionary = {}
+## Milestone 5: scripted lines that reference earlier playthroughs, by
+## recollection slot (memory, object, echo, said, own_line, arrived, left,
+## count) with {title} {object} {said} {count} placeholders.
+var history_lines: Dictionary = {}
 
 
 static func from_dict(d: Dictionary) -> VoicePersona:
@@ -53,6 +57,7 @@ static func from_dict(d: Dictionary) -> VoicePersona:
 	p.replies = d.get("replies", []) if d.get("replies") is Array else []
 	p.phone = d.get("phone", {}) if d.get("phone") is Dictionary else {}
 	p.relationships = d.get("relationships", {}) if d.get("relationships") is Dictionary else {}
+	p.history_lines = d.get("history_lines", {}) if d.get("history_lines") is Dictionary else {}
 	var tts: Dictionary = d.get("tts", {}) if d.get("tts") is Dictionary else {}
 	p.tts_voice = str(tts.get("voice", ""))
 	return p

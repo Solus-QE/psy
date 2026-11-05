@@ -47,6 +47,9 @@ var _probe_left: float = 0.0
 var _probing: bool = false
 var _phone_callbacks: Dictionary = {} # utterance id -> Callable
 var _auto_check: float = 0.0
+## The narrative context last sent to the voices (F10 panel, tests).
+var last_narrative: Dictionary = {}
+var _offered_session: String = ""
 
 
 func _ready() -> void:
@@ -67,6 +70,10 @@ func _ready() -> void:
 			test_mode = "voice"
 		elif arg == "--phone-test":
 			test_mode = "phone"
+		elif arg == "--narrative-test":
+			test_mode = "narrative"
+		elif arg.begins_with("--restart-e2e"):
+			test_mode = "e2e"
 		elif arg.begins_with("--voice-url="):
 			director_url = arg.trim_prefix("--voice-url=")
 			explicit_url = true
@@ -103,6 +110,7 @@ func _ready() -> void:
 		director.resync_session(session_context()))
 	_use(offline)
 	offline.start_session(session_context())
+	MemoryStore.narrative_erased.connect(_on_narrative_erased)
 
 	bridge = VoiceEventBridge.new()
 	bridge.name = "EventBridge"
@@ -175,19 +183,43 @@ func _on_director_lost(reason: String) -> void:
 	_probe_left = config.probe_interval
 
 
+## What the voices are told at the start of a session. Milestone 5 adds
+## `narrative`: a small, per-voice selection of earlier events
+## (NarrativeRecall), never the whole history, and `forget_before` so the
+## director can purge its logs after the player erased their history.
 func session_context() -> Dictionary:
-	var titles: Array = []
-	for spec: Variant in (MemoryStore.data.get("generated_memories", []) as Array).slice(-4):
-		if spec is Dictionary and spec.has("title"):
-			titles.append(str(spec.title))
-	return {"session_count": MemoryStore.session_count(), "known_memories": titles,
-		"previous_answers": MemoryStore.recall("voice/system", "previous_answers", [])}
+	var offered := {}
+	for aid: StringName in personas:
+		offered[String(aid)] = MemoryStore.recall("voice/%s" % aid, "offered", [])
+	var nar := NarrativeRecall.build(MemoryStore.history, MemoryStore.current_stage(), personas, MemoryStore.session_id, offered)
+	nar["reference_chance"] = MemoryStore.reference_chance()
+	if _offered_session != MemoryStore.session_id:
+		_offered_session = MemoryStore.session_id
+		for aid: String in nar.per_agent:
+			var ids: Array = (nar.per_agent[aid] as Array).map(func(i: Dictionary) -> String: return str(i.id))
+			if not ids.is_empty():
+				var prev: Array = offered.get(aid, [])
+				MemoryStore.remember("voice/%s" % aid, "offered", (prev + ids).slice(-12))
+	last_narrative = nar
+	return {"session_count": MemoryStore.session_count(), "known_memories": MemoryStore.memory_titles(4),
+		"previous_answers": MemoryStore.phone_descriptions(3), "narrative": nar,
+		"forget_before": MemoryStore.erased_at()}
 
 
 func remember_answer(text: String) -> void:
 	var answers: Array = MemoryStore.recall("voice/system", "previous_answers", [])
-	answers.append(text.left(400))
+	answers.append(TextUtil.scrub_private(text).left(400))
 	MemoryStore.remember("voice/system", "previous_answers", answers.slice(-3))
+
+
+## The player erased their history: tell the director to delete its logs, and
+## start the voices over with nothing remembered.
+func _on_narrative_erased() -> void:
+	session_log.add("system", "Narrative history erased")
+	if director and director.is_ready():
+		var r: Dictionary = await director.request(HTTPClient.METHOD_POST, "/v1/forget", {"erased_at": MemoryStore.erased_at()})
+		session_log.add("system" if r.ok else "error", "Director logs %s" % ("deleted" if r.ok else "not deleted: " + str(r.error)))
+	offline.start_session(session_context())
 
 
 # --- Commands ---------------------------------------------------------------------------
@@ -303,6 +335,10 @@ func _record_line(u: VoiceUtterance) -> void:
 	utterance_received.emit(u)
 	if bridge:
 		bridge.note_activity()
+	# Narrative history: what the voices said to the player (each voice later
+	# remembers its own words, NarrativeRecall). Phone lines are part of the call.
+	if u.is_to_player() and not u.is_phone() and u.subtitle.strip_edges() != "":
+		MemoryStore.narrative("voice_line", {"agent": String(u.agent), "text": u.subtitle.left(200), "source": u.source.left(40)})
 
 
 func _on_utterance(u: VoiceUtterance, from: VoiceBackend) -> void:

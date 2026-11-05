@@ -1,4 +1,4 @@
-# psy-godot — architecture (Milestones 1–4)
+# psy-godot — architecture (Milestones 1–5)
 
 Godot 4.7 · Forward+ · GDScript · no third-party assets or plugins. Everything
 visible (geometry, materials, sky, audio) is procedural.
@@ -15,6 +15,8 @@ visible (geometry, materials, sky, audio) is procedural.
 - **Telephone test:** `godot --headless --path . -- --phone-test` (add `--voice-url=` with `voice_director.py --phone sim`). Real phone calls: [`docs/PHONE_SYSTEM.md`](PHONE_SYSTEM.md)
 - **Perception / deterioration / merging test (M4):** `godot --headless --path . -- --perception-test` (add `--screenshots=/abs/dir` in a window). Full guide: [`docs/PERCEPTION_SYSTEM.md`](PERCEPTION_SYSTEM.md)
 - **Perception tuning in-game:** F9 (debug builds). Visual comfort options: Esc menu.
+- **Narrative memory test (M5):** `godot --headless --path . -- --narrative-test`; real restarts: `tests/restart_e2e.sh`; everything: `tests/run_all.sh [label]`. Full guide: [`docs/NARRATIVE_SYSTEM.md`](NARRATIVE_SYSTEM.md)
+- **Narrative history in-game:** F10 (debug builds). Erase it: Esc → *Forget everything that happened here...*
 
 ## Controls
 
@@ -28,7 +30,7 @@ visible (geometry, materials, sky, audio) is procedural.
 | Esc | pause menu (releases the mouse) |
 | R | restart (in the ending) |
 | E / X (phone ringing) | answer / let it ring |
-| F3 / F4 / F6 / F7 / F8 / F9 | dev only: debug overlay · wind watch instantly · memory generator panel · voice panel · force ending · perception tuning panel |
+| F3 / F4 / F6 / F7 / F8 / F9 / F10 | dev only: debug overlay · wind watch instantly · memory generator panel · voice panel · force ending · perception tuning panel · narrative memory panel |
 
 ## Layers
 
@@ -89,7 +91,8 @@ reopen onto the plains, with the entity in front of you.
 | Voice memory across restarts | `PersistentMemory` in `tools/voice_director/session_log.py`, plus the `MemoryStore` `voice/*` namespaces. |
 | Memories from descriptions | `MemorySystem.load_spec(json)` validates (`MemorySpecValidator` against `MemorySchema`), builds (`MemoryWorldBuilder`) and registers a `MemoryWorld`; the landscape painting becomes its entrance. Text → JSON comes from a `MemoryGenerator` (`HeuristicMemoryGenerator` offline, `LlmMemoryGenerator` via `tools/memory_proxy`). See `docs/MEMORY_SYSTEM.md`. |
 | New memory object / behaviour / instability effect | `MemoryObjectLibrary` + `MemorySchema.OBJECT_KINDS`; `MemoryBehavior.create()`; subclass `MemoryInstabilityEffect` and add it in `MemoryWorldBuilder._build_instability()`. |
-| Persistence | `MemoryStore` (autoload) keeps `user://memories.json` across sessions: session count, events, per-agent namespaces (`remember/recall`) and generated specs. |
+| Persistence | `MemoryStore` (autoload) keeps `user://memories.json` (schema v2, `NarrativeSchema`) across sessions: the legacy events and per-agent namespaces (`remember/recall`), and the narrative history (`NarrativeHistory`). Record something with `MemoryStore.narrative(kind, data, key)`: add the kind to `NarrativeSchema.KINDS`, and pass a key if the event can arrive twice. Writes are atomic, with a backup and recovery. |
+| Cross-playthrough effects | Progression stages: `config/narrative_progression.tres`. A new fragment type: `FragmentExtractor.extract` + `ContaminationPlanner.plan`. A new bedroom trace: `RoomContamination.apply`. What a voice may remember: `NarrativeRecall.candidates` (+ a slot in each persona's `history_lines`). See `docs/NARRATIVE_SYSTEM.md`. |
 | Staged perception effect | Add a family to `PerceptionProfile.FAMILIES` + its range in `config/perception_profile.tres`, a `psy_fx_<family>` global in `project.godot`, then read it in a shader (room surfaces: `psy_room.gdshaderinc`). |
 | Memory deterioration stage / channel | Edit the `stages` table in `config/memory_instability_default.tres` (`MemoryDecayStage` keyframes); add a channel to `MemoryInstabilityProfile.CHANNELS` and read it with `instability.channel(id)` in an effect. |
 | Room fragment in memories | Any ProcProp in the Victorian room is captured by `RoomBlueprint`; give it a threshold in `RoomMergeEffect.ORDER` (and a line in `MESSAGES`). |
@@ -107,6 +110,19 @@ phone ─▶ InGameTelephonyBridge ─▶ PhoneMemoryHandoff ─▶ MemoryGenera
 ```
 
 Voices are independent agents in the voice director. Each one is registered in AgentRelay with its own token, and they talk over the relay. The game only sends events and plays the lines back. It holds no credentials and runs without any backend. The voices never change game state. `GameState.player_interacted` is the only new signal, and it is emitted by `Interactable`.
+
+## Persistent narrative memory (Milestone 5)
+
+```
+GameState · MemorySystem · telephone · voices ─▶ MemoryStore.narrative() ─▶ NarrativeHistory ─▶ user://memories.json
+MemoryStore.current_stage() (NarrativeProgression, fixed per playthrough)
+  ├─▶ MemorySystem.load_spec: validate ─▶ ContaminationPlanner (fragments of other playthroughs) ─▶ re-validate ─▶ build
+  ├─▶ VictorianRoom/RoomContamination: rare traces (object, painting, sound, text)
+  └─▶ VoiceSystem.session_context().narrative (NarrativeRecall, per voice) ─▶ director prompts (rare) │ offline/mock history_lines
+Esc → Forget ─▶ MemoryStore.erase_narrative() ─▶ director POST /v1/forget
+```
+
+The visible game restarts on every launch, and GameState is never restored from the history. Only memories, voices and the bedroom read it. Nothing reads it to change blinking, the entity or decay.
 
 ## Generated memories (Milestone 2)
 
@@ -166,6 +182,17 @@ tests/memory_test.gd             memory system: validation, fuzzing, exploration
 tests/voice_test.gd              voices: watch -> dialogue -> world event -> direct address -> phone -> memory
 tests/phone_test.gd              telephone: mock call, consent, real-phone flow (simulator), failures, blackout
 tests/perception_test.gd         M4: staged room effects, phone -> memory, deterioration stages, room merge, blink loop, comfort
+
+Milestone 5
+scripts/autoload/memory_store.gd          store v2: atomic writes, backup/recovery, migration, sessions, playthroughs, erase
+scripts/narrative/                        schema, history, progression + stage, fragment extractor, contamination planner,
+                                          room contamination, recall (voices), recorder (phone decisions, decay bands)
+config/narrative_progression.tres         progression stages
+scripts/ui/narrative_dev_panel.gd         F10
+tests/narrative_test.gd                   M5: store, recovery, migration, contamination, room traces, recall, erase
+tests/restart_e2e.gd + .sh                M5: real restarts against the mock director
+tests/run_all.sh                          every suite, with a summary (tests/results/<label>/)
+tools/voice_director/test_narrative.py    director: narrative context, prompts, mock lines, /v1/forget
 
 Milestone 4
 scripts/autoload/perception_settings.gd   visual comfort + dev tuning (user://settings.cfg)

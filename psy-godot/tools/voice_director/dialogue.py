@@ -41,6 +41,11 @@ class TurnRequest:
     session_context: dict = field(default_factory=dict)
     persistent: str = ""               # summary from PersistentMemory
     max_words: int = 32
+    # Milestone 5: this voice's own recollections of earlier playthroughs
+    # ([{id, text, slot, values}], chosen by the game) and whether this turn may
+    # let one of them show (decided per turn by the director, so it stays rare).
+    recollections: list = field(default_factory=list)
+    reference: bool = False
 
 
 class DialogueError(Exception):
@@ -94,6 +99,13 @@ def build_messages(req: TurnRequest) -> list[dict]:
             lines.append("What you know from before: " + " ".join(bits))
     if req.persistent:
         lines.append("Your own recollection: " + req.persistent)
+    if req.reference and (req.recollections or (req.session_context.get("narrative") or {}).get("patterns")):
+        half = [f"- {r.get('text', '')}" for r in req.recollections[:3] if r.get("text")]
+        half += [f"- {p}" for p in ((req.session_context.get("narrative") or {}).get("patterns") or [])[:2]]
+        lines.append("Half-remembered, from earlier nights (the listener does not know you remember):\n" + "\n".join(half)
+                     + "\nOnly if it fits, let ONE of these colour this line, obliquely and in your own way, as if "
+                       "you had always known it. Never announce that you remember, never list things, never "
+                       "explain. A wrong small detail is fine.")
     if req.events:
         lines.append("What has happened recently (oldest first):\n" + "\n".join(f"- {e.get('summary', e.get('kind'))}" for e in req.events[-8:]))
     if req.background:
@@ -260,8 +272,33 @@ class MockDialogue:
         self.rng = random.Random(seed)
         self.used: set = set()
 
+    def history_line(self, req: TurnRequest) -> dict | None:
+        """A scripted line referencing an earlier playthrough (persona
+        history_lines), or None. Used only on turns the director marked
+        `reference`, each recollection once."""
+        p = req.speaker
+        if not req.reference or not p.history_lines or req.phone:
+            return None
+        for r in req.recollections:
+            rid = str(r.get("id", ""))
+            if not rid or ("rec:" + rid) in self.used:
+                continue
+            pool = p.history_lines.get(str(r.get("slot", "")), [])
+            values = {k: str(v) for k, v in (r.get("values") or {}).items() if str(v)}
+            usable = [t for t in pool if all(("{" + k + "}") not in t or k in values for k in ("title", "object", "said", "count"))]
+            if not usable:
+                continue
+            self.used.add("rec:" + rid)
+            text = fill(self.rng.choice(usable), values)
+            return {"text": text[:1].upper() + text[1:], "to": "player", "delivery": p.delivery_default,
+                    "end": req.closing, "source": "mock", "recollection": rid}
+        return None
+
     def generate(self, req: TurnRequest) -> dict:
         p = req.speaker
+        remembered = self.history_line(req)
+        if remembered is not None:
+            return remembered
         values = dict(req.topic.get("data", {}) if isinstance(req.topic.get("data"), dict) else {})
         other = req.roster[req.reply_to].name if req.reply_to in req.roster else ""
         # Mid-sentence, "Shh, Tenant." reads better than "Shh, The Tenant."

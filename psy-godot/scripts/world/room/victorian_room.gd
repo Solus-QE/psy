@@ -14,6 +14,8 @@ var _drone: AudioStreamPlayer
 ## Someone else's: positioned, moving between hiding places (after the watch).
 var _other_breath: BreathWanderer
 var whispers: WhisperField
+## Traces of earlier playthroughs (Milestone 5): rare, rolled per playthrough.
+var contamination: RoomContamination
 
 
 func _ready() -> void:
@@ -26,6 +28,8 @@ func _ready() -> void:
 	whispers = WhisperField.new()
 	whispers.name = "Whispers"
 	add_child(whispers)
+	contamination = RoomContamination.new()
+	add_child(contamination)
 
 
 func _enter_tree() -> void:

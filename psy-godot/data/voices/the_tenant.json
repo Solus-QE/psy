@@ -34,7 +34,9 @@
 	},
 	"delivery_default": "mumble",
 	"tts": {
-		"breeze": {"instruction": "A tired, frightened middle-aged man with a rough, low voice, mumbling to himself, uneven breathing, sentences trailing off."},
+		"breeze": {
+			"instruction": "A tired, frightened middle-aged man with a rough, low voice, mumbling to himself, uneven breathing, sentences trailing off."
+		},
 		"voice": "Algenib",
 		"style": "a tired, frightened man mumbling to himself behind the listener, rough voice, uneven breathing, trailing off",
 		"lite_style": "an indistinct low mumble from the next room, barely articulated",
@@ -112,5 +114,34 @@
 		"No. No, that's not... <sigh>",
 		"Ask {other} where the last one went.",
 		"Listen. Listen to the walls instead."
-	]
+	],
+	"history_lines": {
+		"memory": [
+			"{title}... I've been there, I think. Or you told me. <sigh>",
+			"Don't go back to {title}. Don't, it's still there, it's still..."
+		],
+		"object": [
+			"That {object}, you touched it, didn't you, I heard you touch it..."
+		],
+		"echo": [
+			"The {object}. Why is it here. It shouldn't be here.",
+			"You brought the {object} back. You brought it back with you."
+		],
+		"said": [
+			"You said {said}... you said that last time too...",
+			"{said}. That's my room. That was my room."
+		],
+		"own_line": [
+			"I told you. I told you before. Nobody listens."
+		],
+		"arrived": [
+			"He got you last time. He got you and you woke up here anyway..."
+		],
+		"left": [
+			"{title} came apart, I heard it, through the walls..."
+		],
+		"count": [
+			"{count} blinks. That's how long you lasted. {count}."
+		]
+	}
 }

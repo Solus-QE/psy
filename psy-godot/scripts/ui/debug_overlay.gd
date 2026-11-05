@@ -63,5 +63,7 @@ func _process(_delta: float) -> void:
 			if merge:
 				lines.append("  room fragments %d / %d" % [merge.visible_count(), merge.fragments.size()])
 	lines.append("sessions (memory) %d" % MemoryStore.session_count())
+	lines.append("narrative  stage %s  score %.1f  records %d  %s" % [MemoryStore.current_stage().id, MemoryStore.progress_score(),
+			MemoryStore.history.size(), MemoryStore.playthrough_id])
 	lines.append("fps %d" % Engine.get_frames_per_second())
 	_label.text = "\n".join(lines)

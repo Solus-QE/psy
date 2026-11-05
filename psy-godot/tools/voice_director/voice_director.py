@@ -16,7 +16,8 @@ placeholder audio with subtitles.
 
 Endpoints (127.0.0.1:8766 by default; JSON unless noted):
     GET  /health                     modes, models, budgets, relay and TTS status
-    POST /v1/session                 {session_count, known_memories, previous_answers} -> roster
+    POST /v1/session                 {session_count, known_memories, previous_answers, narrative, forget_before} -> roster
+    POST /v1/forget                  delete session logs and persistent memory (player erased their history)
     POST /v1/events                  {kind, detail, data, importance}
     GET  /v1/stream?after=N&wait=S   long poll: {seq, items:[utterance|error|conversation]}
     POST /v1/conversations           {topic, participants, turns, background}
@@ -171,10 +172,11 @@ def build_director(args) -> Director:
         log.info("tts fallback: breeze %s", "ready" if ok else f"not reachable yet ({why}); checked again per line")
     if not tts.ok:
         log.info("tts: %s -> no audio (the game plays placeholder voices)", tts.why)
+    log_dir = Path(args.log_dir) if getattr(args, "log_dir", None) else HERE / ".sessions"
     persistent: PersistentMemory = PersistentMemory()
     if env("VOICE_PERSISTENT_MEMORY") == "json":
-        persistent = JsonFilePersistentMemory(HERE / ".sessions" / "persistent.json")
-    return Director(personas, relay, dialogue, tts, limits, log_dir=HERE / ".sessions", persistent=persistent,
+        persistent = JsonFilePersistentMemory(log_dir / "persistent.json")
+    return Director(personas, relay, dialogue, tts, limits, log_dir=log_dir, persistent=persistent,
                     seed=args.seed)
 
 
@@ -364,6 +366,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(200, {"ok": True, **d.call_reply(str(body.get("call_id", "")), str(body.get("text", "")))})
             elif path == "/v1/call/end":
                 self._send(200, {"ok": True, **d.call_end(str(body.get("call_id", "")))})
+            elif path == "/v1/forget":
+                self._send(200, {"ok": True, **d.forget()})
             elif path.startswith("/v1/phone/"):
                 self._phone_post(path, body)
             else:
@@ -421,6 +425,7 @@ def main(argv=None) -> int:
                         "(a phone paired with this computer places the call) (override VOICE_PHONE_PROVIDER)")
     p.add_argument("--voices", default=str(VOICES_DIR), help="persona directory")
     p.add_argument("--seed", type=int, default=None)
+    p.add_argument("--log-dir", default=None, help="session logs directory (default tools/voice_director/.sessions)")
     p.add_argument("--env-file", type=Path, action="append",
                    help="KEY=VALUE files (default: tools/voice_director/.env, then tools/memory_proxy/.env)")
     p.add_argument("-v", "--verbose", action="store_true")

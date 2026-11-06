@@ -751,6 +751,32 @@ class HttpApiTest(unittest.TestCase):
         s, lg = self.call("GET", "/v1/log?n=50")
         self.assertTrue(any(rec["type"] == "call_end" for rec in lg["records"]))
 
+    def test_streamed_audio_is_valid_http11_chunked(self):
+        # Chunked framing in an HTTP/1.0 reply reached the hosted game through
+        # the Cloudflare tunnel as raw bytes: the chunk sizes played as static.
+        import socket
+        from tts import TtsJob
+        job = TtsJob("u1-abc", status="ready", chunks=[b"\x01\x00" * 300, b"\x02\x00" * 7])
+        with self.d.tts._lock:
+            self.d.tts.jobs["u1-abc"] = job
+        s = socket.create_connection(self.server.server_address, timeout=5)
+        s.sendall(b"GET /v1/audio/u1-abc?stream=1 HTTP/1.1\r\nHost: x\r\n\r\n")
+        raw = b""
+        while chunk := s.recv(65536):
+            raw += chunk  # the server closes the connection after the stream
+        s.close()
+        head, _, body = raw.partition(b"\r\n\r\n")
+        self.assertTrue(head.startswith(b"HTTP/1.1 200"), head[:40])
+        self.assertIn(b"transfer-encoding: chunked", head.lower())
+        pcm, rest = b"", body
+        while True:
+            size, _, rest = rest.partition(b"\r\n")
+            n = int(size, 16)
+            if n == 0:
+                break
+            pcm, rest = pcm + rest[:n], rest[n + 2:]
+        self.assertEqual(pcm, job.pcm())
+
     def test_errors(self):
         self.assertEqual(self.call("POST", "/v1/events", {"kind": "NOT OK"})[0], 400)
         self.assertEqual(self.call("POST", "/v1/events", raw=b"{nope")[0], 400)

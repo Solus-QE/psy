@@ -333,9 +333,16 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             return
         if stream and job.status in ("pending", "running", "ready"):
+            # Chunked framing only exists in HTTP/1.1. Sent in an HTTP/1.0
+            # reply, proxies (the Cloudflare tunnel) pass the chunk-size lines
+            # through as audio: static. One connection per stream, so the
+            # other endpoints keep their HTTP/1.0 behaviour.
+            self.protocol_version = "HTTP/1.1"
+            self.close_connection = True
             self.send_response(200)
             self.send_header("Content-Type", "audio/l16; rate=24000; channels=1")
             self.send_header("Transfer-Encoding", "chunked")
+            self.send_header("Connection", "close")
             self.end_headers()
             try:
                 for chunk in tts.iter_chunks(job, AUDIO_WAIT):

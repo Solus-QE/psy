@@ -23,7 +23,7 @@ func _init(p_url: String = "") -> void:
 
 static func default_url() -> String:
 	var env := OS.get_environment(ENV_URL)
-	return env if env != "" else DEFAULT_URL
+	return env if env != "" else ServiceEndpoints.memory_url(DEFAULT_URL)
 
 
 func name() -> String:
@@ -45,7 +45,9 @@ func generate(description: String, host: Node) -> Dictionary:
 	http.process_mode = Node.PROCESS_MODE_ALWAYS
 	host.add_child(http)
 	var body := JSON.stringify({"description": description.left(MAX_DESCRIPTION), "schema_version": MemorySchema.VERSION})
-	var err := http.request(url, PackedStringArray(["Content-Type: application/json"]), HTTPClient.METHOD_POST, body)
+	var headers := PackedStringArray(["Content-Type: application/json"])
+	headers.append_array(ServiceEndpoints.auth_headers())
+	var err := http.request(url, headers, HTTPClient.METHOD_POST, body)
 	if err != OK:
 		http.queue_free()
 		return fail.call("Could not start the request to %s (error %d)." % [url, err])

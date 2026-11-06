@@ -1,0 +1,10 @@
+# ~/.cloudflared/psy.yml (setup.sh writes it). Only the two game services are
+# reachable through the tunnel; everything else on this computer is not.
+tunnel: TUNNEL_ID
+credentials-file: /home/USER/.cloudflared/TUNNEL_ID.json
+ingress:
+  - hostname: psy-voice.cesure.xyz
+    service: http://127.0.0.1:8766
+  - hostname: psy-memory.cesure.xyz
+    service: http://127.0.0.1:8765
+  - service: http_status:404

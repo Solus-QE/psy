@@ -76,7 +76,7 @@ func _proxy_alive() -> bool:
 	var http := HTTPRequest.new()
 	http.timeout = 1.5
 	add_child(http)
-	if http.request(health) != OK:
+	if http.request(health, ServiceEndpoints.auth_headers()) != OK:
 		http.queue_free()
 		return false
 	var reply: Array = await http.request_completed

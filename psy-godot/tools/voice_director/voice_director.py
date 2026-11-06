@@ -101,6 +101,9 @@ DEFAULTS = {
     "VOICE_MAX_TURNS": "6",
     "VOICE_MAX_LINE_CHARS": "200",
     "VOICE_PERSISTENT_MEMORY": "none",
+    "VOICE_LEASE_SECONDS": "0",
+    "VOICE_DAILY_LLM_CAP": "0",
+    "VOICE_DAILY_TTS_CHARS": "0",
 }
 
 
@@ -121,6 +124,8 @@ def build_director(args) -> Director:
         max_concurrent_llm=env_int("VOICE_MAX_CONCURRENT_LLM"), max_turns=env_int("VOICE_MAX_TURNS"),
         llm_rpm=env_int("VOICE_LLM_RPM"), llm_session_cap=env_int("VOICE_LLM_SESSION_CAP"),
         max_line_chars=env_int("VOICE_MAX_LINE_CHARS"),
+        lease_seconds=float(env_int("VOICE_LEASE_SECONDS")), llm_daily_cap=env_int("VOICE_DAILY_LLM_CAP"),
+        tts_daily_chars=env_int("VOICE_DAILY_TTS_CHARS"),
     )
     # Relay
     relay_mode = "memory" if args.mock else (args.relay or env("VOICE_RELAY_MODE"))
@@ -176,8 +181,9 @@ def build_director(args) -> Director:
     persistent: PersistentMemory = PersistentMemory()
     if env("VOICE_PERSISTENT_MEMORY") == "json":
         persistent = JsonFilePersistentMemory(log_dir / "persistent.json")
+    state_dir = Path(args.state_dir) if getattr(args, "state_dir", None) else HERE / ".state"
     return Director(personas, relay, dialogue, tts, limits, log_dir=log_dir, persistent=persistent,
-                    seed=args.seed)
+                    seed=args.seed, state_dir=state_dir)
 
 
 def build_breeze():
@@ -265,10 +271,27 @@ class Handler(BaseHTTPRequestHandler):
             return None
         return v
 
+    # Game endpoints guarded by the hosting lease (one game at a time). /health,
+    # audio (random ids) and the phone are not.
+    LEASED = ("/v1/session", "/v1/events", "/v1/stream", "/v1/conversations", "/v1/stop", "/v1/silence",
+              "/v1/address", "/v1/call/start", "/v1/call/reply", "/v1/call/end", "/v1/forget")
+
+    def _leased(self, path: str) -> bool:
+        """False (and a 409 sent) if another game holds the voices."""
+        if path not in self.LEASED:
+            return True
+        client = str(self.headers.get("X-Psy-Client", ""))[:64]
+        if self.director.lease(client, claim=path == "/v1/session"):
+            return True
+        self._send(409, {"ok": False, "error": "the voices are with another listener", "code": "busy"})
+        return False
+
     def do_GET(self):
         url = urllib.parse.urlsplit(self.path)
         q = dict(urllib.parse.parse_qsl(url.query))
         d = self.director
+        if not self._leased(url.path.rstrip("/")):
+            return
         try:
             if url.path == "/health":
                 self._send(200, {**d.health(), "phone": self.phone.health() if self.phone else
@@ -285,6 +308,7 @@ class Handler(BaseHTTPRequestHandler):
                 after = int(q.get("after", "0") or 0)
                 wait = float(q.get("wait", "0") or 0)
                 self._send(200, {"ok": True, **d.stream(after, wait)})
+                d.lease(str(self.headers.get("X-Psy-Client", ""))[:64])  # renew after the long poll
             elif url.path == "/v1/log":
                 self._send(200, {"ok": True, "session_id": d.session.session_id,
                                  "records": d.session.tail(min(400, int(q.get("n", "100") or 100)))})
@@ -338,6 +362,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = urllib.parse.urlsplit(self.path).path.rstrip("/")
+        if not self._leased(path):
+            return
         body = self._body()
         if body is None:
             return
@@ -426,6 +452,7 @@ def main(argv=None) -> int:
     p.add_argument("--voices", default=str(VOICES_DIR), help="persona directory")
     p.add_argument("--seed", type=int, default=None)
     p.add_argument("--log-dir", default=None, help="session logs directory (default tools/voice_director/.sessions)")
+    p.add_argument("--state-dir", default=None, help="daily usage counters (default tools/voice_director/.state)")
     p.add_argument("--env-file", type=Path, action="append",
                    help="KEY=VALUE files (default: tools/voice_director/.env, then tools/memory_proxy/.env)")
     p.add_argument("-v", "--verbose", action="store_true")

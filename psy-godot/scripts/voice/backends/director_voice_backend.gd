@@ -22,6 +22,9 @@ var last_error: String = ""
 var _seq: int = 0
 var _running: bool = false
 var _session_id: String = ""
+## Identifies this game to a shared (hosted) director: only one game at a time
+## holds the voices; another one is told "busy" (409) and stays offline.
+var client_id: String = Crypto.new().generate_random_bytes(8).hex_encode()
 
 
 func _init(url: String = "") -> void:
@@ -49,7 +52,8 @@ func request(method: int, path: String, body: Variant = null, timeout: float = -
 	http.body_size_limit = max_bytes
 	http.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(http)
-	var headers := PackedStringArray(["Content-Type: application/json"])
+	var headers := PackedStringArray(["Content-Type: application/json", "X-Psy-Client: " + client_id])
+	headers.append_array(ServiceEndpoints.auth_headers())
 	var payload := JSON.stringify(body) if body != null else ""
 	var err := http.request(base_url + path, headers, method, payload)
 	if err != OK:
@@ -72,8 +76,13 @@ func request(method: int, path: String, body: Variant = null, timeout: float = -
 		if parsed is Dictionary:
 			data = parsed
 	var ok := code >= 200 and code < 300 and (data.is_empty() or bool(data.get("ok", true)))
-	return {"ok": ok, "code": code, "data": data, "body": bytes, "headers": reply[2],
-		"error": "" if ok else str(data.get("error", "HTTP %d" % code)).left(300)}
+	var error := "" if ok else str(data.get("error", "HTTP %d" % code)).left(300)
+	if code == 409:
+		error = "the voices are with another listener (offline voices until they are free)"
+	elif code == 401 or code == 403:
+		error = "not signed in to the voices (pause menu: Connect)" if ServiceEndpoints.remote_mode() == "desktop" \
+				else "not allowed (HTTP %d)" % code
+	return {"ok": ok, "code": code, "data": data, "body": bytes, "headers": reply[2], "error": error}
 
 
 func probe() -> bool:

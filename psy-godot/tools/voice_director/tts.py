@@ -412,6 +412,7 @@ class TtsService:
         self.streaming = streaming and provider.supports_streaming
         self.jobs: OrderedDict[str, TtsJob] = OrderedDict()
         self.chars_used = 0
+        self.daily = None  # DailyBudget (hosting): a ceiling per calendar day
         self.requests = 0
         self.errors = 0
         self.last_error = ""
@@ -462,6 +463,8 @@ class TtsService:
                 return False, "TTS rate limit"
             if self.chars_used + chars > self.session_char_cap:
                 return False, "TTS session character cap"
+            if self.daily is not None and not self.daily.allow("tts_chars", chars):
+                return False, "TTS daily character cap"
             self._times.append(now)
             self.chars_used += chars
             self.requests += 1

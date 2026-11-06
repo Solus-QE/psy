@@ -57,7 +57,9 @@ func _ready() -> void:
 	config = load(CONFIG_PATH) as VoiceConfig
 	if config == null:
 		config = VoiceConfig.new()
-	director_url = config.director_url
+	# A linked desktop build talks to the hosted site (ServiceEndpoints).
+	# The environment and --voice-url still win.
+	director_url = ServiceEndpoints.voice_url(config.director_url)
 	if OS.get_environment(ENV_URL) != "":
 		director_url = OS.get_environment(ENV_URL)
 	var explicit_url := false
@@ -170,6 +172,19 @@ func connect_director(url: String = "") -> bool:
 		_use(director)
 		return true
 	return false
+
+
+## Switch to another director (the hosted site after Connect, or back to the
+## local one after Disconnect): offline voices until it answers.
+func use_director_url(url: String) -> void:
+	if url.rstrip("/") == director_url.rstrip("/"):
+		return
+	disconnect_director()
+	director_url = url
+	director.base_url = url.rstrip("/")
+	session_log.add("system", "Voice director: %s" % ("the hosted site" if ServiceEndpoints.remote_mode() == "desktop" else url))
+	if allow_director:
+		connect_director()
 
 
 func disconnect_director() -> void:

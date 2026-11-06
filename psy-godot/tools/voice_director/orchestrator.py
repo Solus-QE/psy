@@ -22,6 +22,7 @@ import itertools
 import logging
 import random
 import re
+import sys
 import threading
 import time
 import uuid
@@ -33,6 +34,9 @@ from dialogue import DialogueError, MockDialogue, TurnRequest
 from personas import Persona, sanitize_line, strip_tags
 from relay import CH_VOICES, CH_WORLD, WORLD_AGENT, MemoryRelay, RelayBus, RelayError, RelayMessage
 from session_log import PersistentMemory, SessionLog
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "memory_proxy"))
+from memory_proxy import DailyBudget  # noqa: E402
 
 log = logging.getLogger("voice_director")
 
@@ -75,6 +79,11 @@ class Limits:
     turn_gap: float = 1.0
     chars_per_second: float = 15.0
     poll_interval: float = 0.3
+    # Hosting: one game at a time holds the voices (0 = no lease), and daily
+    # ceilings that survive restarts (0 = unlimited).
+    lease_seconds: float = 0.0
+    llm_daily_cap: int = 0
+    tts_daily_chars: int = 0
 
 
 @dataclass
@@ -139,7 +148,8 @@ class AgentWorker:
 class Director:
     def __init__(self, personas: dict[str, Persona], relay: RelayBus, dialogue, tts=None,
                  limits: Limits | None = None, log_dir: Path | None = None,
-                 persistent: PersistentMemory | None = None, seed: int | None = None, mock: MockDialogue | None = None):
+                 persistent: PersistentMemory | None = None, seed: int | None = None, mock: MockDialogue | None = None,
+                 state_dir: Path | None = None):
         self.personas = personas
         self.relay = relay
         self.primary = dialogue
@@ -178,6 +188,12 @@ class Director:
         self._utt_counter = itertools.count(1)
         self._conv_counter = itertools.count(1)
         self._forgotten_at = 0.0
+        self.budget = DailyBudget(Path(state_dir) / "usage.json" if state_dir else None,
+                                  {"llm": self.limits.llm_daily_cap, "tts_chars": self.limits.tts_daily_chars})
+        if tts is not None and self.limits.tts_daily_chars > 0:
+            tts.daily = self.budget
+        self._lease_owner: str | None = None
+        self._lease_seen = 0.0
 
     # --- Lifecycle --------------------------------------------------------------------
     def _new_session_id(self) -> str:
@@ -535,6 +551,8 @@ class Director:
             self._llm_times = [t for t in self._llm_times if now - t < 60]
             if len(self._llm_times) >= self.limits.llm_rpm:
                 return False, "model rate limit"
+            if not self.budget.allow("llm"):
+                return False, "daily model-call cap reached"
             self._llm_times.append(now)
             self.llm_calls += 1
             return True, ""
@@ -835,6 +853,26 @@ class Director:
                 w.persistent = ""
                 w.recollections = []
         return {"deleted_logs": n}
+
+    def lease(self, client: str, claim: bool = False) -> bool:
+        """Hosting: only one game at a time holds the voices. The holder is the
+        client that last started a session; it keeps the lease while it polls
+        (any request renews it) and loses it after `lease_seconds` of silence.
+        Another client can take it (claim=True, /v1/session) only once it is
+        free. With lease_seconds 0 every client is allowed (local play)."""
+        if self.limits.lease_seconds <= 0:
+            return True
+        now = time.monotonic()
+        with self.lock:
+            free = self._lease_owner is None or now - self._lease_seen > self.limits.lease_seconds
+            if self._lease_owner == client and not free:
+                self._lease_seen = now
+                return True
+            if free and claim:
+                self._lease_owner = client
+                self._lease_seen = now
+                return True
+            return False
 
     def _push(self, item: dict) -> None:
         with self.cond:

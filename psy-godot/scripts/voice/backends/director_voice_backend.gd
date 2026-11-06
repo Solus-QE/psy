@@ -52,8 +52,8 @@ func request(method: int, path: String, body: Variant = null, timeout: float = -
 	http.body_size_limit = max_bytes
 	http.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(http)
-	var headers := PackedStringArray(["Content-Type: application/json", "X-Psy-Client: " + client_id])
-	headers.append_array(ServiceEndpoints.auth_headers())
+	var headers := PackedStringArray(["Content-Type: application/json"])
+	headers.append_array(_client_headers())
 	var payload := JSON.stringify(body) if body != null else ""
 	var err := http.request(base_url + path, headers, method, payload)
 	if err != OK:
@@ -83,6 +83,13 @@ func request(method: int, path: String, body: Variant = null, timeout: float = -
 		error = "not signed in to the voices (pause menu: Connect)" if ServiceEndpoints.remote_mode() == "desktop" \
 				else "not allowed (HTTP %d)" % code
 	return {"ok": ok, "code": code, "data": data, "body": bytes, "headers": reply[2], "error": error}
+
+
+## Who this game is (X-Psy-Client) and, when linked, the desktop token.
+func _client_headers() -> PackedStringArray:
+	var h := PackedStringArray(["X-Psy-Client: " + client_id])
+	h.append_array(ServiceEndpoints.auth_headers())
+	return h
 
 
 func probe() -> bool:
@@ -233,12 +240,16 @@ func fetch_audio(u: VoiceUtterance) -> Dictionary:
 	var wait := config.audio_wait_limit if config else 7.0
 	var tts: Dictionary = health.get("tts", {})
 	if (config == null or config.use_streaming_audio) and bool(tts.get("streaming", false)):
+		var started := Time.get_ticks_msec()
 		var streamer := VoiceAudioStreamer.new()
 		add_child(streamer)
-		if await streamer.open(base_url + "/v1/audio/%s?stream=1" % u.id.uri_encode(), wait):
+		if await streamer.open(base_url + "/v1/audio/%s?stream=1" % u.id.uri_encode(), wait, _client_headers()):
 			return {"stream": streamer.generator, "streamer": streamer, "info": "stream"}
 		streamer.queue_free()
-		return {}
+		# Streaming failed: try the whole file with the time that is left.
+		wait -= (Time.get_ticks_msec() - started) / 1000.0
+		if wait < 0.5:
+			return {}
 	var r := await request(HTTPClient.METHOD_GET, "/v1/audio/%s" % u.id.uri_encode(), null, wait, MAX_AUDIO)
 	if r.code != 200 or r.body.is_empty():
 		return {}

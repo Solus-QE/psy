@@ -16,6 +16,7 @@ var failed: bool = false
 var frames_pushed: int = 0
 var _client := HTTPClient.new()
 var _path: String = ""
+var _headers := PackedStringArray()
 var _state: int = 0 # 0 connecting, 1 requesting, 2 reading, 3 done
 var _pending := PackedVector2Array()
 var _odd_byte := PackedByteArray()
@@ -29,15 +30,21 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 
 
-func open(url: String, wait: float) -> bool:
+## `url`: http:// (local director) or https:// (the hosted site, which also
+## needs `headers`: the desktop link token).
+func open(url: String, wait: float, headers: PackedStringArray = PackedStringArray()) -> bool:
 	generator = AudioStreamGenerator.new()
 	generator.mix_rate = RATE
 	generator.buffer_length = 2.0
-	var parts := url.trim_prefix("http://").split("/", true, 1)
+	_headers = headers
+	var tls := url.begins_with("https://")
+	if not tls and not url.begins_with("http://"):
+		return false
+	var parts := url.trim_prefix("https://").trim_prefix("http://").split("/", true, 1)
 	var hostport := parts[0].split(":")
 	_path = "/" + (parts[1] if parts.size() > 1 else "")
-	var port := int(hostport[1]) if hostport.size() > 1 else 80
-	if not url.begins_with("http://") or _client.connect_to_host(hostport[0], port) != OK:
+	var port := int(hostport[1]) if hostport.size() > 1 else (443 if tls else 80)
+	if _client.connect_to_host(hostport[0], port, TLSOptions.client() if tls else null) != OK:
 		return false
 	_deadline = Time.get_ticks_msec() + int(wait * 1000.0)
 	var ok: bool = await first_data
@@ -84,7 +91,7 @@ func _poll_http() -> void:
 	match status:
 		HTTPClient.STATUS_CONNECTED:
 			if _state == 0:
-				_client.request(HTTPClient.METHOD_GET, _path, PackedStringArray())
+				_client.request(HTTPClient.METHOD_GET, _path, _headers)
 				_state = 1
 			elif _state == 1 and _client.has_response():
 				_end(false) # a response without a body (204: no audio for this line)

@@ -1,0 +1,89 @@
+# Branch flow: work is pushed to `test`, then merged into `main` through a pull request.
+#   push to test   tests only (the PR into main shows this result for the same commit)
+#   push to main   tests, then build and publish secret.cesure.xyz
+# Publishing needs two repository secrets (Settings -> Secrets and variables -> Actions):
+#   CLOUDFLARE_API_TOKEN   a Cloudflare token limited to Workers (see docs/HOSTING.md, step 6)
+#   CLOUDFLARE_ACCOUNT_ID  the Cloudflare account id
+# Without them main still runs the tests, and skips the publish.
+name: Test and deploy psy
+
+on:
+  push:
+    branches: [main, test]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  # a newer push to test replaces a running test; a publish on main always finishes
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  ci:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: psy-godot
+    env:
+      GODOT_VERSION: "4.7.2"
+      HAS_CLOUDFLARE: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: psy-godot/hosting/worker/package-lock.json
+
+      - name: Cache Godot and export templates
+        uses: actions/cache@v4
+        with:
+          path: ~/godot
+          key: godot-${{ env.GODOT_VERSION }}-linux-windows-macos-v2
+
+      - name: Install Godot ${{ env.GODOT_VERSION }}
+        run: |
+          if [ ! -x ~/godot/godot ]; then
+            mkdir -p ~/godot/tpl && cd ~/godot
+            base="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable"
+            curl -sSfLo g.zip "$base/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+            unzip -q g.zip && mv "Godot_v${GODOT_VERSION}-stable_linux.x86_64" godot && rm g.zip
+            curl -sSfLo t.tpz "$base/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+            unzip -q -j t.tpz templates/version.txt templates/linux_release.x86_64 \
+              templates/windows_release_x86_64.exe templates/windows_release_x86_64_console.exe \
+              templates/macos.zip -d tpl
+            rm t.tpz
+          fi
+          dest="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+          mkdir -p "$dest" && cp ~/godot/tpl/* "$dest/"
+          echo "GODOT=$HOME/godot/godot" >> "$GITHUB_ENV"
+
+      - name: Import
+        run: $GODOT --headless --path . --import
+
+      - name: Tests (services)
+        run: |
+          python -m unittest discover -s tools/memory_proxy -p "test_*.py"
+          python -m unittest discover -s tools/voice_director -p "test_*.py"
+
+      - name: Tests (game)
+        run: |
+          for s in smoke memory voice phone perception narrative; do
+            echo "::group::$s"; $GODOT --headless --path . -- "--$s-test" || exit 1; echo "::endgroup::"
+          done
+
+      - name: Worker
+        working-directory: psy-godot/hosting/worker
+        run: npm ci && npm test
+
+      - name: Build and publish
+        if: github.ref == 'refs/heads/main' && env.HAS_CLOUDFLARE == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: tools/hosting/deploy.sh --skip-tests

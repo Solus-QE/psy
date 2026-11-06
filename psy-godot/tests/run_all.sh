@@ -13,6 +13,12 @@ cd "$(dirname "$0")/.."
 LABEL="${1:-latest}"
 GODOT="${GODOT:-godot}"
 PY="${PYTHON:-python3}"
+# Keep the suites offline even when the hosted services (tools/hosting/psy-services.sh)
+# are running on their default ports: nothing listens on port 1, so the game uses its
+# offline voices and memories (no API spend, and it never takes the voices away from a
+# player). restart_e2e passes --voice-url to its own mock director.
+export PSY_VOICE_DIRECTOR_URL="http://127.0.0.1:1"
+export PSY_MEMORY_PROXY_URL="http://127.0.0.1:1"
 OUT="tests/results/$LABEL"
 mkdir -p "$OUT"
 : > "$OUT/summary.txt"

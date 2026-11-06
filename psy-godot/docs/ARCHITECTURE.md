@@ -16,6 +16,7 @@ visible (geometry, materials, sky, audio) is procedural.
 - **Perception / deterioration / merging test (M4):** `godot --headless --path . -- --perception-test` (add `--screenshots=/abs/dir` in a window). Full guide: [`docs/PERCEPTION_SYSTEM.md`](PERCEPTION_SYSTEM.md)
 - **Perception tuning in-game:** F9 (debug builds). Visual comfort options: Esc menu.
 - **Narrative memory test (M5):** `godot --headless --path . -- --narrative-test`; real restarts: `tests/restart_e2e.sh`; everything: `tests/run_all.sh [label]`. Full guide: [`docs/NARRATIVE_SYSTEM.md`](NARRATIVE_SYSTEM.md)
+- **Hosting (invite-only downloads + your AI through Cloudflare):** [`docs/HOSTING.md`](HOSTING.md). Exported builds: `export_presets.cfg` (Linux, Windows); publish with `tools/hosting/deploy.sh`.
 - **Narrative history in-game:** F10 (debug builds). Erase it: Esc → *Forget everything that happened here...*
 
 ## Controls

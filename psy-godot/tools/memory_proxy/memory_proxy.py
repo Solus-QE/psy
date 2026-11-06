@@ -159,6 +159,10 @@ class Config:
     schema: dict = field(default_factory=dict)
     chat_model: str = ""
     chat_rpm: int = DEFAULT_CHAT_RPM
+    # Hosting: daily ceilings (0 = unlimited), counted in state_dir/usage.json.
+    daily_memory_cap: int = 0
+    daily_chat_cap: int = 0
+    state_dir: str = ""
 
     @staticmethod
     def from_env(mock: bool = False, model: str | None = None) -> "Config":
@@ -173,6 +177,9 @@ class Config:
             schema=load_schema(),
             chat_model=os.environ.get("VOICE_LLM_MODEL", ""),
             chat_rpm=int(os.environ.get("VOICE_CHAT_RPM", str(DEFAULT_CHAT_RPM)) or DEFAULT_CHAT_RPM),
+            daily_memory_cap=int(os.environ.get("MEMORY_DAILY_CAP", "0") or 0),
+            daily_chat_cap=int(os.environ.get("MEMORY_DAILY_CHAT_CAP", "0") or 0),
+            state_dir=os.environ.get("MEMORY_STATE_DIR", ""),
         )
 
     def dialogue_model(self) -> str:
@@ -385,6 +392,65 @@ def mock_spec(description: str) -> tuple[dict, str]:
     return spec, f"mock:{name}"
 
 
+# --- Daily budget (hosting) ---------------------------------------------------------
+
+class DailyBudget:
+    """Usage per local calendar day, kept in a small JSON file so a cap survives
+    restarts. Shared by the memory proxy and the voice director. A cap of 0
+    means unlimited; without a path the count lives in memory only."""
+
+    def __init__(self, path: "Path | str | None", caps: dict):
+        self.path = Path(path) if path else None
+        self.caps = {k: int(v) for k, v in caps.items()}
+        self._lock = threading.Lock()
+        self._day = ""
+        self._used: dict = {}
+        self._load()
+
+    @staticmethod
+    def today() -> str:
+        return time.strftime("%Y-%m-%d")
+
+    def _load(self) -> None:
+        self._day, self._used = self.today(), {}
+        if self.path and self.path.exists():
+            try:
+                d = json.loads(self.path.read_text(encoding="utf-8"))
+                if isinstance(d, dict) and d.get("day") == self._day and isinstance(d.get("used"), dict):
+                    self._used = {str(k): int(v) for k, v in d["used"].items() if isinstance(v, (int, float))}
+            except (OSError, ValueError):
+                pass
+
+    def _save(self) -> None:
+        if not self.path:
+            return
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self.path.with_suffix(".tmp")
+            tmp.write_text(json.dumps({"day": self._day, "used": self._used}), encoding="utf-8")
+            os.replace(tmp, self.path)
+        except OSError:
+            pass
+
+    def allow(self, key: str, amount: int = 1) -> bool:
+        """Count `amount` against today's cap for `key`; False (and nothing
+        counted) if it would go over."""
+        with self._lock:
+            if self._day != self.today():
+                self._day, self._used = self.today(), {}
+            cap = self.caps.get(key, 0)
+            used = self._used.get(key, 0)
+            if cap > 0 and used + amount > cap:
+                return False
+            self._used[key] = used + amount
+            self._save()
+            return True
+
+    def status(self) -> dict:
+        with self._lock:
+            return {"day": self._day, "used": dict(self._used), "caps": dict(self.caps)}
+
+
 # --- Voice dialogue (/v1/chat) ------------------------------------------------------
 
 class RateLimiter:
@@ -458,6 +524,7 @@ class Handler(BaseHTTPRequestHandler):
     server_version = "psy-memory-proxy/1"
     cfg: Config  # set on the subclass created by make_server()
     chat_limiter: "RateLimiter"
+    budget: "DailyBudget"
 
     def log_message(self, fmt: str, *args) -> None:  # never log bodies or headers
         log.info("%s %s", self.address_string(), fmt % args)
@@ -507,6 +574,9 @@ class Handler(BaseHTTPRequestHandler):
             self._send(400, {"ok": False, "error": "'description' must be a non-empty string"})
             return
         description = description.strip()[:MAX_DESCRIPTION]
+        if not self.cfg.mock and not self.budget.allow("memory"):
+            self._send(429, {"ok": False, "error": "daily memory limit reached; the game uses its offline generator"})
+            return
         try:
             spec, model = mock_spec(description) if self.cfg.mock else generate_spec(self.cfg, description)
         except ProxyError as e:
@@ -533,6 +603,9 @@ class Handler(BaseHTTPRequestHandler):
         if not self.chat_limiter.allow():
             self._send(429, {"ok": False, "error": "chat rate limit reached; try again shortly"})
             return
+        if not self.budget.allow("chat"):
+            self._send(429, {"ok": False, "error": "daily chat limit reached"})
+            return
         try:
             max_tokens = int(req.get("max_tokens", 120))
             temperature = float(req.get("temperature", 0.9))
@@ -553,7 +626,9 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def make_server(cfg: Config, host: str = "127.0.0.1", port: int = 8765) -> ThreadingHTTPServer:
-    handler = type("BoundHandler", (Handler,), {"cfg": cfg, "chat_limiter": RateLimiter(cfg.chat_rpm)})
+    usage = Path(cfg.state_dir) / "usage.json" if cfg.state_dir else None
+    budget = DailyBudget(usage, {"memory": cfg.daily_memory_cap, "chat": cfg.daily_chat_cap})
+    handler = type("BoundHandler", (Handler,), {"cfg": cfg, "chat_limiter": RateLimiter(cfg.chat_rpm), "budget": budget})
     return ThreadingHTTPServer((host, port), handler)
 
 

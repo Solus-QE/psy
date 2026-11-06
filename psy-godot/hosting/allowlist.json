@@ -1,0 +1,13 @@
+{
+	"_comment": "The only service endpoints reachable from outside. Used by the Cloudflare Worker (desktop game API, /dapi/*). /v1/log (player descriptions) and /v1/phone/sim_say (test hook) are deliberately absent. Real calls (/v1/phone/*) only ring PHONE_ALLOWED_NUMBERS and are off unless VOICE_PHONE is set in tools/hosting/hosting.env.",
+	"voice": {
+		"GET": ["^/health$", "^/v1/stream$", "^/v1/audio/[A-Za-z0-9_-]{1,64}$", "^/v1/phone$", "^/v1/phone/pc-[a-f0-9]{1,32}$"],
+		"POST": ["^/v1/session$", "^/v1/events$", "^/v1/conversations$", "^/v1/stop$", "^/v1/silence$", "^/v1/address$",
+			"^/v1/call/start$", "^/v1/call/reply$", "^/v1/call/end$", "^/v1/forget$",
+			"^/v1/phone/request$", "^/v1/phone/confirm$", "^/v1/phone/cancel$", "^/v1/phone/ack$"]
+	},
+	"memory": {
+		"GET": ["^/health$"],
+		"POST": ["^/v1/memory$"]
+	}
+}

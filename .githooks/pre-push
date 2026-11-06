@@ -1,0 +1,14 @@
+#!/bin/sh
+# Branch flow: push to `test`, then merge into `main` with a pull request on GitHub.
+# This blocks direct pushes to main from this computer (GitHub's own branch protection
+# needs a paid plan for private repos). Enable once per clone:
+#   git config core.hooksPath .githooks
+# Emergency override: git push --no-verify
+while read -r local_ref local_sha remote_ref remote_sha; do
+	if [ "$remote_ref" = "refs/heads/main" ]; then
+		echo "Not pushing to main directly: push to test and open a pull request into main." >&2
+		echo "  git push origin test   then   gh pr create --base main --head test" >&2
+		exit 1
+	fi
+done
+exit 0

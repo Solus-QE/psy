@@ -51,6 +51,8 @@ func _ready() -> void:
 	_forget.tooltip_text = "Erase everything the game remembers between launches: earlier nights, what you described on the telephone and the memories made from it. Settings are kept."
 	_forget.pressed.connect(_on_forget)
 	box.add_child(_forget)
+	if ServiceEndpoints.is_desktop_release():
+		box.add_child(_link_section())
 	var help := UiStyle.label("WASD move · Shift sprint · Space jump · E interact\nQ watch · Left mouse blink · F3 debug · F9 perception tuning · F10 narrative", 16, Color(0.7, 0.68, 0.62))
 	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(help)
@@ -163,6 +165,47 @@ func _unhandled_input(event: InputEvent) -> void:
 		else:
 			pause()
 		get_viewport().set_input_as_handled()
+
+
+var _link: DesktopLink
+var _link_label: Label
+var _link_button: Button
+
+
+## Downloaded game only: connect to the hosted voices (secret.cesure.xyz).
+func _link_section() -> Control:
+	_link = DesktopLink.new()
+	_link.name = "DesktopLink"
+	add_child(_link)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override(&"separation", 12)
+	_link_label = UiStyle.label(_link.status_text(), 15, Color(0.7, 0.68, 0.62))
+	row.add_child(_link_label)
+	_link_button = Button.new()
+	_link_button.add_theme_font_size_override(&"font_size", 15)
+	_link_button.pressed.connect(_on_link_pressed)
+	row.add_child(_link_button)
+	_link.status_changed.connect(func(text: String) -> void:
+		_link_label.text = text
+		_refresh_link_button())
+	_refresh_link_button()
+	return row
+
+
+func _refresh_link_button() -> void:
+	_link_button.text = "Cancel" if _link.busy else ("Disconnect" if _link.is_linked() else "Connect to the voices")
+	_link_button.tooltip_text = "Opens your browser to sign in. The game never sees a password or an API key."
+
+
+func _on_link_pressed() -> void:
+	if _link.busy:
+		_link.cancel()
+	elif _link.is_linked():
+		_link.disconnect_link()
+	else:
+		_link.start()
+	_refresh_link_button()
 
 
 const FORGET_TEXT := "Forget everything that happened here..."

@@ -215,6 +215,9 @@ class ConsentAndLimitsTest(unittest.TestCase):
         with self.assertRaises(ph.PhoneError) as e:
             self.s.request(NUMBER, sid)
         self.assertEqual(e.exception.code, "rate_limited")
+        self.s.settings.max_per_hour = 0  # no hourly cap; one call at a time still holds
+        r = self.s.request(NUMBER, sid)
+        self.assertTrue(r["request_id"])
 
 
 # --- Simulated calls (the ConversationRelay protocol, no network) -------------------------

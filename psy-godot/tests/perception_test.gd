@@ -481,8 +481,10 @@ func _step_merge() -> void:
 		if _check(not ticker.is_empty(), "it brought its ticking"):
 			var tk := ticker[0] as ClockTicker
 			var count := tk._count
-			await _wait(2.2)
-			_check(tk._count > count and tk.bus == AmbienceBuses.ROOM_BLEED, "the room's clock ticks inside the memory, through RoomBleed")
+			# Time is distorted in a merging memory: a stall holds the clock for up to
+			# 4.5 intervals, so wait for the next tick rather than a fixed 2.2 s.
+			var ticked := await _wait_until(func() -> bool: return tk._count > count, 6.0)
+			_check(ticked and tk.bus == AmbienceBuses.ROOM_BLEED, "the room's clock ticks inside the memory, through RoomBleed")
 		# Use it like a player would: stand in front of it and press E.
 		var it := node.find_children("*", "Interactable", true, false)[0] as Interactable
 		var front := it.global_position + node.global_transform.basis.z.normalized() * 1.3

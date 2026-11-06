@@ -1,0 +1,38 @@
+# psy — secret.cesure.xyz. Deployed by tools/hosting/deploy.sh (or the GitHub workflow).
+# Secrets (never in this file):  npx wrangler secret put LINK_SECRET | ORIGIN_CLIENT_ID | ORIGIN_CLIENT_SECRET
+name = "psy-secret"
+main = "src/index.js"
+compatibility_date = "2025-06-01"
+workers_dev = false
+routes = [{ pattern = "secret.cesure.xyz", custom_domain = true }]
+
+# The desktop builds are bundled as static files (split into <=20 MiB parts by
+# deploy.sh); run_worker_first means every request goes through the Worker's checks.
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+run_worker_first = true
+
+[[kv_namespaces]]
+binding = "LINKS"
+id = "2c28ee1831404573a5eb4d8639999284"          # tools/hosting/setup.sh fills this in
+
+[vars]
+ORIGIN_VOICE = "https://psy-voice.cesure.xyz"
+ORIGIN_MEMORY = "https://psy-memory.cesure.xyz"
+ACCESS_TEAM = "flat-tooth-bb3c.cloudflareaccess.com"   # Zero Trust -> Settings -> Custom Pages (team domain)
+ACCESS_AUD = "315b4303b96d65eca2bbdedd8e7111da57f3c73d05f425fad2ec544ef8498a58"   # Access app "psy" -> Overview -> Application Audience (AUD) tag
+
+# Local testing only (`npm run dev`): signs everything in as DEV_EMAIL on 127.0.0.1.
+[env.dev]
+name = "psy-secret-dev"
+routes = []
+workers_dev = true
+[env.dev.vars]
+DEV_EMAIL = "dev@localhost"
+LINK_SECRET = "dev-only-not-secret"
+ORIGIN_VOICE = "http://127.0.0.1:8798"
+ORIGIN_MEMORY = "http://127.0.0.1:8799"
+[[env.dev.kv_namespaces]]
+binding = "LINKS"
+id = "dev"

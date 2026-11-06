@@ -383,7 +383,7 @@ class PhoneService:
             if self.active is not None and self.active.state not in TERMINAL:
                 raise PhoneError("a call is already in progress", 409, "busy")
             self.dial_times = [t for t in self.dial_times if now - t < 3600]
-            if len(self.dial_times) >= self.settings.max_per_hour:
+            if self.settings.max_per_hour > 0 and len(self.dial_times) >= self.settings.max_per_hour:  # 0: no hourly cap
                 raise PhoneError(f"at most {self.settings.max_per_hour} calls per hour", 429, "rate_limited")
             if self.dial_times and now - self.dial_times[-1] < self.settings.min_interval:
                 wait = int(self.settings.min_interval - (now - self.dial_times[-1])) + 1

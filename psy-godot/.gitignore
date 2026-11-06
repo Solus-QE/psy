@@ -19,3 +19,11 @@ tools/voice_director/.venv/
 
 # Regression runner output (tests/run_all.sh)
 tests/results/
+
+# Hosting
+build/
+.wrangler/
+hosting/worker/node_modules/
+tools/voice_director/.state/
+tools/memory_proxy/.state/
+hosting/worker/dist/

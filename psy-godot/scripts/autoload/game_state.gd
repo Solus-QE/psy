@@ -78,6 +78,7 @@ func _exit_tree() -> void:
 	VoiceSynth.clear_cache()
 	SoundLibrary.clear_cache()
 	VoiceStage.recent_streams.clear()
+	UiStyle.clear_cache()
 
 
 func _process(delta: float) -> void:

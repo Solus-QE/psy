@@ -7,31 +7,37 @@ extends Node
 ##                              "Master" are moved here when they enter the tree.
 ##                 ◀─ Voices    the AI voices (VoiceBuses)
 ##                 ◀─ VoicePhone the telephone line
+##                 ◀─ Music     the title screen's music (MainMenu)
 ## Optionally the ambience dips while a voice is speaking (VoiceStage reports it).
 
 signal changed
 
 const PATH := "user://settings.cfg"
 const AMBIENCE := &"Ambience"
+const MUSIC := &"Music"
 ## Linear volume per channel. Voices and phone may go above 1 (a boost).
-const DEFAULTS := {"master": 1.0, "ambience": 0.6, "voices": 1.25, "phone": 1.0, "duck_ambience": true}
-const RANGES := {"master": 1.0, "ambience": 1.0, "voices": 1.6, "phone": 1.6}
+const DEFAULTS := {"master": 1.0, "ambience": 0.6, "voices": 1.25, "phone": 1.0, "music": 0.8, "duck_ambience": true}
+const RANGES := {"master": 1.0, "ambience": 1.0, "voices": 1.6, "phone": 1.6, "music": 1.0}
 const DUCK_DB := -7.0
 
 var values: Dictionary = DEFAULTS.duplicate()
 var _voice_cfg: VoiceConfig
 var _duck_target := 0.0
 var _duck := 0.0
+## Extra dB on the ambience bus, owned by a scene (the title screen lowers the
+## room under its music). Not saved.
+var _ambience_offset := 0.0
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_voice_cfg = load("res://config/voice_config.tres") as VoiceConfig
-	if AudioServer.get_bus_index(AMBIENCE) == -1:
-		var idx := AudioServer.bus_count
-		AudioServer.add_bus(idx)
-		AudioServer.set_bus_name(idx, AMBIENCE)
-		AudioServer.set_bus_send(idx, &"Master")
+	for bus: StringName in [AMBIENCE, MUSIC]:
+		if AudioServer.get_bus_index(bus) == -1:
+			var idx := AudioServer.bus_count
+			AudioServer.add_bus(idx)
+			AudioServer.set_bus_name(idx, bus)
+			AudioServer.set_bus_send(idx, &"Master")
 	VoiceBuses.ensure()
 	_load()
 	apply()
@@ -69,9 +75,15 @@ func reset() -> void:
 
 func apply() -> void:
 	_set_bus(&"Master", float(values.master), 0.0)
-	_set_bus(AMBIENCE, float(values.ambience), _duck)
+	_set_bus(AMBIENCE, float(values.ambience), _duck + _ambience_offset)
+	_set_bus(MUSIC, float(values.music), 0.0)
 	_set_bus(VoiceBuses.VOICES, float(values.voices), _voice_cfg.master_volume_db if _voice_cfg else 0.0)
 	_set_bus(VoiceBuses.PHONE, float(values.phone), _voice_cfg.phone_volume_db if _voice_cfg else 0.0)
+
+
+func set_ambience_offset(db: float) -> void:
+	_ambience_offset = db
+	apply()
 
 
 ## Called by VoiceStage: true while a foreground voice or the phone speaks.
@@ -84,7 +96,7 @@ func _process(delta: float) -> void:
 		# Dip quickly, recover slowly.
 		var speed := 30.0 if _duck_target < _duck else 6.0
 		_duck = move_toward(_duck, _duck_target, speed * delta)
-		_set_bus(AMBIENCE, float(values.ambience), _duck)
+		_set_bus(AMBIENCE, float(values.ambience), _duck + _ambience_offset)
 
 
 func _set_bus(bus: StringName, linear: float, offset_db: float) -> void:

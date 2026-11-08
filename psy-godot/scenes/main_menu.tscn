@@ -1,0 +1,13 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/main_menu.gd" id="1_menu"]
+
+[node name="MainMenu" type="Node"]
+script = ExtResource("1_menu")
+
+[node name="Camera" type="Camera3D" parent="."]
+transform = Transform3D(0.935699, -0.000557, -0.352799, -0.013524, 0.999249, -0.036324, 0.35254, 0.038756, 0.93499, -0.95, 1.38, 1.15)
+current = true
+fov = 62.0
+near = 0.02
+far = 100.0

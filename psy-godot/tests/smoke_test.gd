@@ -82,6 +82,39 @@ func _look_at(player: Player, target: Vector3) -> void:
 	player.set_look(yaw, pitch)
 
 
+func _test_main_menu(player: Player) -> void:
+	var menu := preload("res://scenes/main_menu.tscn").instantiate() as MainMenu
+	menu.force_full_menu = true
+	add_child(menu)
+	await get_tree().process_frame
+	_check(menu.state == MainMenu.State.INTRO, "title menu starts in the intro sequence")
+	_check(menu._pre_layer != null and menu._pre_layer.visible, "pre-title sequence layer (headphones / ce|sure / overture) is active")
+	_check(menu._cesure_mat != null and menu._cesure_mat.get_shader_parameter(&"logo_tex") != null, "ce|sure studio ident shader loaded with logo texture")
+	_check(menu._overture_mat != null, "game overture shader (watch & prairie figure) initialized")
+	menu._skip_intro()
+	await get_tree().process_frame
+	_check(menu.state == MainMenu.State.MENU, "skipping intro enters interactive title menu")
+	_check(menu._items.size() == 3 and menu._items[0].button.text == "Wake", "title menu has Wake / Settings / Quit items")
+	menu._open_settings()
+	await _wait(0.6)
+	_check(menu.state == MainMenu.State.SETTINGS and menu._settings_view.visible, "title menu opens Settings panel")
+	var saved_music: float = float(AudioSettings.get_value("music"))
+	AudioSettings.set_value("music", 0.45)
+	_check(is_equal_approx(float(AudioSettings.get_value("music")), 0.45), "AudioSettings music bus volume updates")
+	AudioSettings.set_value("music", saved_music)
+	menu._close_settings()
+	await _wait(0.6)
+	_check(menu.state == MainMenu.State.MENU, "title menu closes Settings panel back to menu")
+	menu.queue_free()
+	await get_tree().process_frame
+	ShaderGlobals.publish(&"psy_room_active", 1.0)
+	MemoryStore.awaiting_wake = false
+	var cam := player.get_node_or_null("Head/Camera3D") as Camera3D
+	if cam:
+		cam.make_current()
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
 func _run() -> void:
 	print("[SmokeTest] start")
 	var cfg := GameState.config
@@ -91,6 +124,7 @@ func _run() -> void:
 
 	while GameState.phase == GameState.Phase.AWAKENING:
 		await get_tree().process_frame
+	await _test_main_menu(player)
 	_check(GameState.current_world == GameState.WORLD_ROOM, "starts in the Victorian room")
 	_check(player.is_on_floor() or player.global_position.y < 0.5, "player stands on the room floor")
 	await _shot("room_wake")

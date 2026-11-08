@@ -52,8 +52,12 @@ var _in_room: float = 0.0
 
 func _ready() -> void:
 	name = "RoomContamination"
-	MemoryStore.playthrough_started.connect(func(_id: String, _s: NarrativeStage) -> void: roll.call_deferred())
+	MemoryStore.playthrough_started.connect(_on_playthrough_started)
 	MemoryStore.narrative_erased.connect(clear)
+	roll.call_deferred()
+
+
+func _on_playthrough_started(_id: String, _s: NarrativeStage) -> void:
 	roll.call_deferred()
 
 

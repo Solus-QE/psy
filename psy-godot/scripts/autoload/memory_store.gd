@@ -68,6 +68,16 @@ var _stage_index: int = 0
 var _connected: bool = false
 var _closed: bool = false
 var _readonly: bool = false
+## True while the title screen is up (MainMenu): the player has not woken yet,
+## so the time spent there is not part of the playthrough. Quitting from the
+## title screen ends a playthrough that never really started (not meaningful);
+## setting it back to false restarts the playthrough's clock at the wake.
+var awaiting_wake: bool = false:
+	set(v):
+		if awaiting_wake and not v and not _pt.is_empty():
+			_pt["started"] = Time.get_unix_time_from_system()
+			data.meta["open_playthrough"] = _pt
+		awaiting_wake = v
 
 
 func _ready() -> void:
@@ -173,7 +183,7 @@ func start_playthrough() -> void:
 func end_playthrough(outcome: String) -> void:
 	if _pt.is_empty():
 		return
-	var duration := Time.get_unix_time_from_system() - float(_pt.started)
+	var duration := 0.0 if awaiting_wake else Time.get_unix_time_from_system() - float(_pt.started)
 	var meaningful := duration >= progression.min_playthrough_seconds or int(_pt.memories) > 0 or bool(_pt.watch)
 	narrative("playthrough_ended", {"outcome": outcome, "blinks": int(_pt.blinks), "shifts": int(_pt.shifts),
 		"closest": snappedf(float(_pt.closest), 0.01), "watch": bool(_pt.watch), "memories": int(_pt.memories),

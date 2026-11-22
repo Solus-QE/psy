@@ -4,9 +4,9 @@
     "schema_version": {
       "type": "integer",
       "minimum": 1,
-      "maximum": 1,
-      "default": 1,
-      "description": "Must be 1."
+      "maximum": 2,
+      "default": 2,
+      "description": "Schema version (1 or 2)."
     },
     "title": {
       "type": "string",
@@ -85,10 +85,28 @@
             "plaster",
             "wood",
             "dark_wood",
+            "painted_wood",
             "metal",
             "rust",
             "concrete",
+            "cobblestone",
             "tile",
+            "tile_checkered",
+            "terracotta",
+            "ceramic",
+            "brass",
+            "copper",
+            "chrome",
+            "neon",
+            "carpet",
+            "leather",
+            "paper",
+            "foliage",
+            "asphalt",
+            "terrazzo",
+            "circuit",
+            "velvet",
+            "striped_fabric",
             "grass",
             "dirt",
             "mud",
@@ -108,10 +126,564 @@
           ],
           "default": "default",
           "description": "Ground/floor material for exteriors."
+        },
+        "zones": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "maxLength": 48,
+                "description": "Unique zone identifier (referenced by portals and objects[].zone)."
+              },
+              "name": {
+                "type": "string",
+                "maxLength": 48,
+                "description": "Descriptive room/area label."
+              },
+              "center": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3,
+                "description": "Zone floor centre [x, floor_y, z] in metres."
+              },
+              "size": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3,
+                "description": "Zone [width, height, depth] in metres."
+              },
+              "open_sky": {
+                "type": "boolean",
+                "default": false,
+                "description": "True for courtyards/porches/terraces open to the sky."
+              },
+              "floor_material": {
+                "type": "string",
+                "enum": [
+                  "default",
+                  "stone",
+                  "marble",
+                  "brick",
+                  "plaster",
+                  "wood",
+                  "dark_wood",
+                  "painted_wood",
+                  "metal",
+                  "rust",
+                  "concrete",
+                  "cobblestone",
+                  "tile",
+                  "tile_checkered",
+                  "terracotta",
+                  "ceramic",
+                  "brass",
+                  "copper",
+                  "chrome",
+                  "neon",
+                  "carpet",
+                  "leather",
+                  "paper",
+                  "foliage",
+                  "asphalt",
+                  "terrazzo",
+                  "circuit",
+                  "velvet",
+                  "striped_fabric",
+                  "grass",
+                  "dirt",
+                  "mud",
+                  "sand",
+                  "snow",
+                  "ice",
+                  "water",
+                  "moss",
+                  "fabric",
+                  "bone",
+                  "glass_dark",
+                  "gold",
+                  "victorian_wallpaper",
+                  "victorian_floor",
+                  "victorian_mahogany",
+                  "victorian_rug"
+                ],
+                "default": "default",
+                "description": "Zone floor material."
+              },
+              "wall_material": {
+                "type": "string",
+                "enum": [
+                  "default",
+                  "stone",
+                  "marble",
+                  "brick",
+                  "plaster",
+                  "wood",
+                  "dark_wood",
+                  "painted_wood",
+                  "metal",
+                  "rust",
+                  "concrete",
+                  "cobblestone",
+                  "tile",
+                  "tile_checkered",
+                  "terracotta",
+                  "ceramic",
+                  "brass",
+                  "copper",
+                  "chrome",
+                  "neon",
+                  "carpet",
+                  "leather",
+                  "paper",
+                  "foliage",
+                  "asphalt",
+                  "terrazzo",
+                  "circuit",
+                  "velvet",
+                  "striped_fabric",
+                  "grass",
+                  "dirt",
+                  "mud",
+                  "sand",
+                  "snow",
+                  "ice",
+                  "water",
+                  "moss",
+                  "fabric",
+                  "bone",
+                  "glass_dark",
+                  "gold",
+                  "victorian_wallpaper",
+                  "victorian_floor",
+                  "victorian_mahogany",
+                  "victorian_rug"
+                ],
+                "default": "default",
+                "description": "Zone wall material."
+              },
+              "ceiling_material": {
+                "type": "string",
+                "enum": [
+                  "default",
+                  "stone",
+                  "marble",
+                  "brick",
+                  "plaster",
+                  "wood",
+                  "dark_wood",
+                  "painted_wood",
+                  "metal",
+                  "rust",
+                  "concrete",
+                  "cobblestone",
+                  "tile",
+                  "tile_checkered",
+                  "terracotta",
+                  "ceramic",
+                  "brass",
+                  "copper",
+                  "chrome",
+                  "neon",
+                  "carpet",
+                  "leather",
+                  "paper",
+                  "foliage",
+                  "asphalt",
+                  "terrazzo",
+                  "circuit",
+                  "velvet",
+                  "striped_fabric",
+                  "grass",
+                  "dirt",
+                  "mud",
+                  "sand",
+                  "snow",
+                  "ice",
+                  "water",
+                  "moss",
+                  "fabric",
+                  "bone",
+                  "glass_dark",
+                  "gold",
+                  "victorian_wallpaper",
+                  "victorian_floor",
+                  "victorian_mahogany",
+                  "victorian_rug"
+                ],
+                "default": "default",
+                "description": "Zone ceiling/roof material."
+              },
+              "roof_kind": {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "flat",
+                  "vaulted",
+                  "gabled",
+                  "broken",
+                  "skylight",
+                  "open"
+                ],
+                "default": "flat",
+                "description": "Roof style: flat, vaulted, gabled, broken, skylight, open."
+              },
+              "windows_per_wall": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4,
+                "default": 1,
+                "description": "Decorative windows placed on outer walls that lack portals."
+              },
+              "grass_density": {
+                "type": "number",
+                "minimum": 0.0,
+                "maximum": 1.0,
+                "default": 0.0,
+                "description": "Procedural floor grass tufts inside/around this zone."
+              },
+              "water_patch": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 4,
+                "maxItems": 4,
+                "description": "Optional indoor/courtyard water basin [local_x, local_z, width, depth]; 0 width = none."
+              },
+              "portals": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "to_zone": {
+                      "type": "string",
+                      "maxLength": 48,
+                      "description": "Destination zone id that this opening connects into."
+                    },
+                    "wall": {
+                      "type": "string",
+                      "enum": [
+                        "north",
+                        "south",
+                        "east",
+                        "west"
+                      ],
+                      "default": "north",
+                      "description": "Wall of this zone containing the opening."
+                    },
+                    "offset": {
+                      "type": "number",
+                      "minimum": -20.0,
+                      "maximum": 20.0,
+                      "default": 0.0,
+                      "description": "Metres along the wall from its centre."
+                    },
+                    "width": {
+                      "type": "number",
+                      "minimum": 1.0,
+                      "maximum": 12.0,
+                      "default": 2.2,
+                      "description": "Opening width in metres."
+                    },
+                    "height": {
+                      "type": "number",
+                      "minimum": 1.6,
+                      "maximum": 8.0,
+                      "default": 2.6,
+                      "description": "Opening height in metres."
+                    },
+                    "style": {
+                      "type": "string",
+                      "enum": [
+                        "doorway",
+                        "arch",
+                        "window",
+                        "open"
+                      ],
+                      "default": "doorway",
+                      "description": "doorway/arch/open are walkable passages; window is glazed."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "description": "Architectural connection between connected zones."
+                },
+                "maxItems": 4,
+                "description": "Walkable doorways/arches/windows on this zone's walls."
+              }
+            },
+            "additionalProperties": false,
+            "description": "One connected room or exterior enclave."
+          },
+          "maxItems": 8,
+          "description": "Optional multi-room/multi-area connected architectural zones (max 8)."
         }
       },
       "additionalProperties": false,
       "description": "The overall space."
+    },
+    "prefabs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 48,
+            "description": "Unique prefab ID referenced by objects[].prefab when kind is 'custom'."
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 48,
+            "description": "Human-readable name, e.g. 'espresso counter'."
+          },
+          "footprint": {
+            "type": "number",
+            "minimum": 0.15,
+            "maximum": 6.0,
+            "default": 0.6,
+            "description": "Approx radius on the floor in metres."
+          },
+          "height": {
+            "type": "number",
+            "minimum": 0.15,
+            "maximum": 12.0,
+            "default": 1.2,
+            "description": "Approx height in metres."
+          },
+          "openable": {
+            "type": "boolean",
+            "default": false,
+            "description": "Whether this prefab supports an opening interaction."
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "shape": {
+                  "type": "string",
+                  "enum": [
+                    "box",
+                    "cylinder",
+                    "cone",
+                    "sphere",
+                    "capsule",
+                    "prism",
+                    "torus",
+                    "arch",
+                    "tube",
+                    "stairs",
+                    "pane",
+                    "sign_text",
+                    "art_canvas",
+                    "wedge",
+                    "ramp",
+                    "ring",
+                    "foliage",
+                    "slats"
+                  ],
+                  "default": "box",
+                  "description": "Primitive shape, wedge/ramp, ring, foliage, slats, signage, art canvas, stairs or tube."
+                },
+                "pos": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 3,
+                  "maxItems": 3,
+                  "description": "Local [x, y, z] metres from the prefab origin on the ground."
+                },
+                "rot": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 3,
+                  "maxItems": 3,
+                  "description": "Local Euler rotation in degrees."
+                },
+                "size": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 3,
+                  "maxItems": 3,
+                  "description": "Dimensions [w, h, d] in metres (for cylinders/cones: x=bottom diameter, z=top diameter, y=height)."
+                },
+                "material": {
+                  "type": "string",
+                  "enum": [
+                    "default",
+                    "stone",
+                    "marble",
+                    "brick",
+                    "plaster",
+                    "wood",
+                    "dark_wood",
+                    "painted_wood",
+                    "metal",
+                    "rust",
+                    "concrete",
+                    "cobblestone",
+                    "tile",
+                    "tile_checkered",
+                    "terracotta",
+                    "ceramic",
+                    "brass",
+                    "copper",
+                    "chrome",
+                    "neon",
+                    "carpet",
+                    "leather",
+                    "paper",
+                    "foliage",
+                    "asphalt",
+                    "terrazzo",
+                    "circuit",
+                    "velvet",
+                    "striped_fabric",
+                    "grass",
+                    "dirt",
+                    "mud",
+                    "sand",
+                    "snow",
+                    "ice",
+                    "water",
+                    "moss",
+                    "fabric",
+                    "bone",
+                    "glass_dark",
+                    "gold",
+                    "victorian_wallpaper",
+                    "victorian_floor",
+                    "victorian_mahogany",
+                    "victorian_rug"
+                  ],
+                  "default": "default",
+                  "description": "Surface material preset."
+                },
+                "color": {
+                  "type": "string",
+                  "pattern": "^#[0-9a-fA-F]{6}$",
+                  "description": "Optional base albedo #rrggbb."
+                },
+                "pattern": {
+                  "type": "string",
+                  "enum": [
+                    "",
+                    "plain",
+                    "blocks",
+                    "planks",
+                    "tiles",
+                    "organic",
+                    "water",
+                    "snow",
+                    "stained_glass",
+                    "circuit",
+                    "stripes",
+                    "terrazzo",
+                    "velvet",
+                    "checkered"
+                  ],
+                  "description": "Procedural surface pattern override."
+                },
+                "pattern_color": {
+                  "type": "string",
+                  "pattern": "^#[0-9a-fA-F]{6}$",
+                  "description": "Optional secondary pattern colour #rrggbb."
+                },
+                "roughness": {
+                  "type": "number",
+                  "minimum": -1.0,
+                  "maximum": 1.0,
+                  "default": -1.0,
+                  "description": "Optional roughness override (-1 uses preset)."
+                },
+                "metallic": {
+                  "type": "number",
+                  "minimum": -1.0,
+                  "maximum": 1.0,
+                  "default": -1.0,
+                  "description": "Optional metallic override (-1 uses preset)."
+                },
+                "emission_color": {
+                  "type": "string",
+                  "pattern": "^#[0-9a-fA-F]{6}$",
+                  "description": "Optional emissive tint #rrggbb."
+                },
+                "emission_energy": {
+                  "type": "number",
+                  "minimum": 0.0,
+                  "maximum": 8.0,
+                  "default": 0.0,
+                  "description": "Emissive brightness (0 = unlit)."
+                },
+                "text": {
+                  "type": "string",
+                  "maxLength": 80,
+                  "description": "Short visible 3D text when shape is 'sign_text' (or headline when art is 'text_poster')."
+                },
+                "art": {
+                  "type": "string",
+                  "enum": [
+                    "none",
+                    "horizon",
+                    "grid",
+                    "radial",
+                    "waves",
+                    "stripes",
+                    "constellation",
+                    "portrait_silhouette",
+                    "cityscape",
+                    "botanical",
+                    "circuit_screen",
+                    "stained_rose",
+                    "text_poster"
+                  ],
+                  "default": "none",
+                  "description": "Procedural 2D artwork when shape is 'art_canvas'."
+                },
+                "animate": {
+                  "type": "string",
+                  "enum": [
+                    "none",
+                    "sway",
+                    "spin",
+                    "pendulum",
+                    "flicker",
+                    "hover"
+                  ],
+                  "default": "none",
+                  "description": "Subtle part motion."
+                },
+                "is_light": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "Marks this part as a toggleable light emitter position."
+                }
+              },
+              "additionalProperties": false,
+              "description": "One geometric part of a compositional custom prefab."
+            },
+            "maxItems": 32,
+            "description": "Compositional geometry parts (max 32)."
+          }
+        },
+        "additionalProperties": false,
+        "description": "A bespoke multi-part 3D assembly."
+      },
+      "maxItems": 32,
+      "description": "Custom multi-part 3D prefabs reusable by objects (max 32)."
     },
     "architecture": {
       "type": "object",
@@ -140,10 +712,28 @@
             "plaster",
             "wood",
             "dark_wood",
+            "painted_wood",
             "metal",
             "rust",
             "concrete",
+            "cobblestone",
             "tile",
+            "tile_checkered",
+            "terracotta",
+            "ceramic",
+            "brass",
+            "copper",
+            "chrome",
+            "neon",
+            "carpet",
+            "leather",
+            "paper",
+            "foliage",
+            "asphalt",
+            "terrazzo",
+            "circuit",
+            "velvet",
+            "striped_fabric",
             "grass",
             "dirt",
             "mud",
@@ -174,10 +764,28 @@
             "plaster",
             "wood",
             "dark_wood",
+            "painted_wood",
             "metal",
             "rust",
             "concrete",
+            "cobblestone",
             "tile",
+            "tile_checkered",
+            "terracotta",
+            "ceramic",
+            "brass",
+            "copper",
+            "chrome",
+            "neon",
+            "carpet",
+            "leather",
+            "paper",
+            "foliage",
+            "asphalt",
+            "terrazzo",
+            "circuit",
+            "velvet",
+            "striped_fabric",
             "grass",
             "dirt",
             "mud",
@@ -208,7 +816,9 @@
                 "flat",
                 "vaulted",
                 "gabled",
-                "broken"
+                "broken",
+                "skylight",
+                "open"
               ],
               "default": "flat",
               "description": "Roof shape. broken is a vaulted roof with holes."
@@ -223,10 +833,28 @@
                 "plaster",
                 "wood",
                 "dark_wood",
+                "painted_wood",
                 "metal",
                 "rust",
                 "concrete",
+                "cobblestone",
                 "tile",
+                "tile_checkered",
+                "terracotta",
+                "ceramic",
+                "brass",
+                "copper",
+                "chrome",
+                "neon",
+                "carpet",
+                "leather",
+                "paper",
+                "foliage",
+                "asphalt",
+                "terrazzo",
+                "circuit",
+                "velvet",
+                "striped_fabric",
                 "grass",
                 "dirt",
                 "mud",
@@ -285,10 +913,28 @@
                 "plaster",
                 "wood",
                 "dark_wood",
+                "painted_wood",
                 "metal",
                 "rust",
                 "concrete",
+                "cobblestone",
                 "tile",
+                "tile_checkered",
+                "terracotta",
+                "ceramic",
+                "brass",
+                "copper",
+                "chrome",
+                "neon",
+                "carpet",
+                "leather",
+                "paper",
+                "foliage",
+                "asphalt",
+                "terrazzo",
+                "circuit",
+                "velvet",
+                "striped_fabric",
                 "grass",
                 "dirt",
                 "mud",
@@ -457,8 +1103,8 @@
             "additionalProperties": false,
             "description": "An extra light source."
           },
-          "maxItems": 12,
-          "description": "Extra point lights (budget 12 including lit objects)."
+          "maxItems": 20,
+          "description": "Extra point lights (budget 20 including lit objects)."
         }
       },
       "additionalProperties": false,
@@ -565,6 +1211,8 @@
           "kind": {
             "type": "string",
             "enum": [
+              "custom",
+              "asset",
               "statue",
               "pew",
               "altar",
@@ -593,6 +1241,17 @@
               "fountain",
               "door",
               "mirror",
+              "counter",
+              "shelf",
+              "sofa",
+              "desk",
+              "staircase",
+              "archway",
+              "potted_plant",
+              "bar_stool",
+              "display_case",
+              "computer_terminal",
+              "sign_board",
               "chair",
               "bed",
               "armchair",
@@ -600,12 +1259,32 @@
               "wardrobe",
               "grandfather_clock"
             ],
-            "description": "Object type (whitelisted)."
+            "description": "Object type ('custom' uses root.prefabs; built-ins also supported)."
+          },
+          "prefab": {
+            "type": "string",
+            "maxLength": 48,
+            "description": "Prefab ID from root.prefabs when kind is 'custom'."
+          },
+          "asset": {
+            "type": "string",
+            "maxLength": 48,
+            "description": "Catalog 3D model ID from asset_catalog.json when kind is 'asset'."
+          },
+          "id": {
+            "type": "string",
+            "maxLength": 48,
+            "description": "Optional unique ID so other objects can sit on or around this one."
+          },
+          "zone": {
+            "type": "string",
+            "maxLength": 48,
+            "description": "Optional zone ID inside layout.zones."
           },
           "name": {
             "type": "string",
             "maxLength": 48,
-            "description": "Optional display name, e.g. 'weeping angel'."
+            "description": "Optional display name, e.g. 'chrome espresso machine'."
           },
           "count": {
             "type": "integer",
@@ -626,7 +1305,51 @@
               "path"
             ],
             "default": "scatter",
-            "description": "scatter: random free spots; rows: in rows facing the far end (pews, orchards); ring: circle facing the centre; along_walls: lining the perimeter facing in; center: at the middle; path: along the walk from spawn to the far end; explicit: at `position`."
+            "description": "scatter: random free spots; rows: grid/aisle; ring: circle facing centre; along_walls: perimeter; center: middle; path: spawn to far end; explicit: at `position`."
+          },
+          "anchor": {
+            "type": "string",
+            "enum": [
+              "floor",
+              "wall",
+              "ceiling",
+              "on_object",
+              "around_object",
+              "hanging"
+            ],
+            "default": "floor",
+            "description": "floor, wall, ceiling, on_object (stack on target_id), around_object (circle target_id), hanging (above target_id)."
+          },
+          "target_id": {
+            "type": "string",
+            "maxLength": 48,
+            "description": "Object ID to anchor onto/around/above when anchor uses a parent object."
+          },
+          "wall": {
+            "type": "string",
+            "enum": [
+              "any",
+              "north",
+              "south",
+              "east",
+              "west"
+            ],
+            "default": "any",
+            "description": "Wall side when anchor is 'wall'."
+          },
+          "y_offset": {
+            "type": "number",
+            "minimum": -4.0,
+            "maximum": 12.0,
+            "default": 0.0,
+            "description": "Vertical offset in metres above floor/parent surface."
+          },
+          "facing_deg": {
+            "type": "number",
+            "minimum": -360.0,
+            "maximum": 360.0,
+            "default": 0.0,
+            "description": "Explicit facing yaw in degrees."
           },
           "position": {
             "type": "array",
@@ -635,7 +1358,7 @@
             },
             "minItems": 3,
             "maxItems": 3,
-            "description": "Metres from the layout centre: [x, height above floor, z]. -z is the far end, +z is behind the spawn. Only used with placement 'explicit' (or as the centre of a ring)."
+            "description": "Metres from layout/zone centre: [x, height above floor, z]."
           },
           "rotation_y": {
             "type": "number",
@@ -661,10 +1384,28 @@
               "plaster",
               "wood",
               "dark_wood",
+              "painted_wood",
               "metal",
               "rust",
               "concrete",
+              "cobblestone",
               "tile",
+              "tile_checkered",
+              "terracotta",
+              "ceramic",
+              "brass",
+              "copper",
+              "chrome",
+              "neon",
+              "carpet",
+              "leather",
+              "paper",
+              "foliage",
+              "asphalt",
+              "terrazzo",
+              "circuit",
+              "velvet",
+              "striped_fabric",
               "grass",
               "dirt",
               "mud",
@@ -695,6 +1436,11 @@
             "default": false,
             "description": "If true the object never drifts when the memory destabilises."
           },
+          "memory_core": {
+            "type": "boolean",
+            "default": false,
+            "description": "True for the single focal personal detail anchored in the far reaches of the memory."
+          },
           "interaction": {
             "type": "object",
             "properties": {
@@ -709,7 +1455,7 @@
                   "pick_up"
                 ],
                 "default": "inspect",
-                "description": "What pressing E on the object does. toggle_light only works on light objects, open on door/crate."
+                "description": "What pressing E on the object does. toggle_light works on light objects or lit custom prefabs, open on door/crate/openable prefabs."
               },
               "prompt": {
                 "type": "string",
@@ -725,6 +1471,11 @@
                 "type": "string",
                 "maxLength": 300,
                 "description": "Used instead of message after the wristwatch has been wound."
+              },
+              "readable_text": {
+                "type": "string",
+                "maxLength": 240,
+                "description": "Optional diegetic sign/letter/plaque text revealed when examined."
               },
               "sound": {
                 "type": "string",
@@ -758,17 +1509,17 @@
             },
             "maxItems": 4,
             "uniqueItems": true,
-            "description": "Ambient behaviours: watch_player (turns to face the player while unseen), sway, bob (floats), flicker (lights or the object itself), slow_turn."
+            "description": "Ambient behaviours: watch_player, sway, bob, flicker, slow_turn."
           }
         },
         "additionalProperties": false,
         "required": [
           "kind"
         ],
-        "description": "A group of objects of one kind."
+        "description": "A group of objects of one kind or custom prefab."
       },
-      "maxItems": 48,
-      "description": "Object groups (max 48 entries, 300 instances in total)."
+      "maxItems": 96,
+      "description": "Object groups (max 96 entries, 480 instances in total)."
     },
     "instability": {
       "type": "object",
@@ -824,7 +1575,7 @@
   "description": "A generated, explorable memory.",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "res://schemas/memory_scene.schema.json",
-  "title": "Memory scene specification v1",
+  "title": "Memory scene specification v2",
   "required": [
     "schema_version",
     "title",

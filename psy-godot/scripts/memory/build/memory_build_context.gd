@@ -29,8 +29,13 @@ var pier_top: float = 0.0
 var column_xs: Array[float] = []
 
 var light_budget: int = MemorySchema.MAX_LIGHTS
-var shadow_budget: int = 2
+var shadow_budget: int = 6
 var manifest: Dictionary = {}
+## Compositional v2: prefab lookup by id, connected zone table, anchored parent lookup.
+var prefab_map: Dictionary = {}
+var zone_map: Dictionary = {}
+var single_wall_cuts: Dictionary = {}
+var placed_by_id: Dictionary = {}
 
 var _noise := FastNoiseLite.new()
 ## Occupied floor circles: Vector3(x, z, radius).
@@ -46,12 +51,31 @@ func _init(p_spec: MemorySpec) -> void:
 	size = MemorySpec.vec3(d.layout.size, Vector3(30, 10, 30))
 	half = Vector2(size.x, size.z) * 0.5
 	ceiling = size.y
+	for pf: Dictionary in d.get("prefabs", []):
+		if pf.has("id") and str(pf.id) != "":
+			prefab_map[str(pf.id)] = pf
+	var zones: Array = (d.layout as Dictionary).get("zones", [])
+	for z: Dictionary in zones:
+		var zid := str(z.get("id", ""))
+		if zid == "":
+			continue
+		var zc := MemorySpec.vec3(z.get("center"), Vector3.ZERO)
+		var zs := MemorySpec.vec3(z.get("size"), Vector3(10, 4, 10))
+		zone_map[zid] = {
+			"id": zid, "name": str(z.get("name", zid)),
+			"center": zc, "size": zs, "half": Vector2(zs.x, zs.z) * 0.5,
+			"floor_y": zc.y, "open_sky": bool(z.get("open_sky", false)),
+			"raw": z,
+		}
+		if not bool(z.get("open_sky", false)) and str(z.get("roof_kind", "flat")) != "open":
+			interior = true
 	_noise.seed = int(d.seed) % 100000
 	_noise.frequency = 0.035
 	_noise.fractal_octaves = 3
 	manifest = {
 		"layout": layout_kind, "interior": interior, "size": [size.x, size.y, size.z],
 		"terrain": d.layout.terrain, "roof": d.architecture.roof.kind, "roof_tiles": 0, "roof_holes": 0,
+		"zones": zone_map.size(), "prefabs": prefab_map.size(), "custom_objects": 0,
 		"columns": 0, "windows": 0, "object_counts": {}, "objects_total": 0,
 		"objects_requested": p_spec.total_instances(), "placement_skipped": 0,
 		"interactables": 0, "behaviors": {}, "lights": 0, "lights_requested": 0, "shadow_lights": 0,
@@ -95,12 +119,28 @@ func spawn_clearance() -> float:
 	return clampf(minf(half.x, half.y) * 0.35, 0.8, 2.2)
 
 
-## Height things stand on: the terrain, or the pier deck where there is one.
-func surface_height(x: float, z: float) -> float:
+## Height things stand on: zone floor when zoned, terrain or pier otherwise.
+func surface_height(x: float, z: float, zone_id: String = "") -> float:
+	if zone_id != "" and zone_map.has(zone_id):
+		return float((zone_map[zone_id] as Dictionary).floor_y)
+	if not zone_map.is_empty():
+		var zinfo := zone_at(x, z)
+		if not zinfo.is_empty():
+			return float(zinfo.floor_y)
 	var h := ground_height(x, z)
 	if pier.size != Vector2.ZERO and pier.has_point(Vector2(x, z)):
 		return maxf(h, pier_top)
 	return h
+
+
+func zone_at(x: float, z: float) -> Dictionary:
+	for zid: String in zone_map:
+		var info: Dictionary = zone_map[zid]
+		var c: Vector3 = info.center
+		var hz: Vector2 = info.half
+		if absf(x - c.x) <= hz.x and absf(z - c.z) <= hz.y:
+			return info
+	return {}
 
 
 func spawn_position_xz() -> Vector2:
@@ -108,6 +148,13 @@ func spawn_position_xz() -> Vector2:
 		var p: Variant = d.spawn.position
 		if MemorySpec.has_vec(p):
 			_spawn_xz_cache = Vector2(clampf(p[0], -half.x + 1.5, half.x - 1.5), clampf(p[2], -half.y + 1.5, half.y - 1.5))
+		elif not zone_map.is_empty():
+			var first_key := String(zone_map.keys()[0])
+			var info: Dictionary = zone_map[first_key]
+			var c: Vector3 = info.center
+			var hz: Vector2 = info.half
+			var back := clampf(hz.y * 0.45, 1.0, 2.5)
+			_spawn_xz_cache = Vector2(c.x, c.z + hz.y - back)
 		else:
 			# Small rooms: stand nearer the back wall so the middle stays usable.
 			var back := clampf(half.y * 0.35, 1.2, 2.6) if interior else 5.0
@@ -115,7 +162,20 @@ func spawn_position_xz() -> Vector2:
 	return _spawn_xz_cache
 
 
-func is_inside(x: float, z: float, margin: float = 0.0) -> bool:
+func is_inside(x: float, z: float, margin: float = 0.0, zone_id: String = "") -> bool:
+	if zone_id != "" and zone_map.has(zone_id):
+		var info: Dictionary = zone_map[zone_id]
+		var c: Vector3 = info.center
+		var hz: Vector2 = info.half
+		return absf(x - c.x) <= hz.x - margin and absf(z - c.z) <= hz.y - margin
+	if not zone_map.is_empty():
+		for zid: String in zone_map:
+			var info: Dictionary = zone_map[zid]
+			var c: Vector3 = info.center
+			var hz: Vector2 = info.half
+			if absf(x - c.x) <= hz.x - margin and absf(z - c.z) <= hz.y - margin:
+				return true
+		return false
 	return absf(x) <= half.x - margin and absf(z) <= half.y - margin
 
 

@@ -14,6 +14,7 @@
 [ext_resource type="Script" path="res://scripts/world/room/grandfather_clock.gd" id="12_clock"]
 [ext_resource type="Script" path="res://scripts/world/room/bedroom_window.gd" id="13_window"]
 [ext_resource type="Script" path="res://scripts/world/room/painting.gd" id="14_painting"]
+[ext_resource type="Script" path="res://scripts/world/room/telephone_prop.gd" id="15_telephone"]
 
 [node name="VictorianRoom" type="Node3D" node_paths=PackedStringArray("spawn_point")]
 script = ExtResource("1_room")
@@ -90,3 +91,7 @@ rotation = Vector3(0, 1.5708, 0)
 script = ExtResource("14_painting")
 kind = 1
 canvas_size = Vector2(0.55, 0.75)
+
+[node name="DeskTelephone" type="Node3D" parent="."]
+position = Vector3(-0.22, 0, -2.22)
+script = ExtResource("15_telephone")

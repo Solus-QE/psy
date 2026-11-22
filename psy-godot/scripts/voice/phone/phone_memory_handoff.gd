@@ -74,7 +74,7 @@ func _proxy_alive() -> bool:
 	var url := LlmMemoryGenerator.default_url()
 	var health := url.substr(0, url.find("/v1/")) + "/health" if url.find("/v1/") != -1 else url
 	var http := HTTPRequest.new()
-	http.timeout = 1.5
+	http.timeout = 2.5
 	add_child(http)
 	if http.request(health, ServiceEndpoints.auth_headers()) != OK:
 		http.queue_free()

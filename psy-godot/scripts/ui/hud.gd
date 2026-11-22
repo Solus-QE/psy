@@ -5,6 +5,7 @@ extends CanvasLayer
 var _prompt: Label
 var _narration: Label
 var _hint: Label
+var _memory_badge: Label
 var _crosshair: ColorRect
 var _narration_tween: Tween
 var _hint_tween: Tween
@@ -54,8 +55,26 @@ func _ready() -> void:
 	_hint.modulate.a = 0.0
 	root.add_child(_hint)
 
+	_memory_badge = UiStyle.label("", 15, Color(0.84, 0.79, 0.7))
+	_memory_badge.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_memory_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_memory_badge.offset_left = -460
+	_memory_badge.offset_right = -24
+	_memory_badge.offset_top = 20
+	_memory_badge.offset_bottom = 86
+	_memory_badge.visible = false
+	root.add_child(_memory_badge)
+
 	GameState.narration.connect(show_narration)
 	GameState.phase_changed.connect(_on_phase_changed)
+	GameState.world_changed.connect(func(_w: StringName, _p: StringName) -> void: refresh_memory_badge())
+	GameState.player_interacted.connect(func(subj: String, _t: String) -> void:
+		if subj == "memory_core":
+			refresh_memory_badge())
+	GameState.relic_attuned.connect(func(_a: String, _n: int) -> void: refresh_memory_badge())
+	GameState.memory_core_collected.connect(func(_l: String, _n: int) -> void: refresh_memory_badge())
+	GameState.ending_resolved.connect(func(_o: StringName) -> void: refresh_memory_badge())
+	GameState.state_reset.connect(refresh_memory_badge)
 
 
 func set_prompt(text: String) -> void:
@@ -86,9 +105,44 @@ func show_hint(text: String, duration: float = 8.0, delay: float = 0.0) -> void:
 func _on_phase_changed(phase: GameState.Phase) -> void:
 	match phase:
 		GameState.Phase.NORMAL:
-			show_hint("WASD move  ·  Mouse look  ·  E interact  ·  Q check your watch  ·  Esc pause", 10.0, 0.5)
+			var g_hint := "  ·  G imagine" if GameState.lucid_imagine_mode else ""
+			show_hint("WASD move  ·  Mouse look  ·  E interact  ·  Q check your watch%s  ·  Esc pause" % g_hint, 10.0, 0.5)
 		GameState.Phase.ALTERED:
 			show_hint("Left mouse: blink", 10.0, 5.0)
 		GameState.Phase.ENDING:
 			_crosshair.visible = false
 			_hint.modulate.a = 0.0
+	refresh_memory_badge()
+
+
+func refresh_memory_badge() -> void:
+	if _memory_badge == null:
+		return
+	var ms := get_tree().root.find_child("MemorySystem", true, false) as MemorySystem
+	if ms and ms.is_inside() and ms.current:
+		var title := ms.current.spec.title() if ms.current.spec else "Memory"
+		var core_line := ""
+		if ms.current.core_recovered:
+			core_line = "Memory Core: Attuned"
+			_memory_badge.add_theme_color_override(&"font_color", Color(1.0, 0.84, 0.48))
+		elif ms.current.memory_core_name != "":
+			core_line = "Seek the Memory Core: %s" % ms.current.memory_core_name
+			_memory_badge.add_theme_color_override(&"font_color", Color(0.84, 0.79, 0.7))
+		var imagine_hint := "  ·  [G] Re-Imagine" if GameState.lucid_imagine_mode else ""
+		_memory_badge.text = ("%s\n%s%s" % [title, core_line, imagine_hint]).strip_edges()
+		_memory_badge.visible = true
+	elif GameState.ending_outcome != &"":
+		_memory_badge.visible = false
+	elif GameState.current_world == GameState.WORLD_PLAINS and (GameState.is_altered() or GameState.is_ending()):
+		var relics_n := GameState.plains_relics_attuned.size()
+		var cores_n := GameState.memory_cores_recovered.size()
+		_memory_badge.add_theme_color_override(&"font_color",
+			Color(0.95, 0.80, 0.48) if relics_n >= 3 else Color(0.84, 0.79, 0.7))
+		_memory_badge.text = "Switchboard Prairie\nVoices Attuned: %d / 3  ·  Memory Cores: %d" % [relics_n, cores_n]
+		_memory_badge.visible = true
+	elif GameState.lucid_imagine_mode and not GameState.is_ending():
+		_memory_badge.add_theme_color_override(&"font_color", Color(0.82, 0.76, 0.66))
+		_memory_badge.text = "Lucid Memory Studio  ·  [G] Imagine"
+		_memory_badge.visible = true
+	else:
+		_memory_badge.visible = false

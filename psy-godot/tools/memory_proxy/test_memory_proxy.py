@@ -232,6 +232,165 @@ class ProxyTest(unittest.TestCase):
         self.assertIsNone(mp.extract_json("[1, 2]")[0])
         self.assertIsNone(mp.extract_json("")[0])
 
+    def test_default_model_and_two_stage_env(self):
+        self.assertEqual(mp.DEFAULT_MODEL, "google/gemini-2.5-flash")
+        self.assertTrue(mp.Config.from_env().two_stage)
+
+    def test_v2_mock_diner_spec(self):
+        self.cfg.mock = True
+        status, body, _ = self.post({"description": "A rainy neon diner at midnight with coffee"})
+        self.assertEqual(status, 200)
+        self.assertEqual(body["model"], "mock:v2_diner")
+        self.assertEqual(body["spec"]["schema_version"], 2)
+        self.assertGreaterEqual(len(body["spec"]["layout"]["zones"]), 2)
+        self.assertGreaterEqual(len(body["spec"]["prefabs"]), 1)
+
+    def test_two_stage_spatial_plan_then_v2_build(self):
+        self.cfg.two_stage = True
+        plan = {
+            "title": "Greenhouse Neon",
+            "mood": "melancholy",
+            "zones": [{"id": "atrium", "name": "Glasshouse", "center": [0, 0, 0], "size": [10, 4, 10]}],
+            "custom_prefabs": [{"id": "plan_sign", "name": "botanical plaque"}],
+            "narrative_core": "rusted watering can on cedar table",
+        }
+        v2_spec = {
+            "schema_version": 2,
+            "title": "Greenhouse Neon",
+            "layout": {"kind": "room", "size": [12, 4, 12],
+                       "zones": [{"id": "atrium", "name": "Glasshouse", "center": [0, 0, 0], "size": [10, 4, 10]}]},
+            "prefabs": [{"id": "plan_sign", "name": "botanical plaque",
+                         "parts": [{"shape": "sign_text", "text": "FERN HOUSE", "pos": [0, 1, 0], "size": [1.2, 0.3, 0.08]}]}],
+            "objects": [
+                {"id": "bench_a", "kind": "table", "zone": "atrium", "placement": "center"},
+                {"kind": "custom", "prefab": "plan_sign", "zone": "atrium", "anchor": "wall", "wall": "north", "memory_core": True},
+            ],
+        }
+        self.up.replies.append(self.up.chat(json.dumps(plan)))
+        self.up.replies.append(self.up.chat(json.dumps(v2_spec)))
+        status, body, _ = self.post({"description": "A wet greenhouse with a botanical sign"})
+        self.assertEqual(status, 200)
+        self.assertEqual(len(self.up.requests), 2)
+        self.assertIn("Approved Spatial Director blueprint", self.up.requests[1]["messages"][-1]["content"])
+        self.assertEqual(body["spec"]["schema_version"], 2)
+        self.assertEqual(mp.audit_spec_v2(body["spec"]), [])
+
+    def test_v2_audit_triggers_targeted_repair_and_passes(self):
+        self.cfg.two_stage = True
+        plan = {"title": "Broken Archive"}
+        defective = {
+            "schema_version": 2,
+            "title": "Broken Archive",
+            "layout": {"kind": "room", "size": [12, 4, 12], "zones": [
+                {"id": "hall_a", "center": [0, 0, 0], "size": [8, 4, 8],
+                 "portals": [{"to_zone": "missing_zone", "wall": "north"}]}
+            ]},
+            "prefabs": [{"id": "desk_set", "parts": []}],
+            "objects": [{"kind": "custom", "prefab": "typo_prefab", "zone": "hall_a"}],
+        }
+        repaired = {
+            "schema_version": 2,
+            "title": "Fixed Archive",
+            "layout": {"kind": "room", "size": [12, 4, 12], "zones": [
+                {"id": "hall_a", "center": [0, 0, 0], "size": [8, 4, 8], "portals": []}
+            ]},
+            "prefabs": [{"id": "desk_set", "parts": [{"shape": "box", "pos": [0, 0.4, 0], "size": [1.0, 0.8, 0.6]}]}],
+            "objects": [{"kind": "custom", "prefab": "desk_set", "zone": "hall_a", "memory_core": True}],
+        }
+        self.up.replies += [self.up.chat(json.dumps(plan)), self.up.chat(json.dumps(defective)), self.up.chat(json.dumps(repaired))]
+        status, body, _ = self.post({"description": "An archive study with a wooden desk"})
+        self.assertEqual(status, 200)
+        self.assertEqual(len(self.up.requests), 3)
+        repair_prompt = self.up.requests[2]["messages"][-1]["content"]
+        self.assertIn("missing_zone", repair_prompt)
+        self.assertIn("typo_prefab", repair_prompt)
+        self.assertIn("memory_core", repair_prompt)
+        self.assertEqual(body["spec"]["title"], "Fixed Archive")
+        self.assertEqual(mp.audit_spec_v2(body["spec"]), [])
+
+    def test_v2_audit_catches_portal_gap_and_unplaced_stage1_prefab(self):
+        plan = {
+            "title": "Mountain Train",
+            "zones": [{"id": "platform"}, {"id": "waiting_room"}],
+            "custom_prefabs": [{"id": "train"}, {"id": "sakura"}, {"id": "vending"}],
+        }
+        gapped = {
+            "schema_version": 2,
+            "layout": {
+                "kind": "courtyard",
+                "zones": [
+                    {"id": "platform", "center": [0, 0, 0], "size": [10, 4, 8],
+                     "portals": [{"to_zone": "waiting_room", "wall": "north"}]},
+                    {"id": "waiting_room", "center": [0, 0, -20], "size": [8, 4, 8], "portals": []},
+                ],
+            },
+            "prefabs": [{"id": "lonely_box", "parts": [{"shape": "box", "pos": [0, 0.5, 0], "size": [1, 1, 1]}]}],
+            "objects": [{"kind": "bench", "zone": "platform", "memory_core": True}],
+        }
+        issues = mp.audit_spec_v2(gapped, plan)
+        joined = " | ".join(issues)
+        self.assertIn("gap", joined)
+        self.assertIn("lonely_box", joined)
+        self.assertIn("only have 1 simple part", joined)
+        self.assertIn("Stage-1 planned 3 custom prefabs", joined)
+        for ex in mp.V2_INLINE_EXAMPLES:
+            self.assertEqual(mp.audit_spec_v2(ex), [])
+            for obj in ex.get("objects", []):
+                if obj.get("kind") == "asset":
+                    self.assertIn(obj["asset"], mp.CATALOG_BY_ID)
+
+    def test_catalog_palette_injected_into_prompts(self):
+        self.assertGreaterEqual(len(mp.CATALOG_BY_ID), 200)
+        prompt = mp.system_prompt(self.cfg)
+        self.assertIn("3D Asset Catalog", prompt)
+        self.assertIn("crt_tv", prompt)
+        self.assertIn("framed_painting[wall]", prompt)
+
+        self.cfg.two_stage = True
+        plan = {"title": "Late Diner", "zones": [{"id": "room_a"}]}
+        spec = {
+            "schema_version": 2,
+            "layout": {"kind": "room", "zones": [{"id": "room_a", "center": [0, 0, 0], "size": [8, 3, 8]}]},
+            "objects": [{"kind": "asset", "asset": "sofa", "zone": "room_a", "memory_core": True}],
+        }
+        self.up.replies += [self.up.chat(json.dumps(plan)), self.up.chat(json.dumps(spec))]
+        status, _, _ = self.post({"description": "Late diner room with a sofa"})
+        self.assertEqual(status, 200)
+        self.assertIn("3D Asset Catalog", self.up.requests[0]["messages"][0]["content"])
+
+    def test_v2_asset_audit_and_sanitize(self):
+        plan = {
+            "title": "Living Room",
+            "planned_assets": ["sofa", "coffee_table", "crt_tv", "coffee_mug"],
+        }
+        bad_spec = {
+            "schema_version": 2,
+            "layout": {"kind": "room", "zones": [{"id": "living", "center": [0, 0, 0], "size": [8, 3, 8]}]},
+            "objects": [
+                {"kind": "asset", "asset": "nonexistent_couch", "zone": "living"},
+                {"kind": "asset", "zone": "living", "memory_core": True},
+            ],
+        }
+        joined = " | ".join(mp.audit_spec_v2(bad_spec, plan))
+        self.assertIn("nonexistent_couch", joined)
+        self.assertIn("missing required 'asset'", joined)
+        self.assertIn("Stage-1 planned 4 catalog assets", joined)
+
+        san = mp._sanitize_spec_v2({
+            "schema_version": 2,
+            "layout": {"kind": "room", "zones": [{"id": "living"}]},
+            "objects": [
+                {"kind": "asset", "asset": "couch", "zone": "living"},
+                {"kind": "asset", "asset": "wall_clock", "anchor": "floor", "zone": "living"},
+                {"kind": "asset", "asset": "pendant_lamp", "anchor": "floor", "zone": "living"},
+                {"kind": "asset", "asset": "totally_fake_model", "zone": "living"},
+            ],
+        }, "test room")
+        self.assertEqual(len(san["objects"]), 3)
+        self.assertEqual(san["objects"][0]["asset"], "sofa")
+        self.assertEqual(san["objects"][1]["anchor"], "wall")
+        self.assertEqual(san["objects"][2]["anchor"], "ceiling")
+
 
 class EnvFileTest(unittest.TestCase):
     def test_parsing_and_precedence(self):

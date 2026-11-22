@@ -30,6 +30,8 @@ func _ready() -> void:
 	GameState.entity_distance_changed.connect(_on_entity_distance)
 	GameState.entity_arrived.connect(func() -> void: _send("entity_arrived", "The tall figure from the field is standing right in front of the listener."))
 	GameState.player_interacted.connect(_on_interaction)
+	GameState.relic_attuned.connect(_on_relic_attuned)
+	GameState.ending_resolved.connect(_on_ending_resolved)
 	GameState.state_reset.connect(_on_reset)
 	if memory_system:
 		memory_system.memory_loaded.connect(_on_memory_loaded)
@@ -86,7 +88,7 @@ func _on_world_changed(world_id: StringName, previous: StringName) -> void:
 	if not first_plains and _now() - _last_shift < (system.config.world_shift_throttle if system and system.config else 20.0):
 		return
 	_last_shift = _now()
-	var detail := "The listener blinked and is now in the stormy prairie at night, the figure somewhere in the grass." if to == "plains" \
+	var detail := "The listener blinked into the Switchboard Prairie at night; telephone poles and humming cables cross toward a lit booth while the Operator waits in the distance." if to == "plains" \
 			else "The listener blinked back into the %s." % ("Victorian bedroom" if to == "room" else "memory")
 	_send("world_shift", detail, {"from": from, "to": to, "blink_count": GameState.blink_count}, 0.6 if first_plains else -1.0)
 
@@ -106,13 +108,40 @@ func _on_entity_distance(_distance: float) -> void:
 
 
 func _on_interaction(subject: String, text: String) -> void:
-	if _now() - _last_interaction < (system.config.interaction_throttle if system and system.config else 12.0):
+	var important := subject == "memory_core" or subject.begins_with("switchboard_")
+	if not important and _now() - _last_interaction < (system.config.interaction_throttle if system and system.config else 12.0):
 		return
 	_last_interaction = _now()
-	var detail := "The listener touched the %s." % subject.to_lower()
-	if text != "":
+	var detail := "The listener recovered the memory core: %s." % text.left(120) if subject == "memory_core" \
+		else "The listener touched the %s." % subject.to_lower()
+	if subject != "memory_core" and text != "":
 		detail += " (%s)" % text.left(140)
-	_send("interaction", detail, {"subject": subject.left(60)})
+	_send("interaction", detail, {"subject": subject.left(60)}, 0.78 if important else -1.0)
+
+
+func _on_relic_attuned(agent_id: String, count: int) -> void:
+	_last_interaction = _now()
+	_send("interaction",
+		"The listener attuned a crossed telephone relic in the Switchboard Prairie belonging to %s (%d of 3 voices reached)." % [agent_id, count],
+		{"subject": "plains_relic", "agent_id": agent_id.left(40), "relic_count": count}, 0.72)
+
+
+func _on_ending_resolved(outcome: StringName) -> void:
+	var summary := "The switchboard confrontation ended: %s." % String(outcome)
+	match outcome:
+		&"switchboard_broken":
+			summary = "The listener severed the master trunk cables at the prairie switchboard, cutting every trapped line free."
+		&"escaped":
+			summary = "The listener unhooked the receiver line at the prairie booth and broke free of the switchboard."
+		&"submitted":
+			summary = "The listener answered the main prairie line and surrendered their place onto the switchboard."
+		&"caught":
+			summary = "The Switchboard Operator reached the listener in the grass before the line could be cut."
+	_send("custom", summary, {
+		"outcome": String(outcome),
+		"relics_attuned": GameState.plains_relics_attuned.size(),
+		"cores_recovered": GameState.memory_cores_recovered.size(),
+	}, 0.95)
 
 
 ## Milestone 5: the player touched something that came from an earlier
@@ -134,9 +163,39 @@ func _on_memory_loaded(world: MemoryWorld) -> void:
 
 
 func _on_memory_entered(world: MemoryWorld) -> void:
-	var mood := str(world.spec.data.get("mood", ""))
-	_send("memory_entered", "The listener stepped through the painting into a memory: \"%s\"%s." % [world.spec.title(),
-		(", which feels " + mood) if mood != "" else ""], {"title": world.spec.title(), "layout": world.spec.layout_kind()})
+	var summary: Dictionary = world.semantic_summary() if world.has_method("semantic_summary") else {}
+	var mood := str(summary.get("mood", world.spec.data.get("mood", "")))
+	var zone_names: Array[String] = []
+	var zones_raw: Variant = summary.get("zones", [])
+	if zones_raw is Array:
+		for z: Variant in zones_raw:
+			var zs := str(z).strip_edges()
+			if zs != "" and zone_names.size() < 4:
+				zone_names.append(zs)
+	var obj_names: Array[String] = []
+	var objs_raw: Variant = summary.get("notable_objects", [])
+	if objs_raw is Array:
+		for o: Variant in objs_raw:
+			var os := str(o).strip_edges()
+			if os != "" and obj_names.size() < 6:
+				obj_names.append(os)
+	var core_name := str(summary.get("memory_core", world.memory_core_name))
+	var parts: Array[String] = ["The listener stepped through the painting into a memory: \"%s\"%s." % [
+		world.spec.title(), (", which feels " + mood) if mood != "" else ""]]
+	if not zone_names.is_empty():
+		parts.append("Areas visible inside: %s." % ", ".join(zone_names))
+	if not obj_names.is_empty():
+		parts.append("Notable details: %s." % ", ".join(obj_names))
+	if core_name != "":
+		parts.append("At its center sits the core object: %s." % core_name)
+	_send("memory_entered", " ".join(parts), {
+		"title": world.spec.title(),
+		"layout": world.spec.layout_kind(),
+		"mood": mood,
+		"zones": zone_names,
+		"notable_objects": obj_names,
+		"memory_core": core_name,
+	}, 0.72)
 
 
 func _on_memory_collapsed(_id: StringName, reason: String) -> void:

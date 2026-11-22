@@ -32,9 +32,16 @@ void main() {
 	}
 	vec3 h = mix(cur.rgb, hist, params.persistence);
 	imageStore(history_image, uv, vec4(h, 1.0));
-	// Trails: only what was brighter than now persists (darks do not smear).
+	// Keep the central focal region sharp; restrict trails toward the periphery
+	// and luminous highlights so moving the camera never smears everything into blur.
+	vec2 ndc = (vec2(uv) + 0.5) / max(params.raster_size, vec2(1.0)) - 0.5;
+	float edge = smoothstep(0.16, 0.72, length(ndc));
+	float cur_lum = dot(cur.rgb, vec3(0.299, 0.587, 0.114));
+	float hist_lum = dot(h, vec3(0.299, 0.587, 0.114));
+	float highlight = smoothstep(0.05, 0.35, hist_lum - cur_lum) * smoothstep(0.28, 0.75, hist_lum);
 	vec3 trail = max(cur.rgb, h * vec3(1.0, 0.96, 1.04));
-	vec3 ghost = mix(cur.rgb, h, params.strength * 0.3);
-	vec3 outc = mix(ghost, max(ghost, trail), params.strength * 0.75);
+	vec3 ghost = mix(cur.rgb, h, params.strength * (0.06 + 0.18 * edge));
+	float glint_mix = params.strength * clamp(highlight * 0.65 + edge * 0.32, 0.0, 0.75);
+	vec3 outc = mix(ghost, max(ghost, trail), glint_mix);
 	imageStore(color_image, uv, vec4(outc, cur.a));
 }

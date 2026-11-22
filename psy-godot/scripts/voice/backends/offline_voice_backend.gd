@@ -292,8 +292,9 @@ func _caller(agent: StringName) -> VoicePersona:
 func _phone_line(stage: String) -> VoiceUtterance:
 	var p: VoicePersona = personas[_call.agent]
 	var defaults := {"opening": ["Describe a place for me. Somewhere you imagined once. Go ahead."],
-		"follow_up": ["And the light? What was the light like?"],
-		"closing": ["Thank you. It's filed. You'll find it somewhere familiar."]}
+		"follow_up": ["Stay on the line a second longer. What stood out inside it, any light, sign, or focal thing?",
+			"And the light? What was waiting at the far end of that place?"],
+		"closing": ["Thank you. It's filed. You'll find it behind the glass."]}
 	var pool: Array = p.phone.get(stage, defaults[stage])
 	var u := _make(p, str(_pick(pool)), "player", "speak", "phone")
 	u.call_id = _call.id

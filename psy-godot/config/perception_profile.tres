@@ -6,13 +6,13 @@
 script = ExtResource("1_prof")
 ranges = {
 "breathe": Vector2(0.02, 0.25),
-"chroma": Vector2(0.12, 0.5),
+"chroma": Vector2(0.22, 0.72),
 "city": Vector2(0, 0.4),
 "color": Vector2(0.08, 0.4),
-"pattern": Vector2(0.15, 0.55),
+"pattern": Vector2(0.14, 0.52),
 "scale": Vector2(0.22, 0.6),
 "space": Vector2(0.35, 0.75),
-"trails": Vector2(0.3, 0.7)
+"trails": Vector2(0.42, 0.85)
 }
 ending_boost = 1.0
 pulse_blink = 0.55

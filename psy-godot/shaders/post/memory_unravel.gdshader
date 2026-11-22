@@ -34,24 +34,25 @@ void fragment() {
 	float tear = step(1.0 - 0.35 * l2 * (1.0 - merge * 0.5), r) * (psy_hash12(vec2(tick, band * 1.7)) - 0.5) * 0.08 * l * ds;
 	uv.x += tear;
 
-	// Slow liquid wobble.
-	uv += vec2(sin(uv.y * 11.0 + TIME * 0.9), cos(uv.x * 9.0 - TIME * 0.7)) * 0.004 * l * psy_motion_scale;
-
-	// Peripheral forgetting: blur grows toward the edges of the view.
+	// Slow liquid wobble weighted toward edges so center clarity holds.
 	vec2 c = SCREEN_UV - 0.5;
-	float lod = blur * 1.7 * smoothstep(0.22, 0.7, length(c));
+	float periphery = smoothstep(0.18, 0.72, length(c));
+	uv += vec2(sin(uv.y * 11.0 + TIME * 0.9), cos(uv.x * 9.0 - TIME * 0.7)) * 0.0028 * l * psy_motion_scale * mix(0.25, 1.0, periphery);
 
-	// Chromatic bleed.
-	float ca = (0.006 * l + abs(tear) * 0.4) * ds;
+	// Peripheral forgetting: soft blur strictly along the outer edges of the view.
+	float lod = blur * 0.85 * smoothstep(0.36, 0.78, length(c));
+
+	// Chromatic bleed confined to outer edges and slice tears.
+	float ca = (0.003 * l * periphery + abs(tear) * 0.35) * ds;
 	vec3 col;
 	col.r = textureLod(screen_tex, clamp(uv + vec2(ca, 0.0), vec2(0.001), vec2(0.999)), lod).r;
 	col.g = textureLod(screen_tex, clamp(uv, vec2(0.001), vec2(0.999)), lod).g;
 	col.b = textureLod(screen_tex, clamp(uv - vec2(ca, 0.0), vec2(0.001), vec2(0.999)), lod).b;
 
-	// Ghost: a delayed double of the image orbits the real one.
-	vec2 g_off = vec2(cos(TIME * 0.37), sin(TIME * 0.29)) * 0.012 * l * ds;
-	vec3 ghost = textureLod(screen_tex, clamp(uv + g_off, vec2(0.001), vec2(0.999)), lod + 0.5).rgb;
-	col = mix(col, max(col, ghost), 0.45 * l * ds);
+	// Subtle peripheral ghost rather than full-frame double vision.
+	vec2 g_off = vec2(cos(TIME * 0.37), sin(TIME * 0.29)) * 0.006 * l * ds;
+	vec3 ghost = textureLod(screen_tex, clamp(uv + g_off, vec2(0.001), vec2(0.999)), lod * 0.5).rgb;
+	col = mix(col, max(col, ghost), 0.16 * l * ds * mix(0.25, 1.0, periphery));
 
 	// Bleach toward a faded photograph, then grade with the memory tint,
 	// which gives way to the bedroom's grade as the room takes over.

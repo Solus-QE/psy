@@ -31,7 +31,13 @@
 		"interaction": 0.1,
 		"idle": 0.3,
 		"player_said": 0.6,
-		"phone_call": 1.0
+		"phone_call": 1.0,
+		"perception_described": 0.4,
+		"memory_forming": 0.6,
+		"city_entered": 0.6,
+		"district_reworked": 0.4,
+		"district_crumbled": 0.5,
+		"city_left": 0.5
 	},
 	"delivery_default": "speak",
 	"tts": {
@@ -128,6 +134,33 @@
 		],
 		"player_said": [
 			"Thank you. Noted."
+		],
+		"perception_described": [
+			{
+				"text": "Your description has been put through. The room is showing it now.",
+				"to": "player"
+			}
+		],
+		"city_entered": [
+			{
+				"text": "Connecting you to the city. Every district is a call you placed.",
+				"to": "player"
+			}
+		],
+		"district_reworked": [
+			"That district has been rerouted. Your listing there has changed."
+		],
+		"district_crumbled": [
+			{
+				"text": "I'm sorry, that memory is no longer in service.",
+				"to": "player"
+			}
+		],
+		"city_left": [
+			{
+				"text": "Returning you to your room. Please hold.",
+				"to": "player"
+			}
 		]
 	},
 	"replies": [
@@ -162,6 +195,65 @@
 		],
 		"count": [
 			"Your last call lasted {count} blinks. Go ahead."
+		]
+	},
+	"council": {
+		"style": "You connect calls. What you leave is a way to reach the listener, or to file them.",
+		"offers": [
+			{
+				"object": {
+					"kind": "desk",
+					"name": "a switchboard desk",
+					"message": "A headset rests on it, still warm. One light is blinking: your line."
+				},
+				"line": "I've added a desk for the switchboard. Your calls will come through there now."
+			},
+			{
+				"object": {
+					"kind": "sign_board",
+					"name": "a directory",
+					"message": "Every name on it is yours, at a different address."
+				},
+				"line": "A directory, so you can always find yourself. Every listing is you."
+			},
+			{
+				"keywords": [
+					"station",
+					"street",
+					"city",
+					"road",
+					"highway",
+					"town",
+					"corner",
+					"booth"
+				],
+				"object": {
+					"kind": "lamp_post",
+					"name": "a call box light",
+					"message": "Beneath it, a receiver hangs off the hook, humming."
+				},
+				"line": "There's a call box on the corner now. If it rings, it's for you."
+			},
+			{
+				"keywords": [
+					"office",
+					"library",
+					"archive",
+					"school",
+					"hall",
+					"study"
+				],
+				"object": {
+					"kind": "shelf",
+					"name": "a filing shelf",
+					"message": "Folders, all labelled with tonight's date. One is open."
+				},
+				"line": "A filing shelf. Everything you've described is kept there. I file it all."
+			}
+		],
+		"strike_lines": [
+			"I'm afraid the {object} can't go through. It's been disconnected.",
+			"That line is closed. The {object} has been removed."
 		]
 	}
 }

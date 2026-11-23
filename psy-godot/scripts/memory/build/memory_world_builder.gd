@@ -67,7 +67,19 @@ static func _build_entry_frame(ctx: MemoryBuildContext) -> void:
 	var h := 1.0
 	var fw := 0.09
 	var gold := MatLib.get_mat(&"gold")
-	if ctx.interior:
+	if not ctx.zone_map.is_empty():
+		var first_key := String(ctx.zone_map.keys()[0])
+		var zi: Dictionary = ctx.zone_map[first_key]
+		var zc: Vector3 = zi.center
+		var zh: Vector2 = zi.half
+		if not bool(zi.open_sky):
+			o.position = Vector3(s.x, zc.y, zc.z + zh.y - 0.03)
+		else:
+			o.position = Vector3(s.x, zc.y, s.y + 1.6)
+			ProcGeo.box(o, Vector3(0.08, 1.75, 0.08), Vector3(-0.5, 0.875, 0.25), MatLib.get_mat(&"oak"), Vector3(-12, 0, 0))
+			ProcGeo.box(o, Vector3(0.08, 1.75, 0.08), Vector3(0.5, 0.875, 0.25), MatLib.get_mat(&"oak"), Vector3(-12, 0, 0))
+			ctx.collider_box(o, Vector3(1.2, 2.4, 0.5), Vector3(0, 1.2, 0.1))
+	elif ctx.interior:
 		o.position = Vector3(s.x, 0, ctx.half.y - 0.03)
 	else:
 		o.position = Vector3(s.x, ctx.ground_height(s.x, s.y + 1.6), s.y + 1.6)
@@ -100,44 +112,92 @@ static func _build_objects(ctx: MemoryBuildContext) -> void:
 	var root := ProcGeo.node(ctx.world, "Objects")
 	var entries: Array = ctx.d.objects
 	var counts: Dictionary = ctx.manifest.object_counts
+	# Pass 1: floor/wall/ceiling base structures; Pass 2: anchored on/around/hanging.
+	var pass_indices: Array[int] = []
 	for i in entries.size():
+		if not (str((entries[i] as Dictionary).get("anchor", "floor")) in ["on_object", "around_object", "hanging"]):
+			pass_indices.append(i)
+	for i in entries.size():
+		if str((entries[i] as Dictionary).get("anchor", "floor")) in ["on_object", "around_object", "hanging"]:
+			pass_indices.append(i)
+
+	for i in pass_indices:
 		var e: Dictionary = entries[i]
 		var kind: String = e.kind
 		if not MemoryObjectLibrary.has_kind(kind):
 			ctx.note("objects[%d]: no builder for '%s'" % [i, kind])
 			continue
-		var victorian := kind in MemorySchema.VICTORIAN_PROP_KINDS
-		var sc: float = 1.0 if victorian else float(e.scale)
-		var footprint: float = MemoryObjectLibrary.dims(kind)[0] * sc
-		var spots := MemoryPlacement.resolve(e, ctx, footprint)
+		var footprint: float = MemoryObjectLibrary.entry_footprint(e, ctx)
+		var spots := MemoryPlacement.resolve_spots(e, ctx, footprint)
+		var obj_id := str(e.get("id", ""))
 		for j in spots.size():
-			var spot: Vector3 = spots[j]
+			var spot: Dictionary = spots[j]
 			var o := MemoryObject.new()
 			o.name = "%s_%d_%d" % [kind, i, j]
 			o.entry_index = i
-			o.display_name = e.name if e.name != "" else kind.replace("_", " ")
+			o.object_id = obj_id
+			var dname := str(e.name)
+			if dname == "" and kind == "custom":
+				var pid := str(e.get("prefab", ""))
+				if ctx.prefab_map.has(pid):
+					dname = str((ctx.prefab_map[pid] as Dictionary).get("name", ""))
+				if dname == "" and pid != "":
+					dname = pid.replace("_", " ")
+			if dname == "" and str(e.get("asset", "")) != "":
+				dname = str(e.get("asset", "")).replace("_", " ")
+			if dname == "":
+				dname = kind.replace("_", " ")
+			o.display_name = dname
+			o.is_memory_core = bool(e.get("memory_core", false))
 			MemoryObjectLibrary.build(kind, o, ctx, e)
-			var y := ctx.surface_height(spot.x, spot.y)
-			if e.placement == "explicit":
-				y += float(e.position[1])
-			elif kind == "boat" and ctx.layout_kind == "shore" and spot.y < ctx.shore_z:
-				y = ctx.water_level - 0.12
-			o.position = Vector3(spot.x, y, spot.y)
-			o.rotation.y = spot.z + deg_to_rad(float(e.rotation_y))
-			o.anchored = o.anchored or bool(e.anchored)
+			var sx := float(spot.x)
+			var sz := float(spot.z)
+			var zid := str(spot.get("zone_id", ""))
+			var y: float = float(spot.y) if bool(spot.get("has_y", false)) else ctx.surface_height(sx, sz, zid)
+			if not bool(spot.get("has_y", false)):
+				if e.placement == "explicit":
+					y += float(e.position[1])
+				elif kind == "boat" and ctx.layout_kind == "shore" and sz < ctx.shore_z:
+					y = ctx.water_level - 0.12
+				else:
+					y += float(e.get("y_offset", 0.0))
+			o.position = Vector3(sx, y, sz)
+			var base_yaw := float(spot.yaw)
+			if e.has("facing_deg") and absf(float(e.facing_deg)) > 0.01 and str(e.anchor) == "wall":
+				base_yaw += deg_to_rad(float(e.facing_deg))
+			o.rotation.y = base_yaw + deg_to_rad(float(e.rotation_y))
+			o.anchored = o.anchored or bool(e.anchored) or bool(o.is_memory_core) or str(e.get("anchor", "floor")) != "floor"
+			if o.is_memory_core:
+				_decorate_memory_core(ctx, o)
 			root.add_child(o)
 			_add_object_lights(ctx, o)
 			_add_interaction(ctx, o, e)
 			_add_behaviors(ctx, o, e)
 			ctx.world.objects.append(o)
-			counts[kind] = int(counts.get(kind, 0)) + 1
+			if obj_id != "":
+				if not ctx.placed_by_id.has(obj_id):
+					ctx.placed_by_id[obj_id] = []
+				(ctx.placed_by_id[obj_id] as Array).append(o)
+			var track_key := str(e.get("prefab", "")) if kind == "custom" and str(e.get("prefab", "")) != "" else kind
+			counts[track_key] = int(counts.get(track_key, 0)) + 1
+			if kind == "custom":
+				ctx.count("custom_objects")
 			ctx.count("objects_total")
+
+
+static func _decorate_memory_core(ctx: MemoryBuildContext, o: MemoryObject) -> void:
+	ctx.world.memory_core_name = o.display_name
+	var glow_h := clampf(o.height * 0.65, 0.25, 1.4)
+	if o.light_points.is_empty():
+		o.light_points.append(Vector3(0, glow_h + 0.18, 0))
+		if not o.has_meta("asset_light"):
+			o.set_meta("asset_light", [Color(0.98, 0.86, 0.62), 0.75, 3.8, 0.04])
 
 
 static func _add_object_lights(ctx: MemoryBuildContext, o: MemoryObject) -> void:
 	if o.light_points.is_empty():
 		return
-	var pr: Array = MemoryObjectLibrary.LIGHT_PRESETS.get(o.kind, MemoryObjectLibrary.LIGHT_PRESETS.candle)
+	var pr: Array = o.get_meta("asset_light") if o.has_meta("asset_light") else MemoryObjectLibrary.LIGHT_PRESETS.get(o.kind, MemoryObjectLibrary.LIGHT_PRESETS.candle)
 	for p in o.light_points:
 		var parent: Node3D = o
 		var local := p
@@ -162,6 +222,8 @@ static func _add_interaction(ctx: MemoryBuildContext, o: MemoryObject, e: Dictio
 	it.target = o
 	it.sound_id = spec_it.sound
 	it.custom_prompt = spec_it.prompt
+	it.readable_text = str(spec_it.get("readable_text", ""))
+	it.is_memory_core = o.is_memory_core
 	it.prompt = "Examine the %s" % o.display_name
 	var msg: String = spec_it.message
 	if msg == "" and action in ["inspect", "pick_up", "sound"]:

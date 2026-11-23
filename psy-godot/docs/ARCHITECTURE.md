@@ -125,6 +125,19 @@ Esc → Forget ─▶ MemoryStore.erase_narrative() ─▶ director POST /v1/for
 
 The visible game restarts on every launch, and GameState is never restored from the history. Only memories, voices and the bedroom read it. Nothing reads it to change blinking, the entity or decay.
 
+## Perception Studio, Voice Council, Imagined City (Milestones 6-8)
+
+```
+G -> Show what you saw ─▶ PerceptionStudio ─▶ interpreter (proxy /v1/perception | offline lexicon)
+                         ─▶ PerceptionReading.sanitize ─▶ PerceptionDirector.override (before comfort) ─▶ PerceptionLegend
+description (phone | G) ─▶ MemoryFormation: VoiceSystem.start_council ‖ MemoryGenerator
+                         ─▶ MemorySystem.load_spec(origin.council) ─▶ ContaminationPlanner ─▶ CouncilMerger ─▶ build ─▶ AuthorMark
+desk city ─▶ CityEngulfSequence ─▶ ImaginedCityBuilder(CityPlan, history) ─▶ ImaginedCityWorld (room side of the blink loop)
+                                    └─ DistrictAttention: watched settles · unwatched reworked · neglected crumbles ─▶ history
+```
+
+Details: [`PERCEPTION_STUDIO.md`](PERCEPTION_STUDIO.md), [`VOICE_COUNCIL.md`](VOICE_COUNCIL.md), [`IMAGINED_CITY.md`](IMAGINED_CITY.md).
+
 ## Generated memories (Milestone 2)
 
 ```
@@ -155,9 +168,13 @@ scripts/player/                  Player, InteractionRay, Wristwatch
 scripts/interaction/             Interactable component
 scripts/fx/                      PerceptionDirector, PostEffect, FovPulse, CameraShake
 scripts/world/room/              room shell + furniture builders, VictorianRoom
-scripts/world/city/              MiniatureCity
+scripts/world/city/              MiniatureCity; CityPlan, ImaginedCityBuilder/World, CityDistrict, DistrictAttention, CityEngulfSequence (M8)
+scripts/perception/              PerceptionStudio, interpreters (LLM, heuristic), PerceptionReading, PerceptionFamilies (M6)
+scripts/voice/council/           VoiceCouncil, OfflineCouncil (M7)
+scripts/memory/formation/        MemoryFormation: generator + Voice Council -> load_spec (M7)
+data/perception_lexicon.json     words -> perception effects (shared with the memory proxy's mock mode)
 scripts/world/plains/            terrain, grass streaming, forest, storm, entity, PlainsWorld
-scripts/util/                    ProcGeo, MeshBuilder, MatLib (materials), ProcAudio (synth sounds)
+scripts/util/                    ProcGeo, MeshBuilder, MatLib (materials), ProcAudio (synth sounds), ViewUtil
 scripts/integrations/            VoiceAgent, VoiceAgentRegistry, TelephonyBridge (+ Null) interfaces
 scripts/voice/                   VoiceSystem, personas, utterances, config, event bridge, session log
 scripts/voice/backends/          VoiceBackend, DirectorVoiceBackend, OfflineVoiceBackend

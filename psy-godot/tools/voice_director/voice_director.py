@@ -19,11 +19,14 @@ Endpoints (127.0.0.1:8766 by default; JSON unless noted):
     POST /v1/session                 {session_count, known_memories, previous_answers, narrative, forget_before} -> roster
     POST /v1/forget                  delete session logs and persistent memory (player erased their history)
     POST /v1/events                  {kind, detail, data, importance}
-    GET  /v1/stream?after=N&wait=S   long poll: {seq, items:[utterance|error|conversation]}
+    GET  /v1/stream?after=N&wait=S   long poll: {seq, items:[utterance|error|conversation|phone|council]}
     POST /v1/conversations           {topic, participants, turns, background}
     POST /v1/stop                    {conversation_id?}       POST /v1/silence {seconds}
     POST /v1/address                 {agent, prompt}
     POST /v1/call/start|reply|end    {agent} | {call_id, text} | {call_id}
+    POST /v1/council                 {council_id, description} -> the voices each add to a forming memory;
+                                     results arrive on the stream as {type: "council", event:
+                                     contribution|strike|done} (council.py)
     GET  /v1/phone                   real-phone capabilities (provider, ready, limits; never credentials)
     POST /v1/phone/request           {number, session_id} -> {request_id, masked_number, confirm_token}
     POST /v1/phone/confirm           {request_id, confirm_token, session_id} -> the call is placed
@@ -274,7 +277,7 @@ class Handler(BaseHTTPRequestHandler):
     # Game endpoints guarded by the hosting lease (one game at a time). /health,
     # audio (random ids) and the phone are not.
     LEASED = ("/v1/session", "/v1/events", "/v1/stream", "/v1/conversations", "/v1/stop", "/v1/silence",
-              "/v1/address", "/v1/call/start", "/v1/call/reply", "/v1/call/end", "/v1/forget")
+              "/v1/address", "/v1/call/start", "/v1/call/reply", "/v1/call/end", "/v1/forget", "/v1/council")
 
     def _leased(self, path: str) -> bool:
         """False (and a 409 sent) if another game holds the voices."""
@@ -401,6 +404,9 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(200, {"ok": True, **d.call_end(str(body.get("call_id", "")))})
             elif path == "/v1/forget":
                 self._send(200, {"ok": True, **d.forget()})
+            elif path == "/v1/council":
+                self._send(200, {"ok": True, **d.convene_council(str(body.get("council_id", "")),
+                                                                 str(body.get("description", "")))})
             elif path.startswith("/v1/phone/"):
                 self._phone_post(path, body)
             else:

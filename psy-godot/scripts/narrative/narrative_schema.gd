@@ -55,13 +55,15 @@ const KINDS := {
 	"room_trace": 0.4,
 	"echo_noticed": 0.85,
 	"store_recovered": 0.0,
+	# Milestone 8: a memory district left to crumble in the Imagined City.
+	"district_crumbled": 0.5,
 }
 ## Per-kind caps (oldest dropped first) so chatty kinds cannot push the
 ## important ones out.
 const KIND_CAPS := {
 	"session_started": 60, "playthrough_started": 60, "voice_line": 60, "memory_deteriorated": 60,
 	"phone_decision": 60, "memory_interaction": 160, "room_trace": 40, "memory_entered": 60,
-	"entity_encounter": 60, "watch_wound": 40, "store_recovered": 10,
+	"entity_encounter": 60, "watch_wound": 40, "store_recovered": 10, "district_crumbled": 40,
 }
 ## Kinds kept preferentially when the total cap is reached.
 const KEEP_KINDS := ["memory_formed", "phone_description", "echo_noticed", "playthrough_ended"]

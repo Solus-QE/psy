@@ -15,6 +15,9 @@ signal lost(reason: String)
 ## A real telephone call changed state (Milestone 3B): {"phone_call_id", "session_id",
 ## "state", "detail", "line"?, "player_text"?, "result_id"?, "transcript"?}
 signal phone_event(item: Dictionary)
+## The Voice Council (Milestone 7): {"type": "council", "event": "contribution"|"strike"|"done",
+## "council_id", "contribution"? | "strike"? | "contributions"+"struck"+"members"}
+signal council_event(item: Dictionary)
 
 var personas: Dictionary = {}
 var config: VoiceConfig
@@ -50,6 +53,18 @@ func silence(_seconds: float) -> void:
 
 func address(_agent: StringName, _prompt: String = "") -> void:
 	pass
+
+
+## Say this exact line, as this voice, to the listener (offline backend). The
+## director writes its own line from it instead.
+func say(agent: StringName, text: String) -> void:
+	address(agent, text)
+
+
+## The voices each add something to a memory that is forming. Results arrive
+## as council_event items, ending with "done". -> {"ok", "error"}
+func convene_council(_council_id: String, _description: String) -> Dictionary:
+	return {"ok": false, "error": "not supported"}
 
 
 ## -> {"ok", "call_id", "agent", "line": VoiceUtterance, "error"}

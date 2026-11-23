@@ -138,10 +138,12 @@ func _run() -> void:
 	await _test_dev_panel()
 	print("-- blink loop + instability")
 	await _test_blink_loop_and_instability()
+	print("-- compositional v2 (multi-zone, prefabs, anchors, core)")
+	await _test_compositional_v2()
 	print("-- ending lockout")
 	await _test_ending_lockout()
 	var sections := ["validator", "schema_file", "fuzz", "heuristic", "llm_client", "explore_" + EXAMPLES[0], "explore_" + EXAMPLES[1],
-		"heuristic_world", "dev_panel", "blink_loop", "ending"]
+		"heuristic_world", "compositional_v2", "dev_panel", "blink_loop", "ending"]
 	for sec: String in sections:
 		_check(_completed.has(sec), "section '%s' ran to completion" % sec)
 
@@ -202,7 +204,7 @@ func _test_validator() -> void:
 			"wrong types and NaN fall back to defaults (%d warnings)" % types.warnings.size())
 
 	var many: Array = []
-	for i in 60:
+	for i in MemorySchema.MAX_OBJECT_ENTRIES + 12:
 		many.append({"kind": "rock", "count": 999})
 	var budget := MemorySpecValidator.validate({"schema_version": 1, "objects": many})
 	var total := 0
@@ -304,6 +306,39 @@ func _test_heuristic() -> void:
 	var snow := MemorySpecValidator.validate(HeuristicMemoryGenerator.build_spec("A frozen lake at night with a rowboat and lanterns on the pier"))
 	_check(snow.ok and snow.spec.layout.kind == "shore" and snow.spec.lighting.time_of_day == "night" and snow.spec.weather.kind == "snow",
 			"a different sentence gives a different memory (shore, night, snow)")
+
+	# Rich prompt decomposer coverage: exterior station + blossoms, flooded garage + colored car, sunken coral cathedral.
+	var station := MemorySpecValidator.validate(HeuristicMemoryGenerator.build_spec(
+			"A snowy mountain train station with pink cherry blossoms, vending machines, and a sign reading \"LAST EXPRESS\""))
+	if _check(station.ok, "snowy mountain station validates (%s)" % "; ".join(station.errors)):
+		var st_pf: Array = station.spec.get("prefabs", []).map(func(x: Dictionary) -> String: return str(x.get("id", "")))
+		var has_cherry := false
+		for pid: String in st_pf:
+			if pid.begins_with("cherry_blossom"):
+				has_cherry = true
+		_check("train_coach" in st_pf and "vending_machine" in st_pf and has_cherry and not station.spec.layout.zones.is_empty(),
+				"station spawns multi-zone shelter, train_coach, cherry blossoms & vending machines")
+
+	var garage := MemorySpecValidator.validate(HeuristicMemoryGenerator.build_spec(
+			"A flooded underground parking garage with a rusted red car and flickering fluorescent lights"))
+	if _check(garage.ok, "flooded parking garage validates"):
+		var has_red_car := false
+		for pf: Dictionary in garage.spec.get("prefabs", []):
+			if str(pf.get("id", "")).begins_with("retro_car"):
+				has_red_car = true
+		var has_water := false
+		for z: Dictionary in garage.spec.layout.get("zones", []):
+			var wp: Array = z.get("water_patch", [0, 0, 0, 0])
+			if wp.size() == 4 and float(wp[2]) > 0.5:
+				has_water = true
+		_check(has_red_car and has_water, "garage spawns colored retro_car prefab and flooded water_patch")
+
+	var coral := MemorySpecValidator.validate(HeuristicMemoryGenerator.build_spec(
+			"A sunken coral cathedral with glowing jellyfish and a treasure chest"))
+	if _check(coral.ok, "sunken coral cathedral validates"):
+		var coral_pf: Array = coral.spec.get("prefabs", []).map(func(x: Dictionary) -> String: return str(x.get("id", "")))
+		_check(coral.spec.layout.kind == "hall" and "jellyfish" in coral_pf and "treasure_chest" in coral_pf,
+				"sunken cathedral blends hall architecture with jellyfish and treasure chest prefabs")
 
 
 ## The game-side LLM client must fail gracefully without a proxy. With
@@ -640,6 +675,171 @@ func _surface_effect(w: MemoryWorld) -> SurfaceShaderEffect:
 		if e is SurfaceShaderEffect:
 			return e
 	return null
+
+
+func _test_compositional_v2() -> void:
+	# 1) Upgraded v2 heuristic archetypes (diner, subway, greenhouse, kitchen, arcade, observatory)
+	for prompt_text: String in [
+		"A late-night neon diner along a rain-slick highway with espresso counter, booths, and glowing menu sign",
+		"An abandoned underground subway station with tiled tunnel, turnstiles, and flickering signage",
+		"A misted glasshouse botanical conservatory with ferns, water basin, and spiral stairs",
+	]:
+		var raw_archetype := HeuristicMemoryGenerator.build_spec(prompt_text)
+		var v := MemorySpecValidator.validate(raw_archetype)
+		_check(v.ok and v.spec.schema_version == 2 and (v.spec.layout.zones as Array).size() >= 2,
+				"v2 archetype validates with >=2 zones (%s)" % str(v.spec.title))
+
+	# 2) Full multi-zone + custom prefab + signage + procedural art + anchors + openable/toggle_light + memory_core
+	var v2_spec := {
+		"schema_version": 2,
+		"title": "Two-Room Switchboard Study",
+		"mood": "uncanny",
+		"layout": {
+			"kind": "room",
+			"size": [20.0, 4.5, 16.0],
+			"material": "wood",
+			"zones": [
+				{
+					"id": "foyer",
+					"name": "Entry Foyer",
+					"center": [0.0, 0.0, 4.0],
+					"size": [10.0, 4.2, 8.0],
+					"floor_material": "tile_checkered",
+					"wall_material": "plaster",
+					"ceiling_material": "wood",
+					"roof_kind": "gabled",
+					"portals": [{"to_zone": "gallery", "wall": "north", "offset": 0.0, "width": 2.4, "height": 2.7, "style": "arch"}],
+				},
+				{
+					"id": "gallery",
+					"name": "Inner Archive",
+					"center": [0.0, 0.0, -4.5],
+					"size": [12.0, 4.5, 9.0],
+					"floor_material": "terrazzo",
+					"wall_material": "brick",
+					"ceiling_material": "dark_wood",
+					"roof_kind": "skylight",
+					"grass_density": 0.2,
+					"water_patch": [3.2, -1.5, 2.4, 2.2],
+					"portals": [{"to_zone": "foyer", "wall": "south", "offset": 0.0, "width": 2.4, "height": 2.7, "style": "arch"}],
+				},
+			],
+		},
+		"lighting": {"time_of_day": "night", "ambient_energy": 0.4, "lights": []},
+		"atmosphere": {"fog_density": 0.02, "sound": "tick"},
+		"prefabs": [
+			{
+				"id": "neon_kiosk",
+				"name": "signal kiosk",
+				"footprint": 0.7,
+				"height": 1.6,
+				"openable": true,
+				"parts": [
+					{"shape": "box", "pos": [0.0, 0.45, 0.0], "size": [1.0, 0.9, 0.6], "material": "dark_wood"},
+					{"shape": "sign_text", "pos": [0.0, 1.15, 0.0], "size": [1.1, 0.32, 0.08], "text": "LINE 04 ACTIVE", "material": "neon", "emission_color": "#ff8844", "emission_energy": 2.2},
+					{"shape": "art_canvas", "pos": [0.0, 0.5, 0.32], "size": [0.6, 0.5, 0.06], "art": "constellation", "color": "#1a2844", "pattern_color": "#e8c070", "emission_energy": 0.8},
+					{"shape": "stairs", "pos": [0.85, 0.4, 0.0], "size": [0.6, 0.8, 0.9], "material": "brass"},
+					{"shape": "wedge", "pos": [0.0, 0.25, -0.4], "size": [0.8, 0.35, 0.4], "material": "painted_wood"},
+					{"shape": "ring", "pos": [0.0, 1.45, -0.1], "size": [0.45, 0.45, 0.04], "material": "brass"},
+					{"shape": "foliage", "pos": [-0.7, 0.5, 0.0], "size": [0.7, 0.6, 0.7], "material": "foliage"},
+					{"shape": "slats", "pos": [0.0, 0.4, 0.32], "size": [0.9, 0.6, 0.05], "material": "dark_wood"},
+					{"shape": "sphere", "pos": [0.0, 1.45, 0.0], "size": [0.2, 0.2, 0.2], "material": "neon", "emission_color": "#ffaa66", "emission_energy": 3.0, "is_light": true, "animate": "hover"},
+				],
+			},
+			{
+				"id": "desk_lamp",
+				"name": "brass tape recorder",
+				"footprint": 0.25,
+				"height": 0.4,
+				"parts": [
+					{"shape": "box", "pos": [0.0, 0.12, 0.0], "size": [0.42, 0.24, 0.3], "material": "brass"},
+					{"shape": "torus", "pos": [-0.1, 0.26, 0.0], "rot": [90.0, 0.0, 0.0], "size": [0.14, 0.14, 0.04], "material": "chrome", "animate": "spin"},
+					{"shape": "cylinder", "pos": [0.12, 0.26, 0.0], "size": [0.06, 0.12, 0.06], "material": "neon", "emission_color": "#66ffd9", "emission_energy": 2.0, "is_light": true},
+				],
+			},
+		],
+		"objects": [
+			{"id": "archive_desk", "kind": "desk", "zone": "gallery", "placement": "center", "anchored": true,
+				"interaction": {"type": "inspect", "message": "Scratch marks circle the blotter."}},
+			{"id": "core_recorder", "kind": "custom", "prefab": "desk_lamp", "name": "tape recorder", "zone": "gallery",
+				"anchor": "on_object", "target_id": "archive_desk", "memory_core": true,
+				"interaction": {"type": "inspect", "message": "A loop of brown magnetic tape turns.", "readable_text": "We were never on line two."}},
+			{"kind": "bar_stool", "zone": "gallery", "count": 2, "anchor": "around_object", "target_id": "archive_desk"},
+			{"id": "kiosk_open", "kind": "custom", "prefab": "neon_kiosk", "zone": "foyer", "placement": "along_walls", "wall": "west", "anchor": "floor",
+				"interaction": {"type": "open", "message": "A drawer clicks beneath the glow."}},
+			{"kind": "sign_board", "zone": "foyer", "anchor": "wall", "wall": "east",
+				"interaction": {"type": "toggle_light", "message": "The hum clears for a heartbeat."}},
+			{"kind": "staircase", "zone": "foyer", "placement": "explicit", "position": [-3.0, 0.0, 2.0]},
+			{"kind": "potted_plant", "zone": "gallery", "count": 2, "placement": "along_walls"},
+		],
+	}
+	var res := _ms.load_spec(v2_spec)
+	if not _check(res.ok and _ms.current != null, "compositional v2 spec validates and builds (%s)" % "; ".join(res.errors)):
+		return
+	var w := _ms.current
+	var labels := w.find_children("*", "Label3D", true, false)
+	_check(not labels.is_empty() and (labels[0] as Label3D).text == "LINE 04 ACTIVE", "custom prefab rendered 3D signage (Label3D)")
+	if not labels.is_empty():
+		var local_front := (labels[0] as Label3D).transform.basis.z
+		_check(local_front.dot(Vector3.FORWARD) > 0.9,
+				"Label3D natively oriented to face -Z front (front=%s)" % [local_front])
+	var tex_quads := 0
+	for mi in w.find_children("*", "MeshInstance3D", true, false):
+		var std := (mi as MeshInstance3D).material_override as StandardMaterial3D
+		if std and std.albedo_texture != null:
+			tex_quads += 1
+	_check(tex_quads > 0, "custom prefab rendered procedural art_canvas texture (%d)" % tex_quads)
+
+	var desk_obj: MemoryObject = null
+	var core_obj: MemoryObject = null
+	var open_obj: MemoryObject = null
+	for o in w.objects:
+		if o.object_id == "archive_desk":
+			desk_obj = o
+		elif o.object_id == "core_recorder":
+			core_obj = o
+		elif o.object_id == "kiosk_open":
+			open_obj = o
+	_check(desk_obj != null and core_obj != null and open_obj != null, "v2 object IDs tracked")
+	if desk_obj and core_obj:
+		var desk_top := desk_obj.position.y + desk_obj.top_surface_y()
+		_check(core_obj.position.y >= desk_top - 0.15 and Vector2(core_obj.position.x - desk_obj.position.x, core_obj.position.z - desk_obj.position.z).length() < 0.8,
+				"on_object anchor rests atop archive_desk (y=%.2f >= %.2f)" % [core_obj.position.y, desk_top])
+
+	var summary := w.semantic_summary()
+	_check((summary.zones as Array).size() == 2 and (summary.notable_objects as Array).size() >= 4 and str(summary.memory_core) != "",
+			"semantic_summary exposes zones, objects, and memory_core")
+
+	_check(_ms.enter(true), "entering compositional v2 world")
+	await _wait(0.4)
+	# Exercise memory_core interaction + readable_text + openable custom prefab
+	var core_it: MemoryInteractable = null
+	var open_it: MemoryInteractable = null
+	for it in w.interactables():
+		if it.target == core_obj:
+			core_it = it
+		elif it.target == open_obj:
+			open_it = it
+	if _check(open_it != null and open_it.action == "open", "custom openable prefab gets open interactable"):
+		var before_open := open_obj.is_open
+		open_it.interact(_player)
+		_check(open_obj.is_open != before_open, "custom openable prefab toggled")
+
+	var got_core_signal := {"ok": false}
+	var on_pi := func(subj: String, _txt: String) -> void:
+		if subj == "memory_core":
+			got_core_signal.ok = true
+	GameState.player_interacted.connect(on_pi)
+	if _check(core_it != null and core_it.is_memory_core, "memory_core interactable wired"):
+		core_it.interact(_player)
+	GameState.player_interacted.disconnect(on_pi)
+	_check(got_core_signal.ok and w.core_recovered and MemoryStore.events_of_kind("memory_core_recovered").size() > 0,
+			"inspecting memory_core notifies GameState, marks world, and logs MemoryStore event")
+	_check(MemoryStore.events_of_kind("memory_note_read").size() > 0, "readable_text logs memory_note_read")
+	_ms.leave()
+	await _await_transition()
+	await _wait(0.3)
+	_completed["compositional_v2"] = true
 
 
 func _test_ending_lockout() -> void:

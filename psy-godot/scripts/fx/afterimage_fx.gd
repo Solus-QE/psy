@@ -42,7 +42,9 @@ func update_effect(d: PerceptionDirector, delta: float) -> void:
 	if effect == null:
 		return
 	effect.enabled = amount > 0.01
-	# Retention tuned at 60 fps, converted so trails last as long at any frame rate.
-	var per_60 := lerpf(0.55, 0.93, amount)
-	effect.persistence = pow(per_60, clampf(delta * 60.0, 0.1, 4.0))
-	effect.strength = lerpf(0.0, 0.85, amount)
+	# Subtle peripheral/highlight trails normally so camera motion stays readable;
+	# heavier retention is reserved for ending overload.
+	var ending_boost := clampf(d.ending, 0.0, 1.0)
+	var per_60 := lerpf(0.28, 0.66, amount) + ending_boost * 0.18
+	effect.persistence = pow(clampf(per_60, 0.0, 0.88), clampf(delta * 60.0, 0.1, 4.0))
+	effect.strength = clampf(lerpf(0.0, 0.38, amount) + ending_boost * 0.42, 0.0, 0.85)

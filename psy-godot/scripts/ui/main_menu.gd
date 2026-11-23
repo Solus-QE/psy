@@ -37,7 +37,7 @@ const AUDIO_EXTS := ["ogg", "mp3", "wav"]
 ## Container/codec formats Godot cannot decode directly; auto-extracted to .ogg via ffmpeg when present.
 const CONTAINER_EXTS := ["mp4", "m4a", "aac", "flac", "webm", "mov", "mkv", "opus"]
 const SKIP_FLAGS := ["--smoke-test", "--memory-test", "--voice-test", "--phone-test", "--perception-test",
-	"--narrative-test", "--skip-menu"]
+	"--narrative-test", "--council-test", "--city-test", "--skip-menu"]
 ## Resting eyelid closure: heavy eyes.
 const LID_REST := 0.1
 const NUMBER_WORDS := ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
@@ -357,7 +357,7 @@ func _build_ui() -> void:
 	_column.add_child(_tagline)
 
 	_column.add_child(_spacer(56))
-	for entry: Array in [["Wake", _on_wake], ["Settings", _open_settings], ["Quit", _on_quit]]:
+	for entry: Array in [["Wake", _on_wake], ["Imagine", _on_imagine], ["Settings", _open_settings], ["Quit", _on_quit]]:
 		var item := MenuItem.new(entry[0], 32)
 		item.chosen.connect(entry[1])
 		item.button.focus_entered.connect(_on_item_focus)
@@ -953,6 +953,18 @@ func _on_item_focus() -> void:
 func _on_wake() -> void:
 	if state != State.MENU:
 		return
+	GameState.lucid_imagine_mode = false
+	_begin_exit_to_game()
+
+
+func _on_imagine() -> void:
+	if state != State.MENU:
+		return
+	GameState.lucid_imagine_mode = true
+	_begin_exit_to_game()
+
+
+func _begin_exit_to_game() -> void:
 	state = State.LEAVING
 	_select_sfx.play()
 	var focus := get_viewport().gui_get_focus_owner()
@@ -1017,7 +1029,7 @@ func _close_settings() -> void:
 	tw.tween_property(_column, ^"modulate:a", 1.0, 0.45).set_delay(0.1)
 	tw.tween_method(_set_veil_fade, 0.45, 0.0, 0.5)
 	tw.chain().tween_callback(_on_settings_closed)
-	_focus_item(1)
+	_focus_item(2)
 
 
 func _on_settings_closed() -> void:

@@ -503,21 +503,39 @@ func _deliver(transcript: String, ref: String, from_real_phone: bool) -> bool:
 ## written (capped), then open in the bedroom. No world shift, no entity step.
 func _blackout(from_real_phone: bool) -> void:
 	var max_hold := voice_system.config.blackout_max_hold if voice_system else 8.0
+	var visual_hold := minf(max_hold, 1.5)
+	var started_ms := Time.get_ticks_msec()
 	var started := false
 	if blink_controller and not GameState.is_ending():
 		for i in 40: # a blink in progress finishes first
 			if blink_controller.can_blink():
 				break
 			await get_tree().create_timer(0.1, true).timeout
-		started = blink_controller.request_blackout(func() -> bool: return handoff == null or not handoff.busy,
-			max_hold, 1.4, 2.2, func() -> void:
+		started = blink_controller.request_blackout(func() -> bool:
+			return handoff == null or not handoff.busy or (Time.get_ticks_msec() - started_ms) >= 900,
+			visual_hold, 0.85, 1.15, func() -> void:
 				GameState.narrate("The receiver goes dead in your hand. Everything goes dark." if from_real_phone
-					else "The line goes dead. Everything goes dark.", 3.5))
+					else "The line goes dead. Everything goes dark.", 3.0))
 	if started:
 		await blink_controller.transition_finished
 		blackout_count += 1
+	if handoff and handoff.busy:
+		GameState.narrate("The receiver goes dead. Beyond the canvas, shapes are gathering...", 4.0)
 	_set_player_free(true)
 	blackout_finished.emit()
+
+
+## Triggered by the bedroom's physical rotary telephone prop to answer or dial anytime.
+func dial_from_room() -> bool:
+	if state == State.RINGING:
+		answer()
+		return true
+	if state != State.IDLE or voice_system == null or GameState.is_ending():
+		return false
+	if ring():
+		answer()
+		return true
+	return false
 
 
 func _reset() -> void:
@@ -548,5 +566,16 @@ func _set_player_free(free: bool) -> void:
 
 func _on_memory_result(ok: bool, info: Dictionary) -> void:
 	if ok:
-		GameState.narrate("Somewhere in the bedroom, paint is still wet.", 4.0)
+		var chime := AudioStreamPlayer.new()
+		chime.stream = ProcAudio.get_stream(&"tick")
+		chime.pitch_scale = 0.65
+		chime.volume_db = -14.0
+		chime.finished.connect(chime.queue_free)
+		add_child(chime)
+		chime.play()
+		var title := str(info.get("title", "")).strip_edges()
+		if title != "":
+			GameState.narrate("Somewhere in the bedroom, wet paint settles into \"%s\"." % title, 4.5)
+		else:
+			GameState.narrate("Somewhere in the bedroom, paint is still wet.", 4.0)
 	memory_result.emit(ok, info)

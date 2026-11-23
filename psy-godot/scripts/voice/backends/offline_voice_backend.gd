@@ -21,6 +21,10 @@ var history_lines_spoken: int = 0
 var last_history: Dictionary = {}
 var _history_used: Dictionary = {}
 const MAX_HISTORY_LINES := 3
+## The Voice Council, offline: queued [time, utterance, council item] steps.
+var _council_steps: Array = []
+## Scales the pauses between council lines (tests speed it up).
+var council_pace: float = 1.0
 const HISTORY_TOPICS := ["session_started", "watch_activated", "memory_formed", "memory_entered", "interaction", "idle", "player_said"]
 
 
@@ -139,6 +143,9 @@ func address(agent: StringName, prompt: String = "") -> void:
 
 
 func _process(_delta: float) -> void:
+	if not _council_steps.is_empty():
+		_council_tick()
+		return
 	if _conv.is_empty() or _now() < float(_conv.next_at):
 		return
 	if int(_conv.turns_left) <= 0:
@@ -278,6 +285,53 @@ func _make(p: VoicePersona, text: String, to: String, delivery: String, priority
 	return u
 
 
+# --- The Voice Council ------------------------------------------------------------------
+
+func say(agent: StringName, text: String) -> void:
+	if not personas.has(agent) or text.strip_edges() == "":
+		return
+	_end("preempted")
+	var u := _make(personas[agent], text.strip_edges(), "player", personas[agent].delivery_default, "fg")
+	lines_spoken += 1
+	utterance.emit(u)
+
+
+func convene_council(council_id: String, description: String) -> Dictionary:
+	if personas.is_empty() or description.strip_edges() == "":
+		return {"ok": false, "error": "no voices or no description"}
+	var plan := OfflineCouncil.plan(personas, council_id, description)
+	_end("council")
+	_council_steps.clear()
+	var t := _now() + 0.6 * council_pace
+	var struck_id := str(plan.strike.get("target", "")) if not plan.strike.is_empty() else ""
+	var accepted: Array = []
+	for c: Dictionary in plan.contributions:
+		_council_steps.append([t, c.agent, c.line, {"type": "council", "event": "contribution", "council_id": council_id, "contribution": c}])
+		t += ((config.offline_turn_gap if config else 1.2) + str(c.line).length() / 15.0 * 0.85) * council_pace
+		if c.id != struck_id:
+			accepted.append(c)
+	if not plan.strike.is_empty():
+		_council_steps.append([t, plan.strike.agent, plan.strike.line, {"type": "council", "event": "strike", "council_id": council_id, "strike": plan.strike}])
+		t += ((config.offline_turn_gap if config else 1.2) + str(plan.strike.line).length() / 15.0 * 0.85) * council_pace
+	_council_steps.append([t, "", "", {"type": "council", "event": "done", "council_id": council_id,
+		"members": plan.members.map(func(m: StringName) -> String: return String(m)),
+		"contributions": accepted, "struck": [] if plan.strike.is_empty() else [plan.strike]}])
+	return {"ok": true, "error": "", "members": plan.members}
+
+
+func _council_tick() -> void:
+	while not _council_steps.is_empty() and _now() >= float(_council_steps[0][0]):
+		var step: Array = _council_steps.pop_front()
+		var agent := StringName(str(step[1]))
+		if personas.has(agent):
+			var u := _make(personas[agent], str(step[2]), "all", personas[agent].delivery_default, "fg")
+			u.topic = "memory_forming"
+			u.tier = "flash"
+			lines_spoken += 1
+			utterance.emit(u)
+		council_event.emit(step[3])
+
+
 # --- Phone ----------------------------------------------------------------------------
 
 func _caller(agent: StringName) -> VoicePersona:
@@ -292,8 +346,9 @@ func _caller(agent: StringName) -> VoicePersona:
 func _phone_line(stage: String) -> VoiceUtterance:
 	var p: VoicePersona = personas[_call.agent]
 	var defaults := {"opening": ["Describe a place for me. Somewhere you imagined once. Go ahead."],
-		"follow_up": ["And the light? What was the light like?"],
-		"closing": ["Thank you. It's filed. You'll find it somewhere familiar."]}
+		"follow_up": ["Stay on the line a second longer. What stood out inside it, any light, sign, or focal thing?",
+			"And the light? What was waiting at the far end of that place?"],
+		"closing": ["Thank you. It's filed. You'll find it behind the glass."]}
 	var pool: Array = p.phone.get(stage, defaults[stage])
 	var u := _make(p, str(_pick(pool)), "player", "speak", "phone")
 	u.call_id = _call.id

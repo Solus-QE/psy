@@ -17,7 +17,7 @@ proxy is a convenience, not a trust boundary.
 
     # or use real environment variables, which take precedence over .env:
     export OPENROUTER_API_KEY=...
-    export MEMORY_LLM_MODEL=<model id from openrouter.ai/models>   # default: openrouter/auto
+    export MEMORY_LLM_MODEL=<model id from openrouter.ai/models>   # default: google/gemini-2.5-flash
     python3 tools/memory_proxy/memory_proxy.py --mock     # no key, returns example specs
 
 Endpoints:
@@ -27,6 +27,12 @@ Endpoints:
                       Short, capped chat completions for the voice director
                       (tools/voice_director). Model: VOICE_LLM_MODEL, default
                       MEMORY_LLM_MODEL. Never changes memory generation.
+    POST /v1/perception {"description": "...", "previous": {"families": {...}}?}
+                      -> {"ok": true, "reading": {"families", "phrases", "summary"}, "model": "..."}
+                      Reads a description of a perceptual experience ("the walls
+                      were breathing") as levels of the game's perception effects
+                      (the Perception Studio). Model: VOICE_LLM_MODEL, default
+                      MEMORY_LLM_MODEL. Mock mode uses data/perception_lexicon.json.
     GET  /health      -> {"ok": true, "mock": bool, "model": "...", "chat_model": "..."}
 
 Standard library only.
@@ -51,13 +57,119 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SCHEMA_PATH = ROOT / "schemas" / "memory_scene.schema.json"
+CATALOG_PATH = ROOT / "data" / "asset_catalog.json"
 EXAMPLES_DIR = ROOT / "data" / "memories" / "examples"
+LEXICON_PATH = ROOT / "data" / "perception_lexicon.json"
+
+
+_CATALOG_ALIASES: dict[str, str] = {
+    "tv": "crt_tv",
+    "television": "crt_tv",
+    "couch": "sofa",
+    "bed": "bed_double",
+    "table": "dining_table",
+    "desk": "study_desk",
+    "chair": "chair_wooden",
+    "computer": "crt_monitor",
+    "monitor": "crt_monitor",
+    "pc": "desktop_pc",
+    "phone": "cell_phone",
+    "telephone": "cell_phone",
+    "lamp": "street_lamp",
+    "streetlamp": "street_lamp",
+    "car": "sedan_car",
+    "truck": "pickup_truck",
+    "train": "commuter_train",
+    "subway": "subway_car",
+    "boat": "rowboat",
+    "tree": "oak_tree",
+    "pine": "pine_tree",
+    "rock": "boulder",
+    "stone": "rock_small",
+    "crate": "wooden_crate",
+    "box": "cardboard_box",
+    "barrel": "metal_barrel",
+    "arcade": "arcade_cabinet",
+    "refrigerator": "fridge",
+    "sink": "kitchen_sink",
+    "stove": "kitchen_stove",
+    "oven": "kitchen_stove",
+    "bookshelf": "bookshelf_tall",
+    "bookcase": "open_bookcase",
+    "bench": "park_bench",
+    "pew": "wooden_pew",
+    "mug": "coffee_mug",
+    "cup": "coffee_cup",
+    "painting": "framed_painting",
+    "clock": "wall_clock",
+    "lantern": "oil_lantern",
+    "dumpster": "dumpster_closed",
+    "bar_stool": "stool_wooden",
+    "counter": "kitchen_counter",
+    "sconce": "wall_sconce",
+}
+
+
+def _load_asset_catalog() -> tuple[dict[str, dict], str]:
+    """Load data/asset_catalog.json and format a compact grouped palette for prompts."""
+    if not CATALOG_PATH.exists():
+        return {}, ""
+    try:
+        data = json.loads(CATALOG_PATH.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}, ""
+    assets = data.get("assets") if isinstance(data, dict) else None
+    if not isinstance(assets, list):
+        return {}, ""
+    by_id: dict[str, dict] = {}
+    cats: dict[str, list[str]] = {}
+    for entry in assets:
+        if not isinstance(entry, dict):
+            continue
+        aid = str(entry.get("id", "")).strip()
+        if not aid:
+            continue
+        by_id[aid] = entry
+        flags: list[str] = []
+        anchor = str(entry.get("anchor", "floor")).strip()
+        if anchor != "floor":
+            flags.append(anchor)
+        if float(entry.get("surface_top", -1.0)) > 0.0:
+            flags.append("surface")
+        if str(entry.get("emissive", "none")).strip() != "none":
+            flags.append("lit")
+        label = f"{aid}[{','.join(flags)}]" if flags else aid
+        cat = str(entry.get("category", "misc")).strip()
+        cats.setdefault(cat, []).append(label)
+    lines = [f"- {cat}: {', '.join(cats[cat])}" for cat in sorted(cats)]
+    return by_id, "\n".join(lines)
+
+
+CATALOG_BY_ID, CATALOG_PALETTE_TEXT = _load_asset_catalog()
+
+
+def resolve_catalog_id(raw_id: str) -> str:
+    """Resolve an exact catalog ID, alias, or simple plural against CATALOG_BY_ID."""
+    if not raw_id or not CATALOG_BY_ID:
+        return ""
+    norm = raw_id.strip().lower().replace("-", "_").replace(" ", "_")
+    if norm in CATALOG_BY_ID:
+        return norm
+    if norm in _CATALOG_ALIASES and _CATALOG_ALIASES[norm] in CATALOG_BY_ID:
+        return _CATALOG_ALIASES[norm]
+    if norm.endswith("s") and len(norm) > 3:
+        singular = norm[:-1]
+        if singular in CATALOG_BY_ID:
+            return singular
+        if singular in _CATALOG_ALIASES and _CATALOG_ALIASES[singular] in CATALOG_BY_ID:
+            return _CATALOG_ALIASES[singular]
+    return ""
 
 DEFAULT_BASE_URL = "https://openrouter.ai/api/v1"
-DEFAULT_MODEL = "openrouter/auto"
+DEFAULT_MODEL = "google/gemini-2.5-flash"
 MAX_REQUEST_BYTES = 16 * 1024
 MAX_DESCRIPTION = 4000
-MAX_SPEC_BYTES = 64 * 1024
+MAX_SPEC_BYTES = 128 * 1024
 MAX_UPSTREAM_BYTES = 512 * 1024
 # /v1/chat (voice dialogue): small, cheap, bounded.
 MAX_CHAT_MESSAGES = 16
@@ -67,77 +179,223 @@ DEFAULT_CHAT_RPM = 40
 
 log = logging.getLogger("memory_proxy")
 
+SPATIAL_PLAN_PROMPT = """\
+You are a Lead Spatial Director planning an unforgettable, physically grounded \
+3D memory scene from a player's description before another specialist builds the \
+final engine JSON. You will be given a **3D Asset Catalog** of curated textured `.glb` models. \
+Plan ONE cohesive JSON blueprint with:
+- "title": evocative 2-5 word title
+- "setting_type": one of "interior", "exterior", or "hybrid_street" \
+(outdoor/street/mountain/beach/forest/station/alley memories MUST be "exterior" or "hybrid_street" with open_sky zones—NEVER trap outdoor prompts indoors!)
+- "mood": one of calm, melancholy, uneasy, dread, nostalgic, serene, feverish
+- "time_of_day": dawn, day, dusk, night, or void
+- "weather": none, rain, drizzle, storm, snow, ash, dust, or leaves
+- "required_elements": concise JSON array listing EVERY specific noun, colour, material, \
+quoted text/signage, and weather/lighting detail mentioned in the user's prompt so nothing is omitted
+- "narrative_core": the single deeply personal focal object ("memory_core") anchored \
+far from spawn or in the final chamber, plus a short poignant inscription/note
+- "zones": 1 to 5 non-overlapping connected rooms/areas with exact "id", "name", \
+"center" [x, 0, z], "size" [w, h, d], wall connections ("portals": [{to_zone, wall, style}]), \
+distinct floor/wall/ceiling materials, "open_sky": true|false, and roof_kind. Adjacent zones MUST \
+share a flush wall edge within 0.5m (e.g. north zone centered at z=-d2/2 meets south zone centered \
+at z=+d1/2 along z=0) so portals walk cleanly through!
+- "planned_assets": 10 to 25 exact catalog IDs from the 3D Asset Catalog that will populate every zone \
+(furniture, seating, tables, electronics, vehicles, trees, lamps, food, wall/ceiling fixtures, clutter).
+- "custom_prefabs": 0 to 4 bespoke sculpted prefabs ONLY for quoted text signage (`sign_text`), \
+custom wall murals (`art_canvas`), or hero objects absent from the 3D Asset Catalog (NEVER waste custom primitive boxes on furniture/vehicles/trees/lamps that already exist in the Asset Catalog!).
+- "zone_dressings": structured **spatial vignettes** per zone — focal seating groups (`around_object`), \
+desk/tabletop/counter surface clusters (`on_object`), wall/ceiling fixtures, weather/puddles, and doorway clear zones.
+
+Output ONLY valid JSON. Be hyper-faithful to every concrete object, colour, spatial relationship, \
+weather, text sign, and mood in the player's prompt."""
+
 SYSTEM_PROMPT = """\
-You design explorable 3D scenes for a psychological horror game. The player \
-describes an imagined memory; you convert it into ONE JSON object that follows \
-the JSON Schema below (schema_version 1). The game builds the scene \
-procedurally from your JSON. It is data, never code.
+You build explorable, cinematic 3D worlds in Compositional v2 JSON for a \
+psychological memory visualizer. Convert the player's imagined memory (and optional \
+Spatial Plan) into ONE JSON object following the JSON Schema below (prefer `schema_version: 2` \
+with connected `layout.zones`, curated 3D `.glb` assets from the Asset Catalog, and intentional vignettes). \
+Output ONLY raw JSON: no prose, no markdown fences.
 
-Output only the JSON object: no prose, no markdown fences. Use only field names \
-and enum values that appear in the schema.
+Coordinate & Orientation Rules (CRITICAL):
+- Godot convention: -Z is FRONT / away from player spawn at south looking north; +Y is UP; yaw `0` faces -Z, `90` faces -X (west), `180` faces +Z (south), `-90` faces +X (east).
+- `sign_text` and `art_canvas` parts natively face -Z cleanly (NEVER rotate `[0, 180, 0]` to face front!).
+- When mounting an object with `"anchor": "wall"`, the engine automatically rotates local -Z inward \
+from that wall into the room—author wall signs/posters/wall props with local `rot: [0, 0, 0]`!
+- Zone-local vs World coords: when `layout.zones` is present, `objects[].position` with `"zone": "<id>"` \
+is LOCAL to that zone's `center`, whereas `lighting.lights[].position` is always WORLD coordinates.
 
-Fill in EVERY top-level block, chosen to match the memory: title, \
-source_description (the player's exact words), mood, layout (always with kind \
-and size), architecture (interiors), lighting (always time_of_day), weather, \
-atmosphere (fog, tint, ambient sound) and objects. Defaults are generic; a \
-block you leave out will not match the memory.
+Architecture & Zones (schema_version 2):
+- For multi-room interiors, outdoor promenades, or indoor+outdoor streets, define 1-8 entries in \
+layout.zones. Each zone needs: id, name, center [x, y, z], size [w, h, d], floor_material, \
+wall_material, ceiling_material, roof_kind (none|flat|vaulted|gabled|broken|skylight|open), \
+open_sky (true for outdoor/street zones!), windows_per_wall, grass_density, water_patch, and \
+reciprocal portals on flush touching walls (gap <= 1.0m) with doorway/arch/open styles.
+- Keep doorway sightlines unobstructed: do NOT place beds, counters, or large furniture flush against a wall that contains a portal (`along_walls` on non-portal walls or `center`).
+- Keep layout.size large enough to encompass all zones. Outdoor single scenes can also use \
+layout.kind = field/courtyard/shore (shoreline z=-0.075*D, +z land, -z water, pier along x=0.125*W).
 
-How to read a description:
-- Pick layout.kind first. hall = big interior (church, ballroom, warehouse); \
-room = ordinary room (kitchen, bedroom, office, classroom); corridor = long \
-narrow passage (hallway, tunnel); cave; field = open land; courtyard = walled \
-outdoor space; shore = beach, lake, sea or pier (the game builds the water and \
-a pier itself). Size is [width, wall height, depth] in metres; a kitchen is \
-about [5, 2.7, 6], a narrow corridor [3, 3, 30].
-- Shore geometry (W = width, D = depth): the shoreline is at z = -0.075*D; \
-land is +z of it, water -z. The game builds a 2.4 m wide pier along \
-x = 0.125*W from z = shoreline+4 out to z = shoreline-18. Things "on" or "at \
-the end of" the pier need explicit positions on it (they stand on the deck); \
-anything else with z beyond the shoreline stands in the water.
-- The layout builds floor, walls, roof, windows, columns, terrain and water \
-from the layout and architecture blocks. Never add objects for those.
-- Time words set lighting.time_of_day: morning/sunrise -> dawn, noon/afternoon \
--> day, evening/sunset -> dusk, night/midnight -> night. Fluorescent or \
-electric lighting indoors: add lamp lights in lighting.lights.
-- Fog, mist or haze -> atmosphere.fog_density 0.04-0.06 outdoors, 0.05-0.1 \
-indoors (0.02 is clear). Rain, \
-snow, storm, ash or dust -> weather.kind. Rain or snow falling through a \
-ceiling -> architecture.roof.kind "broken" with holes 0.3-0.5 and \
-weather.through_roof true.
-- Keep it readable: the game adds its own darkness. ambient_energy 0.35 or \
-more, a moon (sun_energy 0.25-0.4) at night, and light sources near what \
-matters. atmosphere.tint is a colour cast close to white (e.g. "#c8d2ff"), \
-never a dark colour.
-- Use atmosphere.sound for an ambient loop that fits (rain, wind, fire, drone, \
-breath, tick).
-- Things that watch, stare or follow -> behaviors ["watch_player"]. Flickering \
-lights -> behaviors ["flicker"]. Swaying or moving on its own -> ["sway"].
+Tier 1 (PRIMARY) — Curated 3D `.glb` Asset Catalog (`"kind": "asset"`, `"asset": "<exact_id>"`):
+- ALWAYS prefer `"kind": "asset"` with an EXACT ID from the **3D Asset Catalog** below whenever the object (furniture, seating, table, bed, electronics, TV, computer, vehicle, train, tree, lamp, appliance, graveyard stone, medical item, food, tabletop clutter, wall/ceiling fixture) exists in the catalog! Real textured 3D `.glb` models look 10x more believable than assembled primitive blocks.
+- Tag legend in the catalog:
+  - `[surface]`: supports smaller `[surface]` props stacked on top via `"anchor": "on_object", "target_id": "<surface_obj_id>"`.
+  - `[wall]`: wall-mounted — ALWAYS pair with `"anchor": "wall", "wall": "north|south|east|west"`.
+  - `[ceiling]`: ceiling-mounted — ALWAYS pair with `"anchor": "ceiling"`.
+  - `[lit]`: automatically emits warm/tinted light into the room; pair with `interaction.type: "toggle_light"` if interactive.
+- Omit `"color"` / `"material"` on catalog assets to preserve their authored PBR textures UNLESS the player explicitly asked for a specific painted hue (e.g., `"red sedan"` -> `"asset": "sedan_car", "color": "#b4322a"`).
 
-Objects:
-- One entry per distinct kind of thing. For several of the same thing use \
-"count" (e.g. {"kind": "pew", "count": 12, "placement": "rows"}); never repeat \
-identical entries.
-- Prefer placement modes (rows, ring, along_walls, path, center, scatter). For \
-a specific spot use "placement": "explicit" with "position" [x, height above \
-floor, z] in metres from the layout centre: -z is the far end the player first \
-looks toward, +z is behind the player's start. rotation_y is in DEGREES.
-- If something has no fitting kind, use a kind of similar shape and size and a \
-descriptive "name" (a stove -> wardrobe, a counter -> table, a gurney -> bed, \
-a wheelchair -> chair). Use "statue" only for human or creature figures. \
-Small items with no fitting kind (cups, a kettle, bread) are better left out \
-and mentioned in the interaction message of a nearby object.
-- Small spaces fill up fast: a kitchen-sized room holds about 6-10 pieces of \
-furniture and a 3 m corridor needs a clear walkway. Keep explicit positions \
-at least 1.2 m apart and 0.8 m from walls, inside the layout size.
-- Give the memorable objects an interaction: second person, one or two short \
-sentences, quietly unsettling and specific to this memory. toggle_light only \
-for candle, candelabra, chandelier, lantern, lamp_post, bonfire; open only for \
-door, crate.
-- Budgets: at most 48 object entries, 300 instances in total, 12 lights.
+Tier 2 (SECONDARY) — Bespoke Compositional Prefabs (`"prefabs"` + `"kind": "custom"`):
+- Reserve `"kind": "custom"` for quoted text signage (`sign_text`), procedural murals (`art_canvas`), or bespoke hero structures genuinely ABSENT from the 3D Asset Catalog (e.g. a neon arcade marquee, custom ramen cart, alien shrine). Never rebuild standard tables/sofas/cars/trees/lamps out of boxes when a catalog `.glb` exists!
+- Keep each custom prefab multi-part (3+ parts; or `sign_text`/`art_canvas`/`arch`/`stairs`) with local origin `y=0` on the floor.
 
-The two example memories below show the expected level of detail and how \
-the blocks fit together. Do not reuse their content.
-"""
+Vignette Composition, Layering & Memory Core (NO RANDOM SCRAMBLES):
+- Build cohesive **spatial vignettes**, NOT random floor scatter:
+  - Anchor a focal furniture piece with an `"id"` (`study_desk`, `dining_table`, `coffee_table`, `tv_stand`, `kitchen_counter`, `wooden_altar`), seat chairs/stools/sofas around it via `"anchor": "around_object", "target_id": "<id>"`, and layer 2-5 small `[surface]` props on top via `"anchor": "on_object", "target_id": "<id>"`.
+  - Reserve `"placement": "scatter"` strictly for outdoor foliage, rocks, grass debris, or graveyards — NEVER scatter indoor furniture randomly! Place indoor pieces with `"placement": "center" | "corner" | "along_walls"` (with explicit `"wall"`) or `"anchor": "around_object"` / explicit zone-local `"position"`.
+  - Dress every enclosed room with `[ceiling]` lighting (`ceiling_fan_light`, `pendant_lamp`, `fluorescent_lamp`, `ceiling_lamp_panel`) and `[wall]` details (`framed_painting`, `wall_clock`, `wall_sconce`, `exit_sign`, `light_switch`).
+- Address EVERY item in `required_elements`. Designate ONE deeply poignant object far from spawn as `"memory_core": true` with `"interaction": {"type": "inspect"|"toggle_light"|"read", "message": "...", "readable_text": "..."}`.
+- Lighting & budgets: `ambient_energy >= 0.35`, `fog_density 0.015-0.06`, max 8 zones, 32 custom prefabs, 96 object entries, 480 total instances, 20 lights.
+
+The example memories below demonstrate valid schema fields. Adapt every structure, asset, prefab, sign text, and detail fresh to match the player's prompt—never reuse example content."""
+
+V2_INLINE_EXAMPLES = [
+    {
+        "schema_version": 2,
+        "title": "Rain Over Booth Four",
+        "mood": "melancholy",
+        "layout": {
+            "kind": "room",
+            "size": [14.0, 4.0, 12.0],
+            "zones": [
+                {
+                    "id": "dining_floor",
+                    "name": "Chrome Diner Floor",
+                    "center": [0.0, 0.0, 2.5],
+                    "size": [12.0, 3.8, 7.0],
+                    "floor_material": "tile_checkered",
+                    "wall_material": "plaster",
+                    "ceiling_material": "metal",
+                    "roof_kind": "flat",
+                    "windows_per_wall": 2,
+                    "portals": [{"to_zone": "service_counter", "wall": "north", "offset": 0.0, "width": 5.0, "height": 2.6, "style": "open"}],
+                },
+                {
+                    "id": "service_counter",
+                    "name": "Kitchen Pass",
+                    "center": [0.0, 0.0, -3.5],
+                    "size": [10.0, 3.8, 5.0],
+                    "floor_material": "terrazzo",
+                    "wall_material": "ceramic",
+                    "ceiling_material": "metal",
+                    "roof_kind": "flat",
+                    "windows_per_wall": 1,
+                    "portals": [{"to_zone": "dining_floor", "wall": "south", "offset": 0.0, "width": 5.0, "height": 2.6, "style": "open"}],
+                },
+            ],
+        },
+        "lighting": {"time_of_day": "night", "ambient_energy": 0.44, "lights": [{"kind": "lamp", "color": "#ffaa77", "energy": 1.6, "position": [0.0, 3.1, 1.5]}]},
+        "weather": {"kind": "rain", "intensity": 0.65, "through_roof": False},
+        "atmosphere": {"fog_density": 0.025, "tint": "#d8e4ff", "sound": "rain"},
+        "prefabs": [
+            {
+                "id": "neon_menu",
+                "name": "diner menu sign",
+                "footprint": 0.6,
+                "height": 0.8,
+                "parts": [
+                    {"shape": "box", "pos": [0.0, 0.0, 0.0], "size": [2.2, 0.75, 0.08], "material": "chrome"},
+                    {"shape": "sign_text", "pos": [0.0, 0.02, -0.05], "size": [2.0, 0.55, 0.05], "text": "OPEN ALL NIGHT - PIE & COFFEE", "material": "neon", "emission_color": "#ff5588", "emission_energy": 2.4, "is_light": True},
+                ],
+            },
+        ],
+        "objects": [
+            {"id": "diner_counter", "kind": "asset", "asset": "kitchen_counter", "zone": "service_counter", "placement": "center", "anchored": True, "interaction": {"type": "inspect", "message": "Heat lamps buzz softly above the scarred laminate counter."}},
+            {"kind": "asset", "asset": "stool_wooden", "zone": "service_counter", "count": 4, "anchor": "around_object", "target_id": "diner_counter"},
+            {"kind": "asset", "asset": "cash_register", "zone": "service_counter", "anchor": "on_object", "target_id": "diner_counter"},
+            {"kind": "asset", "asset": "coffee_maker", "zone": "service_counter", "anchor": "on_object", "target_id": "diner_counter"},
+            {"kind": "asset", "asset": "pie", "zone": "service_counter", "anchor": "on_object", "target_id": "diner_counter"},
+            {"kind": "asset", "asset": "coffee_mug", "zone": "service_counter", "anchor": "on_object", "target_id": "diner_counter", "memory_core": True, "interaction": {"type": "inspect", "message": "Cold black coffee settles inside a chipped porcelain diner mug.", "readable_text": "Receipt #0412 — 02:14 AM — STAY ON THE LINE"}},
+            {"kind": "custom", "prefab": "neon_menu", "zone": "service_counter", "anchor": "wall", "wall": "north", "interaction": {"type": "toggle_light", "message": "Pink neon buzzes against the rain-streaked glass."}},
+            {"kind": "asset", "asset": "fluorescent_lamp", "zone": "service_counter", "anchor": "ceiling"},
+            {"kind": "asset", "asset": "pendant_lamp", "zone": "dining_floor", "anchor": "ceiling"},
+            {"kind": "asset", "asset": "wall_clock", "zone": "dining_floor", "anchor": "wall", "wall": "east"},
+            {"kind": "asset", "asset": "exit_sign", "zone": "dining_floor", "anchor": "wall", "wall": "west"},
+            {"id": "booth_table", "kind": "asset", "asset": "dining_table", "zone": "dining_floor", "placement": "along_walls", "wall": "west", "count": 2},
+            {"kind": "asset", "asset": "sofa", "zone": "dining_floor", "count": 2, "anchor": "around_object", "target_id": "booth_table", "color": "#8b1e28"},
+            {"kind": "asset", "asset": "coffee_cup", "zone": "dining_floor", "anchor": "on_object", "target_id": "booth_table", "count": 2},
+            {"kind": "asset", "asset": "plate", "zone": "dining_floor", "anchor": "on_object", "target_id": "booth_table"},
+        ],
+    },
+    {
+        "schema_version": 2,
+        "title": "Rainy Ramen Shrine Alley",
+        "mood": "nostalgic",
+        "layout": {
+            "kind": "courtyard",
+            "size": [14.0, 4.0, 20.0],
+            "ground_material": "cobblestone",
+            "zones": [
+                {
+                    "id": "lantern_alley",
+                    "name": "Lantern Walk",
+                    "center": [0.0, 0.0, 2.0],
+                    "size": [12.0, 3.2, 14.0],
+                    "open_sky": True,
+                    "floor_material": "cobblestone",
+                    "wall_material": "brick",
+                    "ceiling_material": "wood",
+                    "roof_kind": "open",
+                    "grass_density": 0.3,
+                    "water_patch": [1.5, 1.0, 4.0, 3.2],
+                    "portals": [{"to_zone": "shrine_alcove", "wall": "north", "offset": 0.0, "width": 3.4, "height": 2.6, "style": "arch"}],
+                },
+                {
+                    "id": "shrine_alcove",
+                    "name": "Covered Tea Sanctuary",
+                    "center": [0.0, 0.0, -9.0],
+                    "size": [9.0, 3.8, 8.0],
+                    "open_sky": False,
+                    "floor_material": "wood",
+                    "wall_material": "painted_wood",
+                    "ceiling_material": "dark_wood",
+                    "roof_kind": "gabled",
+                    "windows_per_wall": 2,
+                    "portals": [{"to_zone": "lantern_alley", "wall": "south", "offset": 0.0, "width": 3.4, "height": 2.6, "style": "arch"}],
+                },
+            ],
+        },
+        "architecture": {"style": "rustic"},
+        "lighting": {"time_of_day": "night", "ambient_energy": 0.42, "lights": [{"kind": "glow", "color": "#ff6238", "energy": 2.1, "position": [-2.0, 2.5, 1.0]}]},
+        "weather": {"kind": "rain", "intensity": 0.6, "through_roof": True},
+        "atmosphere": {"fog_density": 0.024, "tint": "#e6e0ea", "sound": "rain"},
+        "prefabs": [
+            {
+                "id": "ramen_cart",
+                "name": "steaming ramen cart",
+                "footprint": 1.6,
+                "height": 2.5,
+                "parts": [
+                    {"shape": "box", "pos": [0.0, 0.48, 0.0], "size": [2.6, 0.96, 1.2], "material": "wood"},
+                    {"shape": "wedge", "pos": [0.0, 2.32, -0.05], "size": [2.9, 0.36, 1.6], "material": "striped_fabric", "color": "#c8382c"},
+                    {"shape": "cylinder", "pos": [0.0, 1.12, 0.0], "size": [0.5, 0.3, 0.5], "material": "copper"},
+                    {"shape": "sphere", "pos": [-0.9, 1.9, -0.65], "size": [0.28, 0.36, 0.28], "material": "neon", "emission_color": "#ff5533", "emission_energy": 2.1, "is_light": True, "animate": "sway"},
+                    {"shape": "sign_text", "pos": [0.0, 1.95, -0.62], "size": [1.5, 0.35, 0.05], "text": "MIDNIGHT NOODLES", "material": "dark_wood", "emission_color": "#ffd27d", "emission_energy": 1.7, "is_light": True},
+                ],
+            },
+        ],
+        "objects": [
+            {"kind": "custom", "prefab": "ramen_cart", "zone": "lantern_alley", "placement": "along_walls", "wall": "west", "memory_core": True, "interaction": {"type": "inspect", "message": "Broth simmers in hammered copper while rain rings off the awning."}},
+            {"kind": "asset", "asset": "street_lamp", "zone": "lantern_alley", "count": 2, "placement": "along_walls", "wall": "east"},
+            {"kind": "asset", "asset": "vending_machine", "zone": "lantern_alley", "placement": "corner"},
+            {"kind": "asset", "asset": "urban_tree", "zone": "lantern_alley", "count": 2, "placement": "scatter"},
+            {"id": "tea_table", "kind": "asset", "asset": "dining_table", "zone": "shrine_alcove", "placement": "center"},
+            {"kind": "asset", "asset": "chair_wooden", "zone": "shrine_alcove", "count": 4, "anchor": "around_object", "target_id": "tea_table"},
+            {"kind": "asset", "asset": "soup_bowl", "zone": "shrine_alcove", "count": 2, "anchor": "on_object", "target_id": "tea_table"},
+            {"kind": "asset", "asset": "candle_lantern", "zone": "shrine_alcove", "anchor": "on_object", "target_id": "tea_table"},
+            {"kind": "asset", "asset": "pendant_lamp", "zone": "shrine_alcove", "anchor": "ceiling"},
+            {"kind": "asset", "asset": "framed_painting", "zone": "shrine_alcove", "anchor": "wall", "wall": "north"},
+        ],
+    },
+]
 
 
 class ProxyError(Exception):
@@ -145,6 +403,13 @@ class ProxyError(Exception):
         super().__init__(message)
         self.status = status
         self.message = message
+
+
+def _env_bool(name: str, default: bool) -> bool:
+    val = os.environ.get(name)
+    if val is None or not val.strip():
+        return default
+    return val.strip().lower() not in ("0", "false", "no", "off")
 
 
 @dataclass
@@ -157,11 +422,13 @@ class Config:
     referer: str = ""
     response_format: str = "json_object"
     schema: dict = field(default_factory=dict)
+    two_stage: bool = False
     chat_model: str = ""
     chat_rpm: int = DEFAULT_CHAT_RPM
     # Hosting: daily ceilings (0 = unlimited), counted in state_dir/usage.json.
     daily_memory_cap: int = 0
     daily_chat_cap: int = 0
+    daily_perception_cap: int = 0
     state_dir: str = ""
 
     @staticmethod
@@ -175,10 +442,12 @@ class Config:
             referer=os.environ.get("MEMORY_LLM_REFERER", ""),
             response_format=_response_format(os.environ.get("MEMORY_LLM_RESPONSE_FORMAT", "json_object")),
             schema=load_schema(),
+            two_stage=_env_bool("MEMORY_TWO_STAGE", True),
             chat_model=os.environ.get("VOICE_LLM_MODEL", ""),
             chat_rpm=int(os.environ.get("VOICE_CHAT_RPM", str(DEFAULT_CHAT_RPM)) or DEFAULT_CHAT_RPM),
             daily_memory_cap=int(os.environ.get("MEMORY_DAILY_CAP", "0") or 0),
             daily_chat_cap=int(os.environ.get("MEMORY_DAILY_CHAT_CAP", "0") or 0),
+            daily_perception_cap=int(os.environ.get("MEMORY_DAILY_PERCEPTION_CAP", "0") or 0),
             state_dir=os.environ.get("MEMORY_STATE_DIR", ""),
         )
 
@@ -307,16 +576,21 @@ def _content(resp: dict) -> str:
     return content or ""
 
 
-PROMPT_EXAMPLES = ("cathedral_rain.json", "snowbound_orchard_dusk.json")
+PROMPT_EXAMPLES = ("cathedral_rain.json",)
 
 
 def system_prompt(cfg: Config) -> str:
-    """Instructions + the schema + worked examples.
+    """Instructions + 3D asset catalog + JSON schema + worked v1/v2 examples.
 
     The schema goes in the prompt text as well as in response_format: some
     providers accept response_format but never show the schema to the model.
     """
-    parts = [SYSTEM_PROMPT, "JSON Schema:\n" + json.dumps(cfg.schema, separators=(",", ":"))]
+    parts = [SYSTEM_PROMPT]
+    if CATALOG_PALETTE_TEXT:
+        parts.append("3D Asset Catalog (use with kind='asset', exact id in 'asset'):\n" + CATALOG_PALETTE_TEXT)
+    parts.append("JSON Schema:\n" + json.dumps(cfg.schema, separators=(",", ":")))
+    for i, ex in enumerate(V2_INLINE_EXAMPLES):
+        parts.append(f"Example (v2_compositional_{i + 1}.json):\n" + json.dumps(ex, separators=(",", ":")))
     for name in PROMPT_EXAMPLES:
         try:
             with open(EXAMPLES_DIR / name, encoding="utf-8") as f:
@@ -327,28 +601,24 @@ def system_prompt(cfg: Config) -> str:
     return "\n\n".join(parts)
 
 
-def generate_spec(cfg: Config, description: str) -> tuple[dict, str]:
-    """Ask the LLM for a specification. Returns (spec, model)."""
-    messages = [
-        {"role": "system", "content": system_prompt(cfg)},
-        {"role": "user", "content": "The player's memory, in their own words:\n\n" + description},
-    ]
-    body = {
-        "model": cfg.model,
+def _call_json_chat(cfg: Config, messages: list[dict], max_tokens: int = 8000,
+                    temperature: float = 0.7, model: str | None = None,
+                    schema: dict | None = None, schema_name: str = "memory_scene") -> tuple[dict, str]:
+    """Ask the upstream LLM for one JSON object with response_format fallback and 1 syntax retry."""
+    body: dict = {
+        "model": model or cfg.model,
         "messages": messages,
-        "temperature": 0.7,
-        "max_tokens": 8000,
+        "temperature": temperature,
+        "max_tokens": max_tokens,
     }
-    # Most specific format first; drop to looser ones if the model rejects it.
-    # json_object is the default: with some providers json_schema-constrained
-    # decoding returns valid but badly under-filled scenes, and the schema is
-    # in the prompt anyway (the game re-validates everything).
     chain = {"json_schema": ["json_schema", "json_object", "none"],
              "json_object": ["json_object", "none"], "none": ["none"]}[cfg.response_format]
+    resp: dict = {}
     for i, mode in enumerate(chain):
         if mode == "json_schema":
             body["response_format"] = {"type": "json_schema",
-                                       "json_schema": {"name": "memory_scene", "strict": False, "schema": cfg.schema}}
+                                       "json_schema": {"name": schema_name, "strict": False,
+                                                       "schema": schema if schema is not None else cfg.schema}}
         elif mode == "json_object":
             body["response_format"] = {"type": "json_object"}
         else:
@@ -361,12 +631,12 @@ def generate_spec(cfg: Config, description: str) -> tuple[dict, str]:
             if not rejected or i == len(chain) - 1:
                 raise
             log.info("model rejected %s output; retrying with %s", mode, chain[i + 1])
-    model = str(resp.get("model") or cfg.model)
+    model = str(resp.get("model") or body["model"])
     content = _content(resp)
     spec, err = extract_json(content)
     if spec is None:
         log.info("model output was not valid JSON (%s); asking once for a correction", err)
-        body["messages"] = body["messages"] + [
+        body["messages"] = messages + [
             {"role": "assistant", "content": content[:20000]},
             {"role": "user", "content": f"That was not a single valid JSON object ({err}). Reply with only the corrected JSON object."},
         ]
@@ -374,22 +644,511 @@ def generate_spec(cfg: Config, description: str) -> tuple[dict, str]:
         spec, err = extract_json(_content(resp))
         if spec is None:
             raise ProxyError(502, f"model did not return a JSON object: {err}")
+    return spec, model
+
+
+def _plan_spatial_layout(cfg: Config, description: str) -> dict | None:
+    """Stage 1: ask the LLM to plan spatial zones, portals, catalog assets, and core before building JSON."""
+    planner_sys = SPATIAL_PLAN_PROMPT
+    if CATALOG_PALETTE_TEXT:
+        planner_sys += "\n\n3D Asset Catalog (choose exact IDs for planned_assets):\n" + CATALOG_PALETTE_TEXT
+    messages = [
+        {"role": "system", "content": planner_sys},
+        {"role": "user", "content": "Player's imagined memory:\n\n" + description},
+    ]
+    plan_body: dict = {
+        "model": cfg.model,
+        "messages": messages,
+        "temperature": 0.55,
+        "max_tokens": 2200,
+    }
+    if cfg.response_format in ("json_object", "json_schema"):
+        plan_body["response_format"] = {"type": "json_object"}
+    try:
+        try:
+            resp = _post(cfg, plan_body)
+        except ProxyError as e:
+            if e.status == 400 and "response_format" in e.message and "response_format" in plan_body:
+                plan_body.pop("response_format", None)
+                resp = _post(cfg, plan_body)
+            else:
+                raise
+        plan, _ = extract_json(_content(resp))
+        return plan
+    except ProxyError as e:
+        log.info("spatial plan stage skipped (%s); falling back directly to Stage 2", e.message)
+        return None
+
+
+def audit_spec_v2(spec: dict, plan: dict | None = None) -> list[str]:
+    """Inspect a generated spec for structural, portal-adjacency, or Stage-1 fidelity gaps."""
+    issues: list[str] = []
+    layout = spec.get("layout")
+    if not isinstance(layout, dict):
+        issues.append("top-level 'layout' must be an object")
+        return issues
+
+    zone_ids: set[str] = set()
+    zone_by_id: dict[str, dict] = {}
+    zones = layout.get("zones")
+    if isinstance(zones, list) and zones:
+        for idx, z in enumerate(zones):
+            if not isinstance(z, dict):
+                issues.append(f"layout.zones[{idx}] must be an object")
+                continue
+            zid = str(z.get("id", "")).strip()
+            if not zid:
+                issues.append(f"layout.zones[{idx}] is missing a non-empty 'id'")
+            elif zid in zone_ids:
+                issues.append(f"duplicate zone id '{zid}'")
+            else:
+                zone_ids.add(zid)
+                zone_by_id[zid] = z
+        opp = {"north": "south", "south": "north", "east": "west", "west": "east"}
+        for z in zones:
+            if not isinstance(z, dict):
+                continue
+            zid = str(z.get("id", "")).strip()
+            zc = z.get("center") or [0.0, 0.0, 0.0]
+            zs = z.get("size") or [10.0, 4.0, 10.0]
+            for p in z.get("portals", []) if isinstance(z.get("portals"), list) else []:
+                if not isinstance(p, dict):
+                    continue
+                to_z = str(p.get("to_zone", "")).strip()
+                wall = str(p.get("wall", "north")).strip()
+                if not to_z or to_z not in zone_ids or to_z == zid:
+                    issues.append(f"zone '{zid}' portal points to invalid to_zone '{to_z}'")
+                    continue
+                tz = zone_by_id[to_z]
+                tc = tz.get("center") or [0.0, 0.0, 0.0]
+                ts = tz.get("size") or [10.0, 4.0, 10.0]
+                rev = opp.get(wall, "south")
+                try:
+                    if wall in ("north", "south"):
+                        p_edge = float(zc[2]) + (-float(zs[2]) * 0.5 if wall == "north" else float(zs[2]) * 0.5)
+                        t_edge = float(tc[2]) + (float(ts[2]) * 0.5 if rev == "south" else -float(ts[2]) * 0.5)
+                    else:
+                        p_edge = float(zc[0]) + (-float(zs[0]) * 0.5 if wall == "west" else float(zs[0]) * 0.5)
+                        t_edge = float(tc[0]) + (float(ts[0]) * 0.5 if rev == "west" else -float(ts[0]) * 0.5)
+                    if abs(p_edge - t_edge) > 1.6:
+                        issues.append(
+                            f"portal from '{zid}' ({wall} edge={p_edge:.1f}) to '{to_z}' ({rev} edge={t_edge:.1f}) "
+                            f"has a {abs(p_edge - t_edge):.1f}m gap; adjust zone center/size so shared walls touch within 1.6m"
+                        )
+                except (IndexError, TypeError, ValueError):
+                    pass
+
+    prefab_ids: set[str] = set()
+    thin_prefabs: list[str] = []
+    prefabs = spec.get("prefabs")
+    if isinstance(prefabs, list):
+        for idx, pf in enumerate(prefabs):
+            if not isinstance(pf, dict):
+                issues.append(f"prefabs[{idx}] must be an object")
+                continue
+            pid = str(pf.get("id", "")).strip()
+            if not pid:
+                issues.append(f"prefabs[{idx}] is missing 'id'")
+            else:
+                prefab_ids.add(pid)
+            parts = pf.get("parts")
+            if not isinstance(parts, list) or not parts:
+                issues.append(f"prefab '{pid or idx}' must have at least 1 entry in 'parts'")
+            elif isinstance(plan, dict) and len(parts) < 2 and isinstance(parts[0], dict) and str(parts[0].get("shape", "")) not in ("sign_text", "art_canvas", "arch", "stairs"):
+                thin_prefabs.append(pid or f"prefabs[{idx}]")
+    if thin_prefabs:
+        issues.append(
+            f"custom prefab(s) {', '.join(thin_prefabs[:4])} only have 1 simple part; sculpt them with 3+ parts (wedge/ring/cylinder/slats/foliage)"
+        )
+
+    objs = spec.get("objects")
+    if not isinstance(objs, list) or not objs:
+        issues.append("'objects' list is empty; populate the scene with specific props/prefabs")
+        return issues
+
+    obj_ids: set[str] = {str(o.get("id", "")).strip() for o in objs if isinstance(o, dict) and str(o.get("id", "")).strip()}
+    placed_prefabs: set[str] = set()
+    placed_assets: set[str] = set()
+    has_core = False
+    for idx, o in enumerate(objs):
+        if not isinstance(o, dict):
+            continue
+        okind = str(o.get("kind", "")).strip()
+        if okind == "custom":
+            pf_ref = str(o.get("prefab", "")).strip()
+            if not pf_ref or pf_ref not in prefab_ids:
+                issues.append(f"objects[{idx}] uses kind='custom' with unknown prefab '{pf_ref}'")
+            else:
+                placed_prefabs.add(pf_ref)
+        elif okind == "asset":
+            asset_ref = str(o.get("asset", "")).strip()
+            if not asset_ref:
+                issues.append(f"objects[{idx}] has kind='asset' but is missing required 'asset' catalog id")
+            elif CATALOG_BY_ID and asset_ref not in CATALOG_BY_ID:
+                issues.append(f"objects[{idx}] uses kind='asset' with unknown asset '{asset_ref}' — pick an exact ID from the 3D Asset Catalog")
+            else:
+                placed_assets.add(asset_ref)
+        anchor = str(o.get("anchor", "floor")).strip()
+        if anchor in ("on_object", "around_object", "hanging"):
+            tid = str(o.get("target_id", "")).strip()
+            oid = str(o.get("id", "")).strip()
+            if not tid or tid not in obj_ids or (oid and tid == oid):
+                issues.append(f"objects[{idx}] anchor='{anchor}' references unknown target_id '{tid}'")
+        oz = str(o.get("zone", "")).strip()
+        if zone_ids and oz and oz not in zone_ids:
+            issues.append(f"objects[{idx}] references unknown zone '{oz}'")
+        if o.get("memory_core"):
+            has_core = True
+
+    unplaced = [pid for pid in prefab_ids if pid not in placed_prefabs]
+    if unplaced:
+        issues.append(f"defined custom prefab(s) {unplaced[:4]} are never placed in 'objects'")
+
+    if isinstance(plan, dict):
+        for pz in plan.get("zones", []) if isinstance(plan.get("zones"), list) else []:
+            if isinstance(pz, dict):
+                pzid = str(pz.get("id", "")).strip()
+                if pzid and zone_ids and pzid not in zone_ids:
+                    issues.append(f"Stage-1 planned zone '{pzid}' is missing from layout.zones")
+        plan_prefabs = plan.get("custom_prefabs")
+        if isinstance(plan_prefabs, list) and len(plan_prefabs) >= 3 and len(placed_prefabs) < 2:
+            issues.append(
+                f"Stage-1 planned {len(plan_prefabs)} custom prefabs, but only {len(placed_prefabs)} were built and placed in objects"
+            )
+        plan_assets = plan.get("planned_assets")
+        if isinstance(plan_assets, list):
+            valid_planned = [str(pa).strip() for pa in plan_assets if resolve_catalog_id(str(pa))]
+            if len(valid_planned) >= 4 and len(placed_assets) < 2:
+                issues.append(
+                    f"Stage-1 planned {len(valid_planned)} catalog assets, but only {len(placed_assets)} were placed via kind='asset'"
+                )
+
+    if int(spec.get("schema_version") or 1) >= 2 and not has_core:
+        issues.append("mark one evocative focal object in objects with 'memory_core': true")
+    return issues
+
+
+def _sanitize_spec_v2(spec: dict, description: str) -> dict:
+    """Apply safe fallbacks so minor dangling references never break runtime building."""
+    has_v2 = bool(spec.get("prefabs")) or (isinstance(spec.get("layout"), dict) and bool(spec["layout"].get("zones")))
+    spec.setdefault("schema_version", 2 if has_v2 else 1)
+    spec.setdefault("source_description", description[:1200])
+
+    prefabs = spec.get("prefabs")
+    prefab_ids = {str(pf.get("id", "")).strip() for pf in prefabs if isinstance(pf, dict) and str(pf.get("id", "")).strip()} if isinstance(prefabs, list) else set()
+    objs = spec.get("objects")
+    if isinstance(objs, list):
+        obj_ids = {str(o.get("id", "")).strip() for o in objs if isinstance(o, dict) and str(o.get("id", "")).strip()}
+        cleaned = []
+        for o in objs:
+            if not isinstance(o, dict):
+                continue
+            okind = str(o.get("kind", "")).strip()
+            if okind == "custom" and str(o.get("prefab", "")).strip() not in prefab_ids:
+                continue
+            if okind == "asset" and CATALOG_BY_ID:
+                resolved = resolve_catalog_id(str(o.get("asset", "")))
+                if not resolved:
+                    continue
+                o["asset"] = resolved
+                expected_anchor = str(CATALOG_BY_ID[resolved].get("anchor", "floor"))
+                cur_anchor = str(o.get("anchor", "floor")).strip()
+                if expected_anchor in ("wall", "ceiling") and cur_anchor in ("floor", "scatter", ""):
+                    o["anchor"] = expected_anchor
+            if o.get("anchor") in ("on_object", "around_object", "hanging"):
+                tid = str(o.get("target_id", "")).strip()
+                if not tid or tid not in obj_ids or tid == str(o.get("id", "")).strip():
+                    o["anchor"] = "floor"
+                    o.pop("target_id", None)
+            cleaned.append(o)
+        spec["objects"] = cleaned
+    return spec
+
+
+def generate_spec(cfg: Config, description: str) -> tuple[dict, str]:
+    """Ask the LLM for a specification (with optional Stage 1 planner & Stage 2 audit/repair)."""
+    plan = _plan_spatial_layout(cfg, description) if cfg.two_stage else None
+    user_content = "The player's memory, in their own words:\n\n" + description
+    if plan is not None:
+        user_content += "\n\nApproved Spatial Director blueprint (implement faithfully in Compositional v2 JSON):\n" + json.dumps(plan, separators=(",", ":"))
+
+    messages = [
+        {"role": "system", "content": system_prompt(cfg)},
+        {"role": "user", "content": user_content},
+    ]
+    spec, model = _call_json_chat(cfg, messages, max_tokens=8000, temperature=0.7)
     if len(json.dumps(spec)) > MAX_SPEC_BYTES:
         raise ProxyError(502, "model returned an oversized specification")
-    spec.setdefault("schema_version", 1)
-    spec.setdefault("source_description", description[:1200])
+
+    if cfg.two_stage:
+        issues = audit_spec_v2(spec, plan)
+        if issues:
+            log.info("Stage 2 audit found %d issue(s); requesting targeted repair: %s", len(issues), "; ".join(issues[:4]))
+            repair_messages = messages + [
+                {"role": "assistant", "content": json.dumps(spec, separators=(",", ":"))[:28000]},
+                {"role": "user", "content": "Fix these exact issues in your scene JSON and return ONLY the complete repaired JSON object:\n- " + "\n- ".join(issues[:10])},
+            ]
+            repaired, rep_model = _call_json_chat(cfg, repair_messages, max_tokens=8000, temperature=0.35)
+            if len(json.dumps(repaired)) > MAX_SPEC_BYTES:
+                raise ProxyError(502, "model returned an oversized specification")
+            spec = repaired
+            model = rep_model
+
+    spec = _sanitize_spec_v2(spec, description)
     return spec, model
 
 
 def mock_spec(description: str) -> tuple[dict, str]:
-    """Offline stand-in: returns an example spec chosen by keyword."""
+    """Offline stand-in: returns a matching v1 example or rich v2 diner spec by keyword."""
     text = description.lower()
+    if any(w in text for w in ("diner", "cafe", "coffee", "neon", "booth", "espresso")):
+        spec = json.loads(json.dumps(V2_INLINE_EXAMPLES[0]))
+        spec["source_description"] = description[:1200]
+        return spec, "mock:v2_diner"
     name = "cathedral_rain.json" if any(w in text for w in ("cathedral", "church", "chapel", "statue", "rain")) \
         else "snowbound_orchard_dusk.json"
     with open(EXAMPLES_DIR / name, encoding="utf-8") as f:
         spec = json.load(f)
     spec["source_description"] = description[:1200]
     return spec, f"mock:{name}"
+
+
+# --- Perception readings (/v1/perception) -------------------------------------------
+# The Perception Studio: a description of what someone saw or felt becomes a
+# level (0..1) for each of the game's perception effect families, plus the
+# phrases that drove them. The game re-validates (PerceptionReading.sanitize).
+
+PERCEPTION_FAMILIES = ("breathe", "color", "chroma", "pattern", "scale", "trails", "space", "city")
+MAX_PERCEPTION_DESCRIPTION = 1200
+MAX_PERCEPTION_PHRASES = 12
+MAX_PERCEPTION_PHRASE_CHARS = 80
+MAX_PERCEPTION_SUMMARY = 200
+_LEXICON: dict = {}
+
+
+def load_lexicon() -> dict:
+    global _LEXICON
+    if not _LEXICON:
+        try:
+            with open(LEXICON_PATH, encoding="utf-8") as f:
+                _LEXICON = json.load(f)
+        except (OSError, ValueError):
+            log.warning("perception lexicon missing or invalid: %s", LEXICON_PATH)
+            _LEXICON = {"families": {}}
+    return _LEXICON
+
+
+def perception_prompt() -> str:
+    fams = load_lexicon().get("families", {})
+    lines = [f'- "{f}" ({fams.get(f, {}).get("label", f)}): {fams.get(f, {}).get("explains", "")}'
+             for f in PERCEPTION_FAMILIES]
+    return (
+        "You translate a person's description of a perceptual experience into settings for a 3D room "
+        "that can show it. The room has these effects, each from 0 (off) to 1 (strongest):\n"
+        + "\n".join(lines) + "\n\n"
+        "Rules:\n"
+        "- Set only the effects the description supports; everything else is 0. Strength follows the "
+        "wording: \"slightly\" is low (0.2-0.4), plain statements are 0.5-0.75, \"very\"/\"completely\" "
+        "are 0.8-1. A negated effect (\"the walls weren't moving\") is 0.\n"
+        "- phrases: the exact words from the description (copied verbatim, at most 80 characters each) "
+        "that justify each effect, with the effect name and strength. Never invent words.\n"
+        "- summary: one plain sentence (at most 200 characters) saying what the room will show.\n"
+        "- If a previous reading is given, the description is a refinement (\"less colour, more "
+        "breathing\"): start from the previous levels and change only what it asks.\n"
+        "- You describe a visual experience; never diagnose or give medical advice.\n\n"
+        'Reply with one JSON object: {"families": {"breathe": 0.0, ...}, '
+        '"phrases": [{"text": "...", "family": "...", "strength": 0.0}], "summary": "..."}'
+    )
+
+
+PERCEPTION_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "families": {"type": "object",
+                     "properties": {f: {"type": "number", "minimum": 0, "maximum": 1} for f in PERCEPTION_FAMILIES}},
+        "phrases": {"type": "array", "maxItems": MAX_PERCEPTION_PHRASES, "items": {
+            "type": "object",
+            "properties": {"text": {"type": "string"}, "family": {"type": "string", "enum": list(PERCEPTION_FAMILIES)},
+                           "strength": {"type": "number"}},
+            "required": ["text", "family"]}},
+        "summary": {"type": "string"},
+    },
+    "required": ["families", "phrases", "summary"],
+}
+
+
+def _unit(v) -> float:
+    try:
+        x = float(v)
+    except (TypeError, ValueError):
+        return 0.0
+    if x != x:  # NaN
+        return 0.0
+    return min(1.0, max(0.0, x))
+
+
+def summarize_families(families: dict) -> str:
+    fams = load_lexicon().get("families", {})
+    ranked = sorted((f for f in families if families[f] >= 0.15), key=lambda f: -families[f])
+    if not ranked:
+        return "Nothing recognisable yet. Try describing what moved, changed size, colour or distance."
+    parts = []
+    for f in ranked[:3]:
+        v = families[f]
+        word = "strong" if v >= 0.75 else ("moderate" if v >= 0.4 else "faint")
+        parts.append(f'{str(fams.get(f, {}).get("label", f)).lower()} ({word})')
+    text = ", ".join(parts)
+    return text[:1].upper() + text[1:] + "."
+
+
+def sanitize_reading(raw, description: str) -> dict:
+    """Clamp levels, keep only known families, drop phrases not in the description."""
+    src = raw if isinstance(raw, dict) else {}
+    fams_in = src.get("families") if isinstance(src.get("families"), dict) else {}
+    families = {f: round(_unit(fams_in.get(f, 0.0)), 3) for f in PERCEPTION_FAMILIES}
+    lower = description.lower()
+    phrases, seen = [], set()
+    for p in src.get("phrases") or []:
+        if len(phrases) >= MAX_PERCEPTION_PHRASES:
+            break
+        if not isinstance(p, dict):
+            continue
+        text = str(p.get("text", "")).strip()[:MAX_PERCEPTION_PHRASE_CHARS]
+        fam = str(p.get("family", ""))
+        if not text or fam not in PERCEPTION_FAMILIES:
+            continue
+        start = lower.find(text.lower())
+        if start < 0 or (fam, start) in seen:
+            continue
+        seen.add((fam, start))
+        phrases.append({"text": description[start:start + len(text)], "family": fam,
+                        "strength": round(_unit(p.get("strength", families[fam])), 3), "start": start})
+    phrases.sort(key=lambda p: p["start"])
+    summary = " ".join(str(src.get("summary", "")).split())[:MAX_PERCEPTION_SUMMARY]
+    return {"families": families, "phrases": phrases, "summary": summary or summarize_families(families)}
+
+
+_WORD = re.compile(r"[a-z0-9][a-z0-9']*")
+
+
+_CLAUSE_BREAK = re.compile(r"[,.;:!?()\n]")
+
+
+def _tokens(text: str) -> list[tuple[str, int, int, bool]]:
+    """(word, start, end, clause break before it)."""
+    lower = text.lower().replace("\u2019", "'")
+    out, prev_end = [], 0
+    for m in _WORD.finditer(lower):
+        out.append((m.group(0).rstrip("'"), m.start(), m.end(), bool(_CLAUSE_BREAK.search(lower, prev_end, m.start()))))
+        prev_end = m.end()
+    return out
+
+
+def _window(words: list, i: int, size: int = 3) -> tuple[int, list[str]]:
+    """Up to `size` words before word i, stopping at a clause break."""
+    lo = i
+    while lo > 0 and i - lo < size and not words[lo][3]:
+        lo -= 1
+    return lo, [w[0] for w in words[lo:i]]
+
+
+def _read_modifiers(lex: dict, window: list[str]) -> dict:
+    """{kind: position in window} for each modifier kind found (rightmost occurrence)."""
+    found: dict = {}
+    for key in ("negations", "intensifiers", "diminishers", "increase", "decrease"):
+        for m in lex.get(key, []):
+            pieces = str(m).split()
+            for s0 in range(len(window) - len(pieces), -1, -1):
+                if window[s0:s0 + len(pieces)] == pieces:
+                    found[key] = max(found.get(key, -1), s0)
+                    break
+    return found
+
+
+def _match_at(words: list, i: int, pieces: list[str]) -> bool:
+    if i + len(pieces) > len(words):
+        return False
+    for k, p in enumerate(pieces):
+        w = words[i + k][0]
+        if p.endswith("*"):
+            if not w.startswith(p[:-1]):
+                return False
+        elif w != p:
+            return False
+    return True
+
+
+def mock_perception(description: str, previous: dict | None = None) -> tuple[dict, str]:
+    """Offline reading with data/perception_lexicon.json. The same rules as the
+    game's HeuristicPerceptionInterpreter, so both read a sentence the same way."""
+    lex = load_lexicon()
+    words = _tokens(description)
+    prev = (previous or {}).get("families") if isinstance((previous or {}).get("families"), dict) else {}
+    refining = bool(prev)
+    base = float(lex.get("base_strength", 0.7))
+    bonus = float(lex.get("repeat_bonus", 0.1))
+    f_int = float(lex.get("intensifier_factor", 1.3))
+    f_dim = float(lex.get("diminisher_factor", 0.5))
+    families = {f: _unit(prev.get(f, 0.0)) for f in PERCEPTION_FAMILIES}
+    phrases, hits, level, forced = [], {}, {}, {}
+    for f in PERCEPTION_FAMILIES:
+        for kw in lex.get("families", {}).get(f, {}).get("keywords", []):
+            pieces = str(kw).lower().split()
+            for i in range(len(words)):
+                if not _match_at(words, i, pieces):
+                    continue
+                lo, window = _window(words, i)
+                mods = _read_modifiers(lex, window)
+                first = lo + min(mods.values()) if mods else i
+                start, end = words[first][1], words[i + len(pieces) - 1][2]
+                change = ""  # the closest of more/less wins
+                if "increase" in mods or "decrease" in mods:
+                    change = "increase" if mods.get("increase", -1) > mods.get("decrease", -1) else "decrease"
+                if "negations" in mods:
+                    strength = 0.0
+                    forced.setdefault(f, ("negated", 0.0))
+                elif change == "decrease":
+                    strength = families[f] * 0.5 if refining else 0.25
+                    forced[f] = ("changed", strength)
+                elif change == "increase":
+                    strength = min(1.0, max(base, families[f] + 0.25)) if refining else 0.85
+                    forced[f] = ("changed", strength)
+                else:
+                    strength = base * (f_int if "intensifiers" in mods else 1.0) * (f_dim if "diminishers" in mods else 1.0)
+                    strength = min(1.0, max(0.0, strength))
+                    hits[f] = hits.get(f, 0) + 1
+                    level[f] = max(level.get(f, 0.0), strength)
+                phrases.append({"text": description[start:end], "family": f, "strength": round(strength, 2), "start": start})
+    for f, v in level.items():
+        v = min(1.0, max(0.0, v + bonus * (hits[f] - 1)))
+        families[f] = max(families[f], v) if refining else v
+    for f, (why, v) in forced.items():
+        if why == "negated" and f in level:
+            continue  # "not blurry, but doubled": the positive mention wins
+        families[f] = min(1.0, max(0.0, v))
+    families = {f: round(v, 2) for f, v in families.items()}
+    phrases.sort(key=lambda p: -len(p["text"]))
+    kept, covered = [], []
+    for p in phrases:
+        s0, e0 = p["start"], p["start"] + len(p["text"])
+        if any(c[2] == p["family"] and s0 < c[1] and e0 > c[0] for c in covered):
+            continue
+        covered.append((s0, e0, p["family"]))
+        kept.append(p)
+    return {"families": families, "phrases": kept, "summary": summarize_families(families)}, "mock:lexicon"
+
+
+def interpret_perception(cfg: Config, description: str, previous: dict | None = None) -> tuple[dict, str]:
+    user = "What they saw, in their own words:\n\n" + description
+    if previous and isinstance(previous.get("families"), dict):
+        prev = {f: _unit(previous["families"].get(f, 0.0)) for f in PERCEPTION_FAMILIES}
+        user = ("Previous reading (refine it): " + json.dumps(prev)
+                + ("\nPrevious description: " + str(previous.get("description", ""))[:600] if previous.get("description") else "")
+                + "\n\nThe refinement, in their own words:\n\n" + description)
+    messages = [{"role": "system", "content": perception_prompt()}, {"role": "user", "content": user}]
+    raw, model = _call_json_chat(cfg, messages, max_tokens=700, temperature=0.3, model=cfg.dialogue_model(),
+                                 schema=PERCEPTION_SCHEMA, schema_name="perception_reading")
+    return raw, model
 
 
 # --- Daily budget (hosting) ---------------------------------------------------------
@@ -524,6 +1283,7 @@ class Handler(BaseHTTPRequestHandler):
     server_version = "psy-memory-proxy/1"
     cfg: Config  # set on the subclass created by make_server()
     chat_limiter: "RateLimiter"
+    perception_limiter: "RateLimiter"
     budget: "DailyBudget"
 
     def log_message(self, fmt: str, *args) -> None:  # never log bodies or headers
@@ -563,6 +1323,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/v1/chat":
             self._chat()
             return
+        if path == "/v1/perception":
+            self._perception()
+            return
         if path != "/v1/memory":
             self._send(404, {"ok": False, "error": "not found"})
             return
@@ -588,6 +1351,41 @@ class Handler(BaseHTTPRequestHandler):
             self._send(500, {"ok": False, "error": self.cfg.scrub(f"internal error: {type(e).__name__}")})
             return
         self._send(200, {"ok": True, "spec": spec, "model": model})
+
+    def _perception(self) -> None:
+        ok, req = self._read_json(MAX_REQUEST_BYTES)
+        if not ok:
+            return
+        description = req.get("description") if isinstance(req, dict) else None
+        if not isinstance(description, str) or not description.strip():
+            self._send(400, {"ok": False, "error": "'description' must be a non-empty string"})
+            return
+        description = description.strip()[:MAX_PERCEPTION_DESCRIPTION]
+        previous = req.get("previous")
+        if previous is not None and not isinstance(previous, dict):
+            self._send(400, {"ok": False, "error": "'previous' must be an object"})
+            return
+        if self.cfg.mock:
+            raw, model = mock_perception(description, previous)
+            self._send(200, {"ok": True, "reading": sanitize_reading(raw, description), "model": model})
+            return
+        if not self.perception_limiter.allow():
+            self._send(429, {"ok": False, "error": "perception rate limit reached; the game reads it offline"})
+            return
+        if not self.budget.allow("perception"):
+            self._send(429, {"ok": False, "error": "daily perception limit reached; the game reads it offline"})
+            return
+        try:
+            raw, model = interpret_perception(self.cfg, description, previous)
+        except ProxyError as e:
+            log.warning("perception failed: %s", self.cfg.scrub(e.message))
+            self._send(502, {"ok": False, "error": self.cfg.scrub(e.message)})
+            return
+        except Exception as e:  # noqa: BLE001
+            log.exception("unexpected perception error")
+            self._send(500, {"ok": False, "error": self.cfg.scrub(f"internal error: {type(e).__name__}")})
+            return
+        self._send(200, {"ok": True, "reading": sanitize_reading(raw, description), "model": model})
 
     def _chat(self) -> None:
         ok, req = self._read_json(MAX_CHAT_CHARS * 2 + 4096)
@@ -627,8 +1425,10 @@ class Handler(BaseHTTPRequestHandler):
 
 def make_server(cfg: Config, host: str = "127.0.0.1", port: int = 8765) -> ThreadingHTTPServer:
     usage = Path(cfg.state_dir) / "usage.json" if cfg.state_dir else None
-    budget = DailyBudget(usage, {"memory": cfg.daily_memory_cap, "chat": cfg.daily_chat_cap})
-    handler = type("BoundHandler", (Handler,), {"cfg": cfg, "chat_limiter": RateLimiter(cfg.chat_rpm), "budget": budget})
+    budget = DailyBudget(usage, {"memory": cfg.daily_memory_cap, "chat": cfg.daily_chat_cap,
+                                 "perception": cfg.daily_perception_cap})
+    handler = type("BoundHandler", (Handler,), {"cfg": cfg, "chat_limiter": RateLimiter(cfg.chat_rpm),
+                                                "perception_limiter": RateLimiter(cfg.chat_rpm), "budget": budget})
     return ThreadingHTTPServer((host, port), handler)
 
 
@@ -663,6 +1463,8 @@ def main(argv: list[str] | None = None) -> int:
              "mock" if cfg.mock else f"model {cfg.model} via {cfg.base_url}")
     log.info("voice chat on http://%s:%d/v1/chat  (model %s, %d/min)", args.host, args.port,
              cfg.dialogue_model(), cfg.chat_rpm)
+    log.info("perception readings on http://%s:%d/v1/perception  (model %s)", args.host, args.port,
+             "mock lexicon" if cfg.mock else cfg.dialogue_model())
     try:
         server.serve_forever()
     except KeyboardInterrupt:

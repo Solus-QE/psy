@@ -40,7 +40,7 @@ run() { # name, command...
 }
 
 run import         "$GODOT" --headless --path . --import
-for suite in smoke memory voice phone perception narrative; do
+for suite in smoke memory voice phone perception narrative council city; do
 	if [ "$suite" = narrative ] && ! [ -f tests/narrative_test.gd ]; then continue; fi
 	run "$suite" timeout 900 "$GODOT" --headless --path . -- "--$suite-test"
 done

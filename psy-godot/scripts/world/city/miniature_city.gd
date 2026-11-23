@@ -422,12 +422,7 @@ func _process(delta: float) -> void:
 
 func _is_observed() -> bool:
 	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
-	if cam == null:
-		return false
-	var to := global_position + Vector3(0, 0.12, 0) - cam.global_position
-	if to.length() > 9.0:
-		return false
-	return to.normalized().dot(-cam.global_transform.basis.z) > UNSEEN_COS
+	return ViewUtil.is_seen(cam, global_position + Vector3(0, 0.12, 0), UNSEEN_COS, 9.0)
 
 
 ## While nobody is looking, the skyline changes. Growth only moves while

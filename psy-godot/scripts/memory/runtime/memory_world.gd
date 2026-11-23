@@ -19,6 +19,8 @@ var spawn_transform := Transform3D.IDENTITY
 var bounds_half: Vector2 = Vector2(20, 20)
 var mood_tint: Color = Color.WHITE
 var entry_frame: MemoryObject
+var memory_core_name: String = ""
+var core_recovered: bool = false
 ## The real Victorian room's furniture, captured when the memory was formed
 ## (RoomMergeEffect rebuilds it inside the memory). May be null (tests, tools).
 var room_blueprint: RoomBlueprint
@@ -96,6 +98,30 @@ func interactables() -> Array[MemoryInteractable]:
 	for n in find_children("*", "MemoryInteractable", true, false):
 		out.append(n as MemoryInteractable)
 	return out
+
+
+## Concise semantic snapshot for AI voices so they react to what the player imagined.
+func semantic_summary() -> Dictionary:
+	var zones_out: Array[String] = []
+	if spec and spec.data.has("layout"):
+		for z: Dictionary in (spec.data.layout as Dictionary).get("zones", []):
+			zones_out.append(str(z.get("name", z.get("id", ""))))
+	var objs_out: Array[String] = []
+	for o in objects:
+		var lbl := o.display_name if o.display_name != "" else o.kind
+		if lbl != "" and lbl != "entry_frame" and not lbl in objs_out:
+			objs_out.append(lbl)
+		if objs_out.size() >= 10:
+			break
+	return {
+		"title": spec.title() if spec else "",
+		"mood": str(spec.data.get("mood", "")) if spec else "",
+		"layout": str(spec.data.layout.get("kind", "")) if spec else "",
+		"zones": zones_out,
+		"notable_objects": objs_out,
+		"memory_core": memory_core_name,
+		"core_recovered": core_recovered,
+	}
 
 
 func objects_of_kind(kind: String) -> Array[MemoryObject]:

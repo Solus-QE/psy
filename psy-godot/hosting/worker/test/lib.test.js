@@ -10,6 +10,8 @@ test("only the game's endpoints are reachable", () => {
   assert.ok(allowed(ALLOW, "voice", "GET", "/v1/stream"));
   assert.ok(allowed(ALLOW, "voice", "GET", "/v1/audio/u-12_ab"));
   assert.ok(allowed(ALLOW, "memory", "POST", "/v1/memory"));
+  assert.ok(allowed(ALLOW, "memory", "POST", "/v1/perception"), "the Perception Studio's AI reading");
+  assert.ok(allowed(ALLOW, "voice", "POST", "/v1/council"), "the Voice Council");
   assert.ok(!allowed(ALLOW, "voice", "GET", "/v1/log"), "session logs (player descriptions) stay private");
   assert.ok(allowed(ALLOW, "voice", "POST", "/v1/phone/request"), "real calls (allowlisted numbers only)");
   assert.ok(allowed(ALLOW, "voice", "GET", "/v1/phone/pc-0123abcd45"));

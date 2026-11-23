@@ -69,10 +69,10 @@ static func build_environment(ctx: MemoryBuildContext) -> Environment:
 	env.glow_hdr_threshold = 0.9
 	var fog_color := MemorySpec.col(at.fog_color, sky_mat.sky_horizon_color.darkened(0.25 if lt.time_of_day != "night" else 0.0))
 	var density: float = at.fog_density
+	env.ssao_enabled = true
+	env.ssao_radius = 1.2 if ctx.interior else 1.05
+	env.ssao_intensity = 1.4 if ctx.interior else 1.15
 	if ctx.interior:
-		env.ssao_enabled = true
-		env.ssao_radius = 1.2
-		env.ssao_intensity = 1.4
 		env.volumetric_fog_enabled = true
 		env.volumetric_fog_density = clampf(density, 0.004, 0.12)
 		env.volumetric_fog_albedo = fog_color.lightened(0.4)
@@ -107,7 +107,7 @@ static func build_lights(ctx: MemoryBuildContext) -> void:
 		sun.light_color = MemorySpec.col(lt.sun_color, p[1])
 		sun.light_energy = sun_energy
 		sun.shadow_enabled = true
-		sun.directional_shadow_max_distance = 70.0
+		sun.directional_shadow_max_distance = 85.0
 		sun.light_volumetric_fog_energy = 1.6
 		root.add_child(sun)
 		ctx.world.sun = sun

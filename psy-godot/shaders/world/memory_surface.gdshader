@@ -36,7 +36,8 @@ uniform float metallic : hint_range(0.0, 1.0) = 0.0;
 uniform float specular_amount : hint_range(0.0, 1.0) = 0.5;
 uniform float noise_scale = 4.0;
 uniform float noise_amount : hint_range(0.0, 1.0) = 0.25;
-// 0 plain, 1 blocks/bricks, 2 planks, 3 tiles, 4 organic, 5 water, 6 snow, 7 stained glass
+// 0 plain, 1 blocks/bricks, 2 planks, 3 tiles, 4 organic, 5 water, 6 snow, 7 stained glass,
+// 8 circuit, 9 stripes, 10 terrazzo, 11 velvet, 12 checkered
 uniform int pattern = 0;
 uniform float pattern_scale = 1.0;
 uniform vec3 pattern_color : source_color = vec3(0.1);
@@ -106,14 +107,16 @@ void fragment() {
 	float lvl = memory_level();
 	float blur = clamp(psy_memory_blur, 0.0, 1.0);
 	vec2 uv = tri_uv(obj_pos, obj_normal) * pattern_scale;
-	// Smudge: the pattern drifts as if remembered wrongly.
-	uv += (vec2(psy_noise2(uv * 0.6 + vec2(TIME * 0.03, 0.0)), psy_noise2(uv * 0.6 + vec2(4.1, TIME * 0.02))) - 0.5) * blur * 0.45;
-	float n = mix(psy_fbm3(obj_pos * noise_scale), psy_noise3(obj_pos * noise_scale * 0.5), blur * 0.8);
+	// Subtle drift as if remembered slightly wrong, while keeping crisp form.
+	uv += (vec2(psy_noise2(uv * 0.6 + vec2(TIME * 0.03, 0.0)), psy_noise2(uv * 0.6 + vec2(4.1, TIME * 0.02))) - 0.5) * blur * 0.16;
+	float n = mix(psy_fbm3(obj_pos * noise_scale), psy_noise3(obj_pos * noise_scale * 0.5), blur * 0.55);
 	vec3 col = albedo * (1.0 - noise_amount * n);
 	float rough = roughness + (n - 0.5) * 0.15;
 	vec3 emit = emission_color * emission_energy;
-	// Edge softness of every pattern line grows with the blur.
-	float soft = 0.004 + blur * 0.09;
+	// Edge softness of every pattern line grows slightly with blur without washing out.
+	float soft = 0.004 + blur * 0.045;
+	float bump_h = (n - 0.5) * noise_amount * 0.45;
+	float bump_weight = 0.18;
 
 	if (pattern == 1) {
 		vec2 b = uv * vec2(1.6, 3.2);
@@ -123,29 +126,40 @@ void fragment() {
 		float h = psy_hash12(floor(b));
 		col *= 0.8 + 0.35 * h * (1.0 - blur * 0.7);
 		col = mix(col, pattern_color, clamp(mortar, 0.0, 1.0) * (1.0 - blur * 0.6));
+		bump_h = 0.25 + 0.15 * h - clamp(mortar, 0.0, 1.0) * 0.65 + (n - 0.5) * 0.12;
+		bump_weight = 0.32;
 	} else if (pattern == 2) {
 		vec2 b = uv * vec2(0.6, 4.0);
 		float seam = 1.0 - smoothstep(0.05, 0.05 + soft, fract(b.y));
 		float grain = psy_noise2(vec2(b.x * 18.0, floor(b.y) * 7.0));
 		col *= 0.75 + (0.4 * grain + 0.2 * psy_hash12(vec2(floor(b.y), 3.0))) * (1.0 - blur * 0.7);
 		col = mix(col, pattern_color, seam * (1.0 - blur * 0.6));
+		bump_h = 0.15 + 0.12 * grain - seam * 0.55;
+		bump_weight = 0.26;
 	} else if (pattern == 3) {
 		vec2 f = fract(uv * 1.4);
 		float grout = (1.0 - smoothstep(0.04, 0.04 + soft, f.x)) + (1.0 - smoothstep(0.04, 0.04 + soft, f.y));
 		col *= 0.85 + 0.3 * psy_hash12(floor(uv * 1.4)) * (1.0 - blur * 0.7);
 		col = mix(col, pattern_color, clamp(grout, 0.0, 1.0) * (1.0 - blur * 0.6));
 		rough *= 0.7;
+		bump_h = 0.18 - clamp(grout, 0.0, 1.0) * 0.48;
+		bump_weight = 0.24;
 	} else if (pattern == 4) {
 		float patches = psy_fbm2(uv * 0.35);
 		col = mix(col, pattern_color, smoothstep(0.4 - blur * 0.2, 0.75 + blur * 0.2, patches));
+		bump_h = patches * 0.35 + (n - 0.5) * 0.25;
+		bump_weight = 0.28;
 	} else if (pattern == 5) {
 		float r = psy_noise2(world_pos.xz * 1.5 + vec2(TIME * 0.3, TIME * 0.2));
 		col *= 0.7 + 0.4 * r;
 		rough = 0.03 + 0.05 * r;
+		bump_h = r * 0.35;
+		bump_weight = 0.22;
 	} else if (pattern == 6) {
 		float sparkle = step(0.985, psy_hash12(floor(world_pos.xz * 40.0))) * (1.0 - blur);
 		col += vec3(sparkle) * 0.5;
 		col *= 0.9 + 0.1 * psy_fbm2(uv * 0.5);
+		bump_h = psy_fbm2(uv * 0.7) * 0.22;
 	} else if (pattern == 7) {
 		vec2 cell = floor(uv * 3.0);
 		vec2 f = fract(uv * 3.0);
@@ -155,11 +169,69 @@ void fragment() {
 		glass = mix(glass, glass.gbr, step(0.7, h) * 0.6);
 		col = mix(glass, vec3(0.02), clamp(lead, 0.0, 1.0));
 		emit = col * emission_energy;
+		bump_h = clamp(lead, 0.0, 1.0) * 0.45 + 0.06 * h;
+		bump_weight = 0.24;
+	} else if (pattern == 8) {
+		vec2 cell = floor(uv * 2.2);
+		vec2 f = fract(uv * 2.2);
+		float trace = (1.0 - smoothstep(0.06, 0.06 + soft, abs(f.x - 0.5))) * step(0.45, psy_hash12(cell))
+				+ (1.0 - smoothstep(0.06, 0.06 + soft, abs(f.y - 0.5))) * step(0.45, psy_hash12(cell + 13.7));
+		float node_dot = 1.0 - smoothstep(0.11, 0.14 + soft, length(f - 0.5));
+		float mask = clamp(max(trace, node_dot) * (1.0 - blur * 0.45), 0.0, 1.0);
+		col = mix(col, pattern_color, mask * 0.8);
+		emit += pattern_color * mask * 0.45 + emission_color * emission_energy;
+		bump_h = mask * 0.38;
+		bump_weight = 0.22;
+	} else if (pattern == 9) {
+		float stripe = smoothstep(0.48 - soft, 0.52 + soft, fract(uv.x * 1.8));
+		col = mix(col, pattern_color, stripe * (1.0 - blur * 0.45));
+		bump_h = stripe * 0.10;
+	} else if (pattern == 10) {
+		vec2 q = uv * 3.5;
+		float fleck_a = step(0.84, psy_hash12(floor(q)));
+		float fleck_b = step(0.86, psy_hash12(floor(q * 1.7 + 4.3)));
+		col = mix(col, pattern_color, fleck_a * 0.7 * (1.0 - blur * 0.5));
+		col = mix(col, col * 1.45 + vec3(0.08), fleck_b * 0.5 * (1.0 - blur * 0.5));
+		rough *= 0.65;
+	} else if (pattern == 11) {
+		float weave = sin(uv.x * 28.0) * sin(uv.y * 28.0) * 0.08;
+		float fresnelish = pow(1.0 - abs(dot(normalize(world_nrm), vec3(0.0, 1.0, 0.0))), 1.5);
+		col = mix(col * (1.0 + weave), pattern_color, 0.25 * fresnelish * (1.0 - blur * 0.4));
+		rough = 0.92;
+		bump_h = weave * 0.6;
+	} else if (pattern == 12) {
+		vec2 c = floor(uv * 1.2);
+		float chk = mod(c.x + c.y, 2.0);
+		col = mix(col, pattern_color, chk * (1.0 - blur * 0.4));
+		float grout = (1.0 - smoothstep(0.02, 0.02 + soft, fract(uv.x * 1.2)))
+				+ (1.0 - smoothstep(0.02, 0.02 + soft, fract(uv.y * 1.2)));
+		col = mix(col, col * 0.55, clamp(grout, 0.0, 1.0) * 0.5);
+		rough *= 0.6;
+		bump_h = 0.14 - clamp(grout, 0.0, 1.0) * 0.35;
+		bump_weight = 0.20;
 	}
-	// Losing clarity: everything settles toward its average colour and dulls.
-	col = mix(col, albedo * (1.0 - noise_amount * 0.5), blur * 0.55);
-	rough = mix(rough, 0.95, blur * 0.6);
-	float spec = specular_amount * (1.0 - blur * 0.5);
+	// Surface-gradient procedural bump perturbation for physical relief under point/sun lights.
+	vec3 dpdx = dFdx(VERTEX);
+	vec3 dpdy = dFdy(VERTEX);
+	float dhdx = dFdx(bump_h);
+	float dhdy = dFdy(bump_h);
+	vec3 r1 = cross(dpdy, NORMAL);
+	vec3 r2 = cross(NORMAL, dpdx);
+	float det = dot(dpdx, r1);
+	if (abs(det) > 1e-8) {
+		vec3 surf_grad = sign(det) * (dhdx * r1 + dhdy * r2);
+		float g_len = length(surf_grad);
+		float max_g = abs(det) * 1.6;
+		if (g_len > max_g && g_len > 1e-8) {
+			surf_grad *= max_g / g_len;
+		}
+		float k_bump = bump_weight * (1.0 - blur * 0.65);
+		NORMAL = normalize(abs(det) * NORMAL - k_bump * surf_grad);
+	}
+	// Losing clarity subtly: soften contrast without flattening geometry detail to mud.
+	col = mix(col, albedo * (1.0 - noise_amount * 0.5), blur * 0.30);
+	rough = mix(rough, 0.90, blur * 0.40);
+	float spec = specular_amount * (1.0 - blur * 0.35);
 
 	// Instability: colour drifts toward a bleached sepia and slowly hue-cycles.
 	float drift = smoothstep(0.1, 1.0, lvl);

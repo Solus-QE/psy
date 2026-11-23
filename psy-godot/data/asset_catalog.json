@@ -1,0 +1,7729 @@
+{
+  "version": 1,
+  "count": 245,
+  "assets": [
+    {
+      "id": "ambulance",
+      "path": "res://assets/models/cc0/car/ambulance.glb",
+      "category": "vehicle",
+      "anchor": "floor",
+      "desc": "vintage emergency ambulance",
+      "tags": [
+        "street",
+        "hospital",
+        "emergency",
+        "road"
+      ],
+      "scale": 1.35,
+      "yaw_deg": 180,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.034
+      ],
+      "size": [
+        2.025,
+        2.43,
+        4.388
+      ],
+      "footprint": 2.194,
+      "height": 2.43,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "delivery_van",
+      "path": "res://assets/models/cc0/car/delivery.glb",
+      "category": "vehicle",
+      "anchor": "floor",
+      "desc": "box delivery van",
+      "tags": [
+        "street",
+        "alley",
+        "warehouse",
+        "road"
+      ],
+      "scale": 1.35,
+      "yaw_deg": 180,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.034
+      ],
+      "size": [
+        2.025,
+        2.228,
+        4.388
+      ],
+      "footprint": 2.194,
+      "height": 2.228,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "hatchback_car",
+      "path": "res://assets/models/cc0/car/hatchback-sports.glb",
+      "category": "vehicle",
+      "anchor": "floor",
+      "desc": "compact hatchback car",
+      "tags": [
+        "street",
+        "garage",
+        "parking"
+      ],
+      "scale": 1.35,
+      "yaw_deg": 180,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.034
+      ],
+      "size": [
+        1.755,
+        1.485,
+        3.848
+      ],
+      "footprint": 1.924,
+      "height": 1.485,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "police_car",
+      "path": "res://assets/models/cc0/car/police.glb",
+      "category": "vehicle",
+      "anchor": "floor",
+      "desc": "patrol police cruiser",
+      "tags": [
+        "street",
+        "road",
+        "station",
+        "emergency"
+      ],
+      "scale": 1.35,
+      "yaw_deg": 180,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        2.025,
+        1.755,
+        4.185
+      ],
+      "footprint": 2.093,
+      "height": 1.755,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "sedan_car",
+      "path": "res://assets/models/cc0/car/sedan.glb",
+      "category": "vehicle",
+      "anchor": "floor",
+      "desc": "retro passenger sedan",
+      "tags": [
+        "street",
+        "driveway",
+        "garage",
+        "road",
+        "parking"
+      ],
+      "scale": 1.35,
+      "yaw_deg": 180,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.034
+      ],
+      "size": [
+        2.025,
+        1.755,
+        3.442
+      ],
+      "footprint": 1.721,
+      "height": 1.755,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "suv_car",
+      "path": "res://assets/models/cc0/car/suv.glb",
+      "category": "vehicle",
+      "anchor": "floor",
+      "desc": "station wagon SUV",
+      "tags": [
+        "street",
+        "camp",
+        "road"
+      ],
+      "scale": 1.35,
+      "yaw_deg": 180,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        2.025,
+        1.755,
+        3.645
+      ],
+      "footprint": 1.823,
+      "height": 1.755,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "taxi_cab",
+      "path": "res://assets/models/cc0/car/taxi.glb",
+      "category": "vehicle",
+      "anchor": "floor",
+      "desc": "yellow city taxi cab",
+      "tags": [
+        "city",
+        "street",
+        "station"
+      ],
+      "scale": 1.35,
+      "yaw_deg": 180,
+      "offset": [
+        0.0,
+        -0.0,
+        -0.034
+      ],
+      "size": [
+        2.025,
+        2.025,
+        3.713
+      ],
+      "footprint": 1.856,
+      "height": 2.025,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "soup_bowl",
+      "path": "res://assets/models/cc0/food/bowl-soup.glb",
+      "category": "food",
+      "anchor": "surface",
+      "desc": "warm bowl of soup",
+      "tags": [
+        "kitchen",
+        "dining",
+        "diner"
+      ],
+      "scale": 0.45,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        0.226,
+        0.096,
+        0.261
+      ],
+      "footprint": 0.131,
+      "height": 0.096,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "burger",
+      "path": "res://assets/models/cc0/food/burger.glb",
+      "category": "food",
+      "anchor": "surface",
+      "desc": "diner hamburger",
+      "tags": [
+        "diner",
+        "kitchen",
+        "table"
+      ],
+      "scale": 0.48,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        0.194,
+        0.139,
+        0.194
+      ],
+      "footprint": 0.097,
+      "height": 0.139,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "birthday_cake",
+      "path": "res://assets/models/cc0/food/cake.glb",
+      "category": "food",
+      "anchor": "surface",
+      "desc": "frosted birthday cake",
+      "tags": [
+        "dining",
+        "kitchen",
+        "birthday"
+      ],
+      "scale": 0.55,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        0.352,
+        0.15,
+        0.352
+      ],
+      "footprint": 0.176,
+      "height": 0.15,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "coffee_cup",
+      "path": "res://assets/models/cc0/food/cup-coffee.glb",
+      "category": "food",
+      "anchor": "surface",
+      "desc": "ceramic coffee cup",
+      "tags": [
+        "diner",
+        "desk",
+        "kitchen",
+        "office"
+      ],
+      "scale": 0.65,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        0.014
+      ],
+      "size": [
+        0.14,
+        0.091,
+        0.186
+      ],
+      "footprint": 0.093,
+      "height": 0.091,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "saucer",
+      "path": "res://assets/models/cc0/food/cup-saucer.glb",
+      "category": "food",
+      "anchor": "surface",
+      "desc": "porcelain saucer",
+      "tags": [
+        "kitchen",
+        "parlor"
+      ],
+      "scale": 0.55,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        0.196,
+        0.021,
+        0.196
+      ],
+      "footprint": 0.098,
+      "height": 0.021,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "coffee_mug",
+      "path": "res://assets/models/cc0/food/mug.glb",
+      "category": "food",
+      "anchor": "surface",
+      "desc": "heavy ceramic mug",
+      "tags": [
+        "desk",
+        "kitchen",
+        "diner",
+        "office"
+      ],
+      "scale": 0.48,
+      "yaw_deg": 0,
+      "offset": [
+        -0.023,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        0.165,
+        0.131,
+        0.137
+      ],
+      "footprint": 0.082,
+      "height": 0.131,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "pie",
+      "path": "res://assets/models/cc0/food/pie.glb",
+      "category": "food",
+      "anchor": "surface",
+      "desc": "baked fruit pie",
+      "tags": [
+        "diner",
+        "kitchen",
+        "dining"
+      ],
+      "scale": 0.34,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        0.323,
+        0.051,
+        0.323
+      ],
+      "footprint": 0.162,
+      "height": 0.051,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "broken_plate",
+      "path": "res://assets/models/cc0/food/plate-broken.glb",
+      "category": "food",
+      "anchor": "surface",
+      "desc": "shattered ceramic plate",
+      "tags": [
+        "kitchen",
+        "dining",
+        "abandoned"
+      ],
+      "scale": 0.36,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        0.321,
+        0.032,
+        0.321
+      ],
+      "footprint": 0.161,
+      "height": 0.032,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "soda_can",
+      "path": "res://assets/models/cc0/food/soda-can.glb",
+      "category": "food",
+      "anchor": "surface",
+      "desc": "aluminum soda can",
+      "tags": [
+        "desk",
+        "arcade",
+        "diner",
+        "street"
+      ],
+      "scale": 0.5,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        0.112,
+        0.175,
+        0.112
+      ],
+      "footprint": 0.08,
+      "height": 0.175,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "wine_bottle",
+      "path": "res://assets/models/cc0/food/wine-red.glb",
+      "category": "food",
+      "anchor": "surface",
+      "desc": "red wine bottle",
+      "tags": [
+        "dining",
+        "parlor",
+        "kitchen"
+      ],
+      "scale": 0.48,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        0.091,
+        0.336,
+        0.08
+      ],
+      "footprint": 0.08,
+      "height": 0.336,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "bathroom_sink",
+      "path": "res://assets/models/cc0/furniture/bathroomSink.glb",
+      "category": "bathroom",
+      "anchor": "floor",
+      "desc": "ceramic pedestal sink",
+      "tags": [
+        "bathroom",
+        "motel",
+        "home"
+      ],
+      "scale": 1.85,
+      "yaw_deg": 180,
+      "offset": [
+        0.315,
+        0.74,
+        -0.268
+      ],
+      "size": [
+        0.629,
+        1.036,
+        0.537
+      ],
+      "footprint": 0.315,
+      "height": 1.036,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": false
+    },
+    {
+      "id": "bathtub",
+      "path": "res://assets/models/cc0/furniture/bathtub.glb",
+      "category": "bathroom",
+      "anchor": "floor",
+      "desc": "deep porcelain bathtub",
+      "tags": [
+        "bathroom",
+        "home",
+        "motel"
+      ],
+      "scale": 1.45,
+      "yaw_deg": 0,
+      "offset": [
+        -0.863,
+        -0.0,
+        0.406
+      ],
+      "size": [
+        1.725,
+        0.609,
+        0.812
+      ],
+      "footprint": 0.863,
+      "height": 0.609,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": false
+    },
+    {
+      "id": "teddy_bear",
+      "path": "res://assets/models/cc0/furniture/bear.glb",
+      "category": "clutter",
+      "anchor": "surface",
+      "desc": "stitched plush teddy bear",
+      "tags": [
+        "bedroom",
+        "childhood",
+        "attic"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 180,
+      "offset": [
+        0.195,
+        -0.0,
+        -0.124
+      ],
+      "size": [
+        0.39,
+        0.45,
+        0.248
+      ],
+      "footprint": 0.195,
+      "height": 0.45,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": false
+    },
+    {
+      "id": "open_bookcase",
+      "path": "res://assets/models/cc0/furniture/bookcaseOpen.glb",
+      "category": "bed_storage",
+      "anchor": "floor",
+      "desc": "open wooden bookcase",
+      "tags": [
+        "study",
+        "living_room",
+        "bedroom"
+      ],
+      "scale": 2.0,
+      "yaw_deg": 180,
+      "offset": [
+        0.4,
+        -0.0,
+        -0.25
+      ],
+      "size": [
+        0.8,
+        1.76,
+        0.5
+      ],
+      "footprint": 0.4,
+      "height": 1.76,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": false
+    },
+    {
+      "id": "coat_rack",
+      "path": "res://assets/models/cc0/furniture/coatRackStanding.glb",
+      "category": "bed_storage",
+      "anchor": "floor",
+      "desc": "standing wooden coat rack",
+      "tags": [
+        "hallway",
+        "entryway",
+        "office"
+      ],
+      "scale": 2.1,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        0.571,
+        1.617,
+        0.571
+      ],
+      "footprint": 0.286,
+      "height": 1.617,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": false
+    },
+    {
+      "id": "study_desk",
+      "path": "res://assets/models/cc0/furniture/desk.glb",
+      "category": "table",
+      "anchor": "floor",
+      "desc": "drawer writing desk",
+      "tags": [
+        "office",
+        "bedroom",
+        "study",
+        "school"
+      ],
+      "scale": 2.0,
+      "yaw_deg": 180,
+      "offset": [
+        0.714,
+        -0.0,
+        -0.368
+      ],
+      "size": [
+        1.468,
+        0.768,
+        0.784
+      ],
+      "footprint": 0.734,
+      "height": 0.768,
+      "surface_top": 0.56,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": false
+    },
+    {
+      "id": "kitchen_bar",
+      "path": "res://assets/models/cc0/furniture/kitchenBar.glb",
+      "category": "kitchen",
+      "anchor": "floor",
+      "desc": "kitchen island bar counter",
+      "tags": [
+        "kitchen",
+        "diner",
+        "bar"
+      ],
+      "scale": 2.0,
+      "yaw_deg": 180,
+      "offset": [
+        0.43,
+        -0.0,
+        -0.21
+      ],
+      "size": [
+        0.86,
+        0.84,
+        0.42
+      ],
+      "footprint": 0.43,
+      "height": 0.84,
+      "surface_top": 0.84,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": false
+    },
+    {
+      "id": "kitchen_counter",
+      "path": "res://assets/models/cc0/furniture/kitchenCabinet.glb",
+      "category": "kitchen",
+      "anchor": "floor",
+      "desc": "kitchen base counter cabinet",
+      "tags": [
+        "kitchen",
+        "diner"
+      ],
+      "scale": 2.0,
+      "yaw_deg": 180,
+      "offset": [
+        0.43,
+        -0.0,
+        -0.45
+      ],
+      "size": [
+        0.86,
+        0.9,
+        0.9
+      ],
+      "footprint": 0.45,
+      "height": 0.9,
+      "surface_top": 0.88,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": false
+    },
+    {
+      "id": "wall_cabinet",
+      "path": "res://assets/models/cc0/furniture/kitchenCabinetUpper.glb",
+      "category": "wall_prop",
+      "anchor": "wall",
+      "desc": "mounted upper kitchen cabinet",
+      "tags": [
+        "kitchen"
+      ],
+      "scale": 2.0,
+      "yaw_deg": 180,
+      "offset": [
+        0.43,
+        -0.39,
+        -0.4
+      ],
+      "size": [
+        0.86,
+        0.78,
+        0.44
+      ],
+      "footprint": 0.43,
+      "height": 0.78,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": false
+    },
+    {
+      "id": "coffee_maker",
+      "path": "res://assets/models/cc0/furniture/kitchenCoffeeMachine.glb",
+      "category": "kitchen",
+      "anchor": "surface",
+      "desc": "drip coffee maker",
+      "tags": [
+        "kitchen",
+        "diner",
+        "office",
+        "breakroom"
+      ],
+      "scale": 1.5,
+      "yaw_deg": 180,
+      "offset": [
+        0.143,
+        -0.0,
+        -0.18
+      ],
+      "size": [
+        0.285,
+        0.265,
+        0.36
+      ],
+      "footprint": 0.18,
+      "height": 0.265,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": false
+    },
+    {
+      "id": "fridge",
+      "path": "res://assets/models/cc0/furniture/kitchenFridge.glb",
+      "category": "kitchen",
+      "anchor": "floor",
+      "desc": "vintage refrigerator",
+      "tags": [
+        "kitchen",
+        "apartment",
+        "motel"
+      ],
+      "scale": 2.0,
+      "yaw_deg": 180,
+      "offset": [
+        0.43,
+        -0.0,
+        -0.272
+      ],
+      "size": [
+        0.86,
+        1.84,
+        0.584
+      ],
+      "footprint": 0.43,
+      "height": 1.84,
+      "surface_top": -1.0,
+      "alpha_mode": "blend_glass",
+      "emissive": "none",
+      "textured": false
+    },
+    {
+      "id": "fridge_large",
+      "path": "res://assets/models/cc0/furniture/kitchenFridgeLarge.glb",
+      "category": "kitchen",
+      "anchor": "floor",
+      "desc": "double-door refrigerator",
+      "tags": [
+        "kitchen",
+        "home",
+        "diner"
+      ],
+      "scale": 2.0,
+      "yaw_deg": 180,
+      "offset": [
+        0.52,
+        -0.0,
+        -0.278
+      ],
+      "size": [
+        1.04,
+        1.84,
+        0.812
+      ],
+      "footprint": 0.52,
+      "height": 1.84,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": false
+    },
+    {
+      "id": "microwave",
+      "path": "res://assets/models/cc0/furniture/kitchenMicrowave.glb",
+      "category": "kitchen",
+      "anchor": "surface",
+      "desc": "countertop microwave oven",
+      "tags": [
+        "kitchen",
+        "motel",
+        "breakroom"
+      ],
+      "scale": 1.55,
+      "yaw_deg": 180,
+      "offset": [
+        0.225,
+        -0.0,
+        -0.163
+      ],
+      "size": [
+        0.449,
+        0.279,
+        0.357
+      ],
+      "footprint": 0.225,
+      "height": 0.279,
+      "surface_top": -1.0,
+      "alpha_mode": "blend_glass",
+      "emissive": "none",
+      "textured": false
+    },
+    {
+      "id": "kitchen_sink",
+      "path": "res://assets/models/cc0/furniture/kitchenSink.glb",
+      "category": "kitchen",
+      "anchor": "floor",
+      "desc": "kitchen sink counter",
+      "tags": [
+        "kitchen",
+        "apartment"
+      ],
+      "scale": 2.0,
+      "yaw_deg": 180,
+      "offset": [
+        0.43,
+        -0.0,
+        -0.45
+      ],
+      "size": [
+        0.86,
+        0.98,
+        0.9
+      ],
+      "footprint": 0.45,
+      "height": 0.98,
+      "surface_top": 0.96,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": false
+    },
+    {
+      "id": "kitchen_stove",
+      "path": "res://assets/models/cc0/furniture/kitchenStove.glb",
+      "category": "kitchen",
+      "anchor": "floor",
+      "desc": "four-burner kitchen stove",
+      "tags": [
+        "kitchen",
+        "home",
+        "diner"
+      ],
+      "scale": 2.0,
+      "yaw_deg": 180,
+      "offset": [
+        0.43,
+        -0.0,
+        -0.45
+      ],
+      "size": [
+        0.86,
+        0.9,
+        0.9
+      ],
+      "footprint": 0.45,
+      "height": 0.9,
+      "surface_top": 0.88,
+      "alpha_mode": "blend_glass",
+      "emissive": "none",
+      "textured": false
+    },
+    {
+      "id": "stone_altar",
+      "path": "res://assets/models/cc0/graveyard/altar-stone.glb",
+      "category": "graveyard",
+      "anchor": "floor",
+      "desc": "carved stone altar",
+      "tags": [
+        "church",
+        "cathedral",
+        "crypt",
+        "ritual"
+      ],
+      "scale": 1.65,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        1.716,
+        0.805,
+        1.079
+      ],
+      "footprint": 0.858,
+      "height": 0.805,
+      "surface_top": 0.792,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "wooden_altar",
+      "path": "res://assets/models/cc0/graveyard/altar-wood.glb",
+      "category": "graveyard",
+      "anchor": "floor",
+      "desc": "ornate wooden altar",
+      "tags": [
+        "church",
+        "chapel"
+      ],
+      "scale": 1.65,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        1.726,
+        0.888,
+        1.086
+      ],
+      "footprint": 0.863,
+      "height": 0.888,
+      "surface_top": 0.726,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "broken_pew",
+      "path": "res://assets/models/cc0/graveyard/bench-damaged.glb",
+      "category": "seating",
+      "anchor": "floor",
+      "desc": "splintered old bench",
+      "tags": [
+        "ruins",
+        "graveyard",
+        "church"
+      ],
+      "scale": 1.85,
+      "yaw_deg": 180,
+      "offset": [
+        -0.044,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        1.68,
+        0.958,
+        0.844
+      ],
+      "footprint": 0.84,
+      "height": 0.958,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "wooden_pew",
+      "path": "res://assets/models/cc0/graveyard/bench.glb",
+      "category": "seating",
+      "anchor": "floor",
+      "desc": "carved chapel pew bench",
+      "tags": [
+        "church",
+        "cathedral",
+        "graveyard",
+        "park"
+      ],
+      "scale": 1.85,
+      "yaw_deg": 180,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        1.495,
+        0.973,
+        0.844
+      ],
+      "footprint": 0.747,
+      "height": 0.973,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "candle_cluster",
+      "path": "res://assets/models/cc0/graveyard/candle-multiple.glb",
+      "category": "lighting",
+      "anchor": "surface",
+      "desc": "cluster of lit wax candles",
+      "tags": [
+        "church",
+        "altar",
+        "graveyard",
+        "seance"
+      ],
+      "scale": 1.25,
+      "yaw_deg": 0,
+      "offset": [
+        -0.003,
+        -0.0,
+        -0.003
+      ],
+      "size": [
+        0.319,
+        0.25,
+        0.334
+      ],
+      "footprint": 0.167,
+      "height": 0.25,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "preserve",
+      "textured": true,
+      "light": {
+        "color": "#ffa448",
+        "energy": 1.2,
+        "range": 6.5,
+        "pos": [
+          0.0,
+          0.28,
+          0.0
+        ]
+      }
+    },
+    {
+      "id": "candle",
+      "path": "res://assets/models/cc0/graveyard/candle.glb",
+      "category": "lighting",
+      "anchor": "surface",
+      "desc": "dripping wax pillar candle",
+      "tags": [
+        "church",
+        "altar",
+        "bedroom",
+        "ritual"
+      ],
+      "scale": 1.15,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        0.156,
+        0.23,
+        0.156
+      ],
+      "footprint": 0.08,
+      "height": 0.23,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "preserve",
+      "textured": true,
+      "light": {
+        "color": "#ff9e42",
+        "energy": 0.9,
+        "range": 5.5,
+        "pos": [
+          0.0,
+          0.24,
+          0.0
+        ]
+      }
+    },
+    {
+      "id": "coffin",
+      "path": "res://assets/models/cc0/graveyard/coffin-old.glb",
+      "category": "graveyard",
+      "anchor": "floor",
+      "desc": "weathered wooden coffin",
+      "tags": [
+        "graveyard",
+        "crypt",
+        "funeral"
+      ],
+      "scale": 2.2,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        1.263,
+        0.44,
+        1.844
+      ],
+      "footprint": 0.922,
+      "height": 0.44,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "stone_column",
+      "path": "res://assets/models/cc0/graveyard/column-large.glb",
+      "category": "graveyard",
+      "anchor": "floor",
+      "desc": "fluted stone column",
+      "tags": [
+        "cathedral",
+        "graveyard",
+        "ruins"
+      ],
+      "scale": 2.3,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        0.897,
+        2.599,
+        0.897
+      ],
+      "footprint": 0.448,
+      "height": 2.599,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "cross_monument",
+      "path": "res://assets/models/cc0/graveyard/cross-column.glb",
+      "category": "graveyard",
+      "anchor": "floor",
+      "desc": "tall stone cross monument",
+      "tags": [
+        "graveyard",
+        "church",
+        "courtyard"
+      ],
+      "scale": 1.8,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        0.81,
+        2.605,
+        0.81
+      ],
+      "footprint": 0.405,
+      "height": 2.605,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "grave_cross",
+      "path": "res://assets/models/cc0/graveyard/cross.glb",
+      "category": "graveyard",
+      "anchor": "floor",
+      "desc": "weathered stone cross",
+      "tags": [
+        "graveyard",
+        "hill",
+        "memorial"
+      ],
+      "scale": 1.6,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        1.072,
+        1.68,
+        0.4
+      ],
+      "footprint": 0.536,
+      "height": 1.68,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "mausoleum",
+      "path": "res://assets/models/cc0/graveyard/crypt-large.glb",
+      "category": "graveyard",
+      "anchor": "floor",
+      "desc": "stone family mausoleum",
+      "tags": [
+        "graveyard",
+        "cemetery"
+      ],
+      "scale": 2.1,
+      "yaw_deg": 180,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        3.885,
+        2.1,
+        5.04
+      ],
+      "footprint": 2.52,
+      "height": 2.1,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "crypt",
+      "path": "res://assets/models/cc0/graveyard/crypt.glb",
+      "category": "graveyard",
+      "anchor": "floor",
+      "desc": "low stone burial crypt",
+      "tags": [
+        "graveyard",
+        "church"
+      ],
+      "scale": 2.0,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        1.44,
+        1.464,
+        2.232
+      ],
+      "footprint": 1.116,
+      "height": 1.464,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "stone_rubble",
+      "path": "res://assets/models/cc0/graveyard/debris.glb",
+      "category": "graveyard",
+      "anchor": "floor",
+      "desc": "crumbled stone rubble pile",
+      "tags": [
+        "ruins",
+        "graveyard",
+        "alley"
+      ],
+      "scale": 1.8,
+      "yaw_deg": 0,
+      "offset": [
+        0.036,
+        -0.0,
+        0.067
+      ],
+      "size": [
+        0.965,
+        0.288,
+        0.986
+      ],
+      "footprint": 0.493,
+      "height": 0.288,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "gravestone_broken",
+      "path": "res://assets/models/cc0/graveyard/gravestone-broken.glb",
+      "category": "graveyard",
+      "anchor": "floor",
+      "desc": "chipped broken headstone",
+      "tags": [
+        "graveyard",
+        "ruins"
+      ],
+      "scale": 1.9,
+      "yaw_deg": 0,
+      "offset": [
+        -0.056,
+        -0.0,
+        -0.135
+      ],
+      "size": [
+        0.967,
+        0.648,
+        0.745
+      ],
+      "footprint": 0.484,
+      "height": 0.648,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "gravestone_cross",
+      "path": "res://assets/models/cc0/graveyard/gravestone-cross.glb",
+      "category": "graveyard",
+      "anchor": "floor",
+      "desc": "crucifix headstone",
+      "tags": [
+        "graveyard",
+        "cemetery"
+      ],
+      "scale": 1.7,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        0.765,
+        1.556,
+        0.561
+      ],
+      "footprint": 0.383,
+      "height": 1.556,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "gravestone_ornate",
+      "path": "res://assets/models/cc0/graveyard/gravestone-decorative.glb",
+      "category": "graveyard",
+      "anchor": "floor",
+      "desc": "carved gothic headstone",
+      "tags": [
+        "graveyard",
+        "cemetery"
+      ],
+      "scale": 1.85,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        0.944,
+        1.099,
+        0.463
+      ],
+      "footprint": 0.472,
+      "height": 1.099,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "gravestone",
+      "path": "res://assets/models/cc0/graveyard/gravestone-round.glb",
+      "category": "graveyard",
+      "anchor": "floor",
+      "desc": "rounded stone headstone",
+      "tags": [
+        "graveyard",
+        "cemetery"
+      ],
+      "scale": 1.85,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        0.833,
+        1.064,
+        0.463
+      ],
+      "footprint": 0.416,
+      "height": 1.064,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "iron_fence",
+      "path": "res://assets/models/cc0/graveyard/iron-fence.glb",
+      "category": "graveyard",
+      "anchor": "floor",
+      "desc": "wrought-iron fence section",
+      "tags": [
+        "graveyard",
+        "park",
+        "mansion",
+        "street"
+      ],
+      "scale": 2.0,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        0.65
+      ],
+      "size": [
+        2.0,
+        1.758,
+        0.22
+      ],
+      "footprint": 1.0,
+      "height": 1.758,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "candle_lantern",
+      "path": "res://assets/models/cc0/graveyard/lantern-candle.glb",
+      "category": "lighting",
+      "anchor": "surface",
+      "desc": "iron candle lantern",
+      "tags": [
+        "graveyard",
+        "porch",
+        "cabin",
+        "path"
+      ],
+      "scale": 1.1,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        0.264,
+        0.427,
+        0.264
+      ],
+      "footprint": 0.132,
+      "height": 0.427,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "preserve",
+      "textured": true,
+      "light": {
+        "color": "#ffb054",
+        "energy": 1.1,
+        "range": 7.0,
+        "pos": [
+          0.0,
+          0.22,
+          0.0
+        ]
+      }
+    },
+    {
+      "id": "oil_lantern",
+      "path": "res://assets/models/cc0/graveyard/lantern-glass.glb",
+      "category": "lighting",
+      "anchor": "surface",
+      "desc": "warm glass storm lantern",
+      "tags": [
+        "cabin",
+        "camp",
+        "dock",
+        "mine"
+      ],
+      "scale": 1.1,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        0.264,
+        0.427,
+        0.264
+      ],
+      "footprint": 0.132,
+      "height": 0.427,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "preserve",
+      "textured": true,
+      "light": {
+        "color": "#ffbc68",
+        "energy": 1.15,
+        "range": 7.5,
+        "pos": [
+          0.0,
+          0.22,
+          0.0
+        ]
+      }
+    },
+    {
+      "id": "dead_pine",
+      "path": "res://assets/models/cc0/graveyard/pine-crooked.glb",
+      "category": "nature",
+      "anchor": "floor",
+      "desc": "gnarled crooked pine tree",
+      "tags": [
+        "graveyard",
+        "swamp",
+        "forest",
+        "horror"
+      ],
+      "scale": 2.2,
+      "yaw_deg": 0,
+      "offset": [
+        -0.04,
+        0.19,
+        -0.0
+      ],
+      "size": [
+        2.592,
+        4.638,
+        2.935
+      ],
+      "footprint": 1.467,
+      "height": 4.638,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "gothic_pine",
+      "path": "res://assets/models/cc0/graveyard/pine.glb",
+      "category": "nature",
+      "anchor": "floor",
+      "desc": "tall dark evergreen tree",
+      "tags": [
+        "graveyard",
+        "forest",
+        "mountain"
+      ],
+      "scale": 2.2,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        0.19,
+        -0.0
+      ],
+      "size": [
+        2.592,
+        5.064,
+        2.935
+      ],
+      "footprint": 1.467,
+      "height": 5.064,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "low_stone_wall",
+      "path": "res://assets/models/cc0/graveyard/stone-wall.glb",
+      "category": "graveyard",
+      "anchor": "floor",
+      "desc": "low stone boundary wall",
+      "tags": [
+        "graveyard",
+        "courtyard",
+        "garden",
+        "ruins"
+      ],
+      "scale": 2.0,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        0.8
+      ],
+      "size": [
+        2.0,
+        1.45,
+        0.4
+      ],
+      "footprint": 1.0,
+      "height": 1.45,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "brick_building",
+      "path": "res://assets/models/cc0/m3_psx/BrickBuilding.glb",
+      "category": "door_structure",
+      "anchor": "floor",
+      "desc": "brick city apartment facade",
+      "tags": [
+        "city",
+        "street",
+        "alley"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        0.167
+      ],
+      "size": [
+        8.0,
+        7.996,
+        0.333
+      ],
+      "footprint": 4.0,
+      "height": 7.996,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "industrial_building",
+      "path": "res://assets/models/cc0/m3_psx/IndustrialBuilding.glb",
+      "category": "door_structure",
+      "anchor": "floor",
+      "desc": "industrial warehouse facade",
+      "tags": [
+        "street",
+        "alley",
+        "warehouse",
+        "station"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        0.035
+      ],
+      "size": [
+        8.0,
+        8.0,
+        0.071
+      ],
+      "footprint": 4.0,
+      "height": 8.0,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "abandoned_house",
+      "path": "res://assets/models/cc0/m3_psx/casa_abandonada_2.glb",
+      "category": "door_structure",
+      "anchor": "floor",
+      "desc": "abandoned two-story house",
+      "tags": [
+        "rural",
+        "forest",
+        "neighborhood",
+        "horror"
+      ],
+      "scale": 0.85,
+      "yaw_deg": 0,
+      "offset": [
+        -0.555,
+        3.457,
+        1.706
+      ],
+      "size": [
+        6.109,
+        7.597,
+        10.653
+      ],
+      "footprint": 5.327,
+      "height": 7.597,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "forklift",
+      "path": "res://assets/models/cc0/m3_psx/forklift.glb",
+      "category": "industrial",
+      "anchor": "floor",
+      "desc": "industrial yellow forklift",
+      "tags": [
+        "warehouse",
+        "dock",
+        "factory"
+      ],
+      "scale": 0.9,
+      "yaw_deg": 0,
+      "offset": [
+        -0.423,
+        -0.014,
+        -0.561
+      ],
+      "size": [
+        0.867,
+        2.164,
+        3.592
+      ],
+      "footprint": 1.796,
+      "height": 2.164,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "strip",
+      "textured": false
+    },
+    {
+      "id": "pine_tree",
+      "path": "res://assets/models/cc0/m3_psx/pine_tree.glb",
+      "category": "nature",
+      "anchor": "floor",
+      "desc": "gritty PSX pine tree",
+      "tags": [
+        "forest",
+        "woods",
+        "cabin",
+        "road"
+      ],
+      "scale": 1.05,
+      "yaw_deg": 0,
+      "offset": [
+        -0.082,
+        -0.03,
+        -0.0
+      ],
+      "size": [
+        2.975,
+        5.23,
+        2.976
+      ],
+      "footprint": 1.488,
+      "height": 5.23,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "snow_pine",
+      "path": "res://assets/models/cc0/m3_psx/pine_tree_snow.glb",
+      "category": "nature",
+      "anchor": "floor",
+      "desc": "snow-dusted evergreen pine",
+      "tags": [
+        "snow",
+        "winter",
+        "orchard",
+        "mountain",
+        "forest"
+      ],
+      "scale": 1.05,
+      "yaw_deg": 0,
+      "offset": [
+        -0.25,
+        -0.05,
+        -0.0
+      ],
+      "size": [
+        2.975,
+        5.21,
+        2.976
+      ],
+      "footprint": 1.488,
+      "height": 5.21,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "boulder",
+      "path": "res://assets/models/cc0/m3_psx/rock.glb",
+      "category": "nature",
+      "anchor": "floor",
+      "desc": "jagged dark rock boulder",
+      "tags": [
+        "forest",
+        "shore",
+        "ruins",
+        "desert"
+      ],
+      "scale": 0.9,
+      "yaw_deg": 0,
+      "offset": [
+        -0.332,
+        0.541,
+        0.059
+      ],
+      "size": [
+        2.247,
+        1.368,
+        1.545
+      ],
+      "footprint": 1.124,
+      "height": 1.368,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "mossy_rock",
+      "path": "res://assets/models/cc0/m3_psx/rock_grassy.glb",
+      "category": "nature",
+      "anchor": "floor",
+      "desc": "moss-covered boulder",
+      "tags": [
+        "forest",
+        "meadow",
+        "graveyard"
+      ],
+      "scale": 0.9,
+      "yaw_deg": 0,
+      "offset": [
+        -0.332,
+        0.541,
+        0.059
+      ],
+      "size": [
+        2.247,
+        1.368,
+        1.545
+      ],
+      "footprint": 1.124,
+      "height": 1.368,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "rock_small",
+      "path": "res://assets/models/cc0/m3_psx/small_rock.glb",
+      "category": "nature",
+      "anchor": "floor",
+      "desc": "small weathered stone",
+      "tags": [
+        "forest",
+        "shore",
+        "graveyard",
+        "path"
+      ],
+      "scale": 1.1,
+      "yaw_deg": 0,
+      "offset": [
+        0.003,
+        0.138,
+        -0.016
+      ],
+      "size": [
+        0.471,
+        0.44,
+        0.538
+      ],
+      "footprint": 0.269,
+      "height": 0.44,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "wooden_armchair",
+      "path": "res://assets/models/cc0/m3_psx/uncomfortable_chair.glb",
+      "category": "seating",
+      "anchor": "floor",
+      "desc": "aged wooden chair",
+      "tags": [
+        "attic",
+        "basement",
+        "cabin",
+        "study"
+      ],
+      "scale": 0.2,
+      "yaw_deg": 90,
+      "offset": [
+        0.014,
+        -0.005,
+        0.068
+      ],
+      "size": [
+        0.598,
+        1.031,
+        0.536
+      ],
+      "footprint": 0.299,
+      "height": 1.031,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "air_hockey",
+      "path": "res://assets/models/cc0/mini_arcade/air-hockey.glb",
+      "category": "arcade",
+      "anchor": "floor",
+      "desc": "air hockey table",
+      "tags": [
+        "arcade",
+        "game_room",
+        "basement"
+      ],
+      "scale": 1.7,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        1.7,
+        0.85,
+        1.19
+      ],
+      "footprint": 0.85,
+      "height": 0.85,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "arcade_cabinet",
+      "path": "res://assets/models/cc0/mini_arcade/arcade-machine.glb",
+      "category": "arcade",
+      "anchor": "floor",
+      "desc": "glowing CRT arcade cabinet",
+      "tags": [
+        "arcade",
+        "mall",
+        "diner",
+        "retro"
+      ],
+      "scale": 2.35,
+      "yaw_deg": 180,
+      "offset": [
+        -0.0,
+        -0.0,
+        0.059
+      ],
+      "size": [
+        0.94,
+        1.704,
+        1.264
+      ],
+      "footprint": 0.632,
+      "height": 1.704,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "preserve",
+      "textured": true,
+      "light": {
+        "color": "#74d8ff",
+        "energy": 0.75,
+        "range": 4.0,
+        "pos": [
+          0.0,
+          1.35,
+          -0.45
+        ]
+      }
+    },
+    {
+      "id": "cash_register",
+      "path": "res://assets/models/cc0/mini_arcade/cash-register.glb",
+      "category": "electronics",
+      "anchor": "surface",
+      "desc": "store cash register",
+      "tags": [
+        "diner",
+        "shop",
+        "counter",
+        "store"
+      ],
+      "scale": 0.55,
+      "yaw_deg": 180,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        0.495,
+        0.3,
+        0.275
+      ],
+      "footprint": 0.248,
+      "height": 0.3,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "claw_machine",
+      "path": "res://assets/models/cc0/mini_arcade/claw-machine.glb",
+      "category": "arcade",
+      "anchor": "floor",
+      "desc": "glass prize claw machine",
+      "tags": [
+        "arcade",
+        "mall",
+        "lobby"
+      ],
+      "scale": 1.9,
+      "yaw_deg": 180,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        1.239,
+        1.805,
+        1.319
+      ],
+      "footprint": 0.659,
+      "height": 1.805,
+      "surface_top": -1.0,
+      "alpha_mode": "blend_glass",
+      "emissive": "preserve",
+      "textured": true,
+      "light": {
+        "color": "#ffc6e8",
+        "energy": 0.75,
+        "range": 4.0,
+        "pos": [
+          0.0,
+          1.2,
+          -0.45
+        ]
+      }
+    },
+    {
+      "id": "pinball_machine",
+      "path": "res://assets/models/cc0/mini_arcade/pinball.glb",
+      "category": "arcade",
+      "anchor": "floor",
+      "desc": "vintage pinball table",
+      "tags": [
+        "arcade",
+        "bar",
+        "basement",
+        "retro"
+      ],
+      "scale": 1.65,
+      "yaw_deg": 180,
+      "offset": [
+        -0.0,
+        -0.0,
+        0.082
+      ],
+      "size": [
+        0.825,
+        1.224,
+        1.238
+      ],
+      "footprint": 0.619,
+      "height": 1.224,
+      "surface_top": -1.0,
+      "alpha_mode": "blend_glass",
+      "emissive": "preserve",
+      "textured": true,
+      "light": {
+        "color": "#ffe080",
+        "energy": 0.7,
+        "range": 3.8,
+        "pos": [
+          0.0,
+          1.05,
+          -0.45
+        ]
+      }
+    },
+    {
+      "id": "ticket_kiosk",
+      "path": "res://assets/models/cc0/mini_arcade/ticket-machine.glb",
+      "category": "arcade",
+      "anchor": "floor",
+      "desc": "ticket dispenser kiosk",
+      "tags": [
+        "station",
+        "subway",
+        "arcade",
+        "lobby"
+      ],
+      "scale": 1.85,
+      "yaw_deg": 180,
+      "offset": [
+        -0.0,
+        -0.0,
+        0.065
+      ],
+      "size": [
+        0.74,
+        1.711,
+        0.733
+      ],
+      "footprint": 0.37,
+      "height": 1.711,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "cactus",
+      "path": "res://assets/models/cc0/nature/cactus_tall.glb",
+      "category": "nature",
+      "anchor": "floor",
+      "desc": "tall saguaro cactus",
+      "tags": [
+        "desert",
+        "road",
+        "canyon"
+      ],
+      "scale": 2.4,
+      "yaw_deg": 0,
+      "offset": [
+        0.002,
+        0.12,
+        -0.09
+      ],
+      "size": [
+        0.95,
+        1.8,
+        0.814
+      ],
+      "footprint": 0.475,
+      "height": 1.8,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": false
+    },
+    {
+      "id": "fire_ring",
+      "path": "res://assets/models/cc0/nature/campfire_stones.glb",
+      "category": "nature",
+      "anchor": "floor",
+      "desc": "stone firepit ring",
+      "tags": [
+        "camp",
+        "forest",
+        "shore"
+      ],
+      "scale": 1.75,
+      "yaw_deg": 0,
+      "offset": [
+        -0.036,
+        0.088,
+        -0.0
+      ],
+      "size": [
+        0.947,
+        0.137,
+        0.903
+      ],
+      "footprint": 0.473,
+      "height": 0.137,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": false
+    },
+    {
+      "id": "canoe",
+      "path": "res://assets/models/cc0/nature/canoe.glb",
+      "category": "vehicle",
+      "anchor": "floor",
+      "desc": "wooden river canoe",
+      "tags": [
+        "lake",
+        "shore",
+        "camp",
+        "dock"
+      ],
+      "scale": 2.7,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        0.135,
+        -0.0
+      ],
+      "size": [
+        0.81,
+        0.494,
+        3.105
+      ],
+      "footprint": 1.552,
+      "height": 0.494,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": false
+    },
+    {
+      "id": "wood_fence",
+      "path": "res://assets/models/cc0/nature/fence_planks.glb",
+      "category": "nature",
+      "anchor": "floor",
+      "desc": "rustic plank fence",
+      "tags": [
+        "farm",
+        "orchard",
+        "yard",
+        "cabin"
+      ],
+      "scale": 2.0,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        0.1,
+        0.956
+      ],
+      "size": [
+        2.0,
+        0.69,
+        0.192
+      ],
+      "footprint": 1.0,
+      "height": 0.69,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": false
+    },
+    {
+      "id": "flat_boulder",
+      "path": "res://assets/models/cc0/nature/rock_largeA.glb",
+      "category": "nature",
+      "anchor": "floor",
+      "desc": "wide mossy boulder",
+      "tags": [
+        "shore",
+        "forest",
+        "mountain"
+      ],
+      "scale": 2.2,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        0.11,
+        -0.0
+      ],
+      "size": [
+        1.725,
+        0.572,
+        2.235
+      ],
+      "footprint": 1.118,
+      "height": 0.572,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": false
+    },
+    {
+      "id": "oak_tree",
+      "path": "res://assets/models/cc0/nature/tree_oak.glb",
+      "category": "nature",
+      "anchor": "floor",
+      "desc": "full green oak tree",
+      "tags": [
+        "forest",
+        "park",
+        "orchard",
+        "yard"
+      ],
+      "scale": 3.8,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        0.19,
+        -0.0
+      ],
+      "size": [
+        2.432,
+        4.659,
+        2.812
+      ],
+      "footprint": 1.406,
+      "height": 4.659,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": false
+    },
+    {
+      "id": "dark_oak",
+      "path": "res://assets/models/cc0/nature/tree_oak_dark.glb",
+      "category": "nature",
+      "anchor": "floor",
+      "desc": "deep green oak tree",
+      "tags": [
+        "forest",
+        "night",
+        "woods"
+      ],
+      "scale": 3.8,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        0.19,
+        -0.0
+      ],
+      "size": [
+        2.432,
+        4.659,
+        2.812
+      ],
+      "footprint": 1.406,
+      "height": 4.659,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": false
+    },
+    {
+      "id": "autumn_tree",
+      "path": "res://assets/models/cc0/nature/tree_oak_fall.glb",
+      "category": "nature",
+      "anchor": "floor",
+      "desc": "warm autumn-leaf tree",
+      "tags": [
+        "orchard",
+        "autumn",
+        "park",
+        "forest"
+      ],
+      "scale": 3.8,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        0.19,
+        -0.0
+      ],
+      "size": [
+        2.432,
+        4.659,
+        2.812
+      ],
+      "footprint": 1.406,
+      "height": 4.659,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": false
+    },
+    {
+      "id": "palm_tree",
+      "path": "res://assets/models/cc0/nature/tree_palm.glb",
+      "category": "nature",
+      "anchor": "floor",
+      "desc": "curved coastal palm tree",
+      "tags": [
+        "beach",
+        "shore",
+        "tropical"
+      ],
+      "scale": 3.5,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        0.175,
+        -0.0
+      ],
+      "size": [
+        3.276,
+        5.303,
+        3.542
+      ],
+      "footprint": 1.771,
+      "height": 5.303,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": false
+    },
+    {
+      "id": "tall_palm",
+      "path": "res://assets/models/cc0/nature/tree_palmDetailedTall.glb",
+      "category": "nature",
+      "anchor": "floor",
+      "desc": "tall detailed palm tree",
+      "tags": [
+        "beach",
+        "shore",
+        "island"
+      ],
+      "scale": 3.6,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        0.18,
+        -0.009
+      ],
+      "size": [
+        5.263,
+        5.123,
+        5.267
+      ],
+      "footprint": 2.633,
+      "height": 5.123,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": false
+    },
+    {
+      "id": "pine_default",
+      "path": "res://assets/models/cc0/nature/tree_pineDefaultA.glb",
+      "category": "nature",
+      "anchor": "floor",
+      "desc": "conical forest pine tree",
+      "tags": [
+        "forest",
+        "mountain",
+        "camp"
+      ],
+      "scale": 3.6,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        0.18,
+        -0.0
+      ],
+      "size": [
+        1.915,
+        5.566,
+        1.915
+      ],
+      "footprint": 0.958,
+      "height": 5.566,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": false
+    },
+    {
+      "id": "shop_awning",
+      "path": "res://assets/models/cc0/retro_urban/detail-awning-wide.glb",
+      "category": "door_structure",
+      "anchor": "wall",
+      "desc": "striped storefront awning",
+      "tags": [
+        "street",
+        "diner",
+        "shop"
+      ],
+      "scale": 2.4,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.337,
+        -0.34
+      ],
+      "size": [
+        2.4,
+        0.674,
+        0.72
+      ],
+      "footprint": 1.2,
+      "height": 0.674,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "concrete_barrier",
+      "path": "res://assets/models/cc0/retro_urban/detail-barrier-strong-type-a.glb",
+      "category": "industrial",
+      "anchor": "floor",
+      "desc": "road safety barrier",
+      "tags": [
+        "street",
+        "road",
+        "tunnel",
+        "construction"
+      ],
+      "scale": 2.2,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        1.461,
+        0.73,
+        0.546
+      ],
+      "footprint": 0.73,
+      "height": 0.73,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "saferoad_sign",
+      "path": "res://assets/models/cc0/retro_urban/detail-barrier-type-a.glb",
+      "category": "industrial",
+      "anchor": "floor",
+      "desc": "striped sawhorse barricade",
+      "tags": [
+        "street",
+        "road",
+        "alley"
+      ],
+      "scale": 2.2,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        0.955,
+        0.88,
+        0.295
+      ],
+      "footprint": 0.477,
+      "height": 0.88,
+      "surface_top": -1.0,
+      "alpha_mode": "cutout",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "park_bench",
+      "path": "res://assets/models/cc0/retro_urban/detail-bench.glb",
+      "category": "seating",
+      "anchor": "floor",
+      "desc": "slatted wooden park bench",
+      "tags": [
+        "park",
+        "station",
+        "street",
+        "courtyard"
+      ],
+      "scale": 2.2,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        1.329,
+        0.9,
+        0.708
+      ],
+      "footprint": 0.664,
+      "height": 0.9,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "overhead_wires",
+      "path": "res://assets/models/cc0/retro_urban/detail-cables-type-a.glb",
+      "category": "door_structure",
+      "anchor": "ceiling",
+      "desc": "hanging power cables",
+      "tags": [
+        "street",
+        "alley",
+        "station"
+      ],
+      "scale": 3.0,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.429,
+        -0.0
+      ],
+      "size": [
+        3.0,
+        0.429,
+        0.0
+      ],
+      "footprint": 1.5,
+      "height": 0.429,
+      "surface_top": -1.0,
+      "alpha_mode": "cutout",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "dumpster_closed",
+      "path": "res://assets/models/cc0/retro_urban/detail-dumpster-closed.glb",
+      "category": "industrial",
+      "anchor": "floor",
+      "desc": "heavy metal alleyway dumpster",
+      "tags": [
+        "alley",
+        "street",
+        "backlot"
+      ],
+      "scale": 2.1,
+      "yaw_deg": 180,
+      "offset": [
+        0.0,
+        -0.0,
+        -0.057
+      ],
+      "size": [
+        1.26,
+        1.145,
+        0.953
+      ],
+      "footprint": 0.63,
+      "height": 1.145,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "dumpster_open",
+      "path": "res://assets/models/cc0/retro_urban/detail-dumpster-open.glb",
+      "category": "industrial",
+      "anchor": "floor",
+      "desc": "open trash dumpster",
+      "tags": [
+        "alley",
+        "street",
+        "abandoned"
+      ],
+      "scale": 2.1,
+      "yaw_deg": 180,
+      "offset": [
+        -0.048,
+        -0.0,
+        -0.04
+      ],
+      "size": [
+        1.26,
+        1.155,
+        1.016
+      ],
+      "footprint": 0.63,
+      "height": 1.155,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "street_lamp_double",
+      "path": "res://assets/models/cc0/retro_urban/detail-light-double.glb",
+      "category": "lighting",
+      "anchor": "floor",
+      "desc": "tall double-arm streetlamp",
+      "tags": [
+        "street",
+        "park",
+        "plaza",
+        "station"
+      ],
+      "scale": 3.8,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        0.327,
+        3.648,
+        1.68
+      ],
+      "footprint": 0.84,
+      "height": 3.648,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "preserve",
+      "textured": true,
+      "light": {
+        "color": "#ffd28c",
+        "energy": 2.5,
+        "range": 14.0,
+        "pos": [
+          0.0,
+          3.4,
+          0.0
+        ]
+      }
+    },
+    {
+      "id": "street_lamp",
+      "path": "res://assets/models/cc0/retro_urban/detail-light-single.glb",
+      "category": "lighting",
+      "anchor": "floor",
+      "desc": "tall iron streetlamp",
+      "tags": [
+        "street",
+        "alley",
+        "graveyard",
+        "park"
+      ],
+      "scale": 3.8,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        0.338
+      ],
+      "size": [
+        0.327,
+        3.648,
+        1.003
+      ],
+      "footprint": 0.502,
+      "height": 3.648,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "preserve",
+      "textured": true,
+      "light": {
+        "color": "#ffd28c",
+        "energy": 2.3,
+        "range": 13.0,
+        "pos": [
+          0.0,
+          3.4,
+          -0.35
+        ]
+      }
+    },
+    {
+      "id": "traffic_light",
+      "path": "res://assets/models/cc0/retro_urban/detail-light-traffic.glb",
+      "category": "lighting",
+      "anchor": "floor",
+      "desc": "urban traffic signal pole",
+      "tags": [
+        "street",
+        "intersection",
+        "city"
+      ],
+      "scale": 3.5,
+      "yaw_deg": 0,
+      "offset": [
+        0.123,
+        -0.0,
+        0.872
+      ],
+      "size": [
+        0.546,
+        3.64,
+        2.044
+      ],
+      "footprint": 1.022,
+      "height": 3.64,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "preserve",
+      "textured": true,
+      "light": {
+        "color": "#ff6b45",
+        "energy": 1.3,
+        "range": 8.0,
+        "pos": [
+          0.0,
+          3.2,
+          -0.4
+        ]
+      }
+    },
+    {
+      "id": "urban_tree",
+      "path": "res://assets/models/cc0/retro_urban/tree-large.glb",
+      "category": "nature",
+      "anchor": "floor",
+      "desc": "tall broad street tree",
+      "tags": [
+        "park",
+        "street",
+        "yard",
+        "garden"
+      ],
+      "scale": 2.9,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        3.77,
+        4.93,
+        3.77
+      ],
+      "footprint": 1.885,
+      "height": 4.93,
+      "surface_top": -1.0,
+      "alpha_mode": "cutout",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "park_tree",
+      "path": "res://assets/models/cc0/retro_urban/tree-park-large.glb",
+      "category": "nature",
+      "anchor": "floor",
+      "desc": "rounded park shade tree",
+      "tags": [
+        "park",
+        "courtyard",
+        "neighborhood"
+      ],
+      "scale": 2.9,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        3.016,
+        4.234,
+        3.016
+      ],
+      "footprint": 1.508,
+      "height": 4.234,
+      "surface_top": -1.0,
+      "alpha_mode": "cutout",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "urban_pine",
+      "path": "res://assets/models/cc0/retro_urban/tree-pine-large.glb",
+      "category": "nature",
+      "anchor": "floor",
+      "desc": "tall evergreen pine tree",
+      "tags": [
+        "park",
+        "woods",
+        "graveyard"
+      ],
+      "scale": 2.9,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        3.77,
+        4.93,
+        3.77
+      ],
+      "footprint": 1.885,
+      "height": 4.93,
+      "surface_top": -1.0,
+      "alpha_mode": "cutout",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "shrub",
+      "path": "res://assets/models/cc0/retro_urban/tree-shrub.glb",
+      "category": "nature",
+      "anchor": "floor",
+      "desc": "low green bush shrub",
+      "tags": [
+        "park",
+        "garden",
+        "yard"
+      ],
+      "scale": 2.2,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        1.716,
+        0.66,
+        1.716
+      ],
+      "footprint": 0.858,
+      "height": 0.66,
+      "surface_top": -1.0,
+      "alpha_mode": "cutout",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "pickup_truck",
+      "path": "res://assets/models/cc0/retro_urban/truck-flat.glb",
+      "category": "vehicle",
+      "anchor": "floor",
+      "desc": "flatbed utility truck",
+      "tags": [
+        "road",
+        "farm",
+        "garage",
+        "alley"
+      ],
+      "scale": 2.4,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        1.992,
+        2.414,
+        3.946
+      ],
+      "footprint": 1.973,
+      "height": 2.414,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "utility_truck",
+      "path": "res://assets/models/cc0/retro_urban/truck-green.glb",
+      "category": "vehicle",
+      "anchor": "floor",
+      "desc": "box truck",
+      "tags": [
+        "street",
+        "industrial",
+        "farm"
+      ],
+      "scale": 2.4,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        1.992,
+        2.414,
+        3.946
+      ],
+      "footprint": 1.973,
+      "height": 2.414,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": false
+    },
+    {
+      "id": "cargo_truck",
+      "path": "res://assets/models/cc0/retro_urban/truck-grey.glb",
+      "category": "vehicle",
+      "anchor": "floor",
+      "desc": "grey cargo truck",
+      "tags": [
+        "industrial",
+        "warehouse",
+        "alley"
+      ],
+      "scale": 2.4,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        1.992,
+        2.414,
+        3.946
+      ],
+      "footprint": 1.973,
+      "height": 2.414,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "campfire",
+      "path": "res://assets/models/cc0/survival/campfire-pit.glb",
+      "category": "lighting",
+      "anchor": "floor",
+      "desc": "smoldering wood campfire pit",
+      "tags": [
+        "camp",
+        "forest",
+        "shore",
+        "woods"
+      ],
+      "scale": 3.4,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        0.945,
+        0.371,
+        0.918
+      ],
+      "footprint": 0.473,
+      "height": 0.371,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "preserve",
+      "textured": true,
+      "light": {
+        "color": "#ff8838",
+        "energy": 2.4,
+        "range": 12.0,
+        "pos": [
+          0.0,
+          0.45,
+          0.0
+        ]
+      }
+    },
+    {
+      "id": "wooden_chest",
+      "path": "res://assets/models/cc0/survival/chest.glb",
+      "category": "bed_storage",
+      "anchor": "floor",
+      "desc": "metal-bound storage chest",
+      "tags": [
+        "attic",
+        "bedroom",
+        "cabin",
+        "shore"
+      ],
+      "scale": 2.4,
+      "yaw_deg": 180,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.014
+      ],
+      "size": [
+        0.624,
+        0.617,
+        0.653
+      ],
+      "footprint": 0.326,
+      "height": 0.617,
+      "surface_top": 0.617,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "rail_tracks",
+      "path": "res://assets/models/cc0/train/railroad-rail-straight.glb",
+      "category": "vehicle",
+      "anchor": "floor",
+      "desc": "straight steel train rails",
+      "tags": [
+        "train",
+        "station",
+        "subway"
+      ],
+      "scale": 1.6,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        1.6,
+        -3.2
+      ],
+      "size": [
+        1.12,
+        0.16,
+        6.4
+      ],
+      "footprint": 3.2,
+      "height": 0.16,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "railroad_track",
+      "path": "res://assets/models/cc0/train/railroad-straight.glb",
+      "category": "vehicle",
+      "anchor": "floor",
+      "desc": "timber railroad track bed",
+      "tags": [
+        "train",
+        "station",
+        "country"
+      ],
+      "scale": 1.6,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        1.6,
+        -3.2
+      ],
+      "size": [
+        1.6,
+        0.16,
+        6.4
+      ],
+      "footprint": 3.2,
+      "height": 0.16,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "boxcar",
+      "path": "res://assets/models/cc0/train/train-carriage-box.glb",
+      "category": "vehicle",
+      "anchor": "floor",
+      "desc": "wooden freight boxcar",
+      "tags": [
+        "train",
+        "freight",
+        "yard"
+      ],
+      "scale": 1.9,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        2.28,
+        2.466,
+        5.13
+      ],
+      "footprint": 2.565,
+      "height": 2.466,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "commuter_train",
+      "path": "res://assets/models/cc0/train/train-electric-city-a.glb",
+      "category": "vehicle",
+      "anchor": "floor",
+      "desc": "passenger train coach",
+      "tags": [
+        "train",
+        "station",
+        "city"
+      ],
+      "scale": 1.9,
+      "yaw_deg": 180,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        2.09,
+        3.198,
+        4.56
+      ],
+      "footprint": 2.28,
+      "height": 3.198,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "subway_car",
+      "path": "res://assets/models/cc0/train/train-electric-subway-a.glb",
+      "category": "vehicle",
+      "anchor": "floor",
+      "desc": "metallic subway passenger car",
+      "tags": [
+        "subway",
+        "underground",
+        "station",
+        "train"
+      ],
+      "scale": 1.9,
+      "yaw_deg": 180,
+      "offset": [
+        -0.167,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        2.565,
+        2.985,
+        4.94
+      ],
+      "footprint": 2.47,
+      "height": 2.985,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "train_locomotive",
+      "path": "res://assets/models/cc0/train/train-locomotive-passenger-a.glb",
+      "category": "vehicle",
+      "anchor": "floor",
+      "desc": "heavy train locomotive",
+      "tags": [
+        "train",
+        "station",
+        "railroad"
+      ],
+      "scale": 1.9,
+      "yaw_deg": 180,
+      "offset": [
+        -0.0,
+        -0.0,
+        0.285
+      ],
+      "size": [
+        2.269,
+        3.133,
+        4.94
+      ],
+      "footprint": 2.47,
+      "height": 3.133,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "streetcar_tram",
+      "path": "res://assets/models/cc0/train/train-tram-classic.glb",
+      "category": "vehicle",
+      "anchor": "floor",
+      "desc": "classic streetcar tram",
+      "tags": [
+        "street",
+        "city",
+        "station"
+      ],
+      "scale": 1.8,
+      "yaw_deg": 0,
+      "offset": [
+        -0.045,
+        -0.0,
+        -0.102
+      ],
+      "size": [
+        2.25,
+        4.534,
+        4.703
+      ],
+      "footprint": 2.352,
+      "height": 4.534,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "fishing_boat",
+      "path": "res://assets/models/cc0/watercraft/boat-fishing-small.glb",
+      "category": "vehicle",
+      "anchor": "floor",
+      "desc": "small cabin fishing boat",
+      "tags": [
+        "harbor",
+        "dock",
+        "shore",
+        "water"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        1.784,
+        2.6,
+        3.87
+      ],
+      "footprint": 1.935,
+      "height": 2.6,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "rowboat",
+      "path": "res://assets/models/cc0/watercraft/boat-row-small.glb",
+      "category": "vehicle",
+      "anchor": "floor",
+      "desc": "wooden rowboat",
+      "tags": [
+        "lake",
+        "shore",
+        "dock",
+        "water"
+      ],
+      "scale": 0.9,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        2.473,
+        0.763,
+        2.135
+      ],
+      "footprint": 1.237,
+      "height": 0.763,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "sailboat",
+      "path": "res://assets/models/cc0/watercraft/boat-sail-a.glb",
+      "category": "vehicle",
+      "anchor": "floor",
+      "desc": "masted wooden sailboat",
+      "tags": [
+        "shore",
+        "harbor",
+        "sea"
+      ],
+      "scale": 0.9,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.09
+      ],
+      "size": [
+        1.606,
+        4.265,
+        3.393
+      ],
+      "footprint": 1.697,
+      "height": 4.265,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "buoy",
+      "path": "res://assets/models/cc0/watercraft/buoy.glb",
+      "category": "vehicle",
+      "anchor": "floor",
+      "desc": "floating channel buoy",
+      "tags": [
+        "shore",
+        "harbor",
+        "water"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        0.3,
+        -0.0
+      ],
+      "size": [
+        0.928,
+        1.844,
+        0.928
+      ],
+      "footprint": 0.464,
+      "height": 1.844,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "shipping_container",
+      "path": "res://assets/models/cc0/watercraft/cargo-container-a.glb",
+      "category": "industrial",
+      "anchor": "floor",
+      "desc": "corrugated shipping container",
+      "tags": [
+        "dock",
+        "yard",
+        "warehouse"
+      ],
+      "scale": 1.85,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        2.553,
+        2.042,
+        5.106
+      ],
+      "footprint": 2.553,
+      "height": 2.042,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "armchair",
+      "path": "res://assets/models/psx_mega/armchair_1.glb",
+      "category": "seating",
+      "anchor": "floor",
+      "desc": "worn fabric armchair",
+      "tags": [
+        "living_room",
+        "bedroom",
+        "study",
+        "retro",
+        "lounge"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 180,
+      "offset": [
+        -0.0,
+        -0.0,
+        0.495
+      ],
+      "size": [
+        1.494,
+        1.067,
+        0.99
+      ],
+      "footprint": 0.747,
+      "height": 1.067,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "armchair_compact",
+      "path": "res://assets/models/psx_mega/armchair_2.glb",
+      "category": "seating",
+      "anchor": "floor",
+      "desc": "compact upholstered armchair",
+      "tags": [
+        "living_room",
+        "waiting_room",
+        "retro",
+        "study"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 180,
+      "offset": [
+        -0.0,
+        -0.0,
+        0.495
+      ],
+      "size": [
+        1.26,
+        1.067,
+        0.99
+      ],
+      "footprint": 0.63,
+      "height": 1.067,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "ashtray",
+      "path": "res://assets/models/psx_mega/ashtray_1.glb",
+      "category": "clutter",
+      "anchor": "surface",
+      "desc": "glass ashtray",
+      "tags": [
+        "living_room",
+        "bar",
+        "motel",
+        "desk"
+      ],
+      "scale": 1.35,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        0.194,
+        0.049,
+        0.194
+      ],
+      "footprint": 0.097,
+      "height": 0.049,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "bandage_box",
+      "path": "res://assets/models/psx_mega/bandage_mp_1.glb",
+      "category": "medical",
+      "anchor": "surface",
+      "desc": "gauze bandage roll",
+      "tags": [
+        "bathroom",
+        "hospital",
+        "cabinet"
+      ],
+      "scale": 1.35,
+      "yaw_deg": 0,
+      "offset": [
+        -0.002,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        0.101,
+        0.082,
+        0.2
+      ],
+      "footprint": 0.1,
+      "height": 0.082,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "bed_single",
+      "path": "res://assets/models/psx_mega/bed_1.glb",
+      "category": "bed_storage",
+      "anchor": "floor",
+      "desc": "iron-frame single bed",
+      "tags": [
+        "bedroom",
+        "hospital",
+        "dorm",
+        "motel"
+      ],
+      "scale": 0.9,
+      "yaw_deg": 90,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        1.26,
+        1.143,
+        2.43
+      ],
+      "footprint": 1.215,
+      "height": 1.143,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "bed_bunk",
+      "path": "res://assets/models/psx_mega/bed_2.glb",
+      "category": "bed_storage",
+      "anchor": "floor",
+      "desc": "tall frame bed",
+      "tags": [
+        "bedroom",
+        "barracks",
+        "dorm",
+        "cabin"
+      ],
+      "scale": 0.9,
+      "yaw_deg": 90,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.007
+      ],
+      "size": [
+        1.26,
+        2.403,
+        2.444
+      ],
+      "footprint": 1.222,
+      "height": 2.403,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "bed_double",
+      "path": "res://assets/models/psx_mega/bed_4.glb",
+      "category": "bed_storage",
+      "anchor": "floor",
+      "desc": "double wooden bed",
+      "tags": [
+        "bedroom",
+        "motel",
+        "home",
+        "apartment"
+      ],
+      "scale": 0.9,
+      "yaw_deg": 90,
+      "offset": [
+        0.004,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        2.061,
+        0.866,
+        2.466
+      ],
+      "footprint": 1.233,
+      "height": 0.866,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "bed_cot",
+      "path": "res://assets/models/psx_mega/bed_5.glb",
+      "category": "bed_storage",
+      "anchor": "floor",
+      "desc": "low mattress bed",
+      "tags": [
+        "bedroom",
+        "shelter",
+        "basement",
+        "attic"
+      ],
+      "scale": 0.9,
+      "yaw_deg": 90,
+      "offset": [
+        0.005,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        1.341,
+        0.866,
+        2.466
+      ],
+      "footprint": 1.233,
+      "height": 0.866,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "nightstand",
+      "path": "res://assets/models/psx_mega/bedside_table_1.glb",
+      "category": "table",
+      "anchor": "floor",
+      "desc": "wooden bedside nightstand",
+      "tags": [
+        "bedroom",
+        "motel",
+        "hospital"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 180,
+      "offset": [
+        -0.0,
+        -0.0,
+        0.009
+      ],
+      "size": [
+        0.56,
+        0.64,
+        0.518
+      ],
+      "footprint": 0.28,
+      "height": 0.64,
+      "surface_top": 0.6,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "end_table",
+      "path": "res://assets/models/psx_mega/bedside_table_2.glb",
+      "category": "table",
+      "anchor": "floor",
+      "desc": "drawer side table",
+      "tags": [
+        "bedroom",
+        "living_room",
+        "study"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 180,
+      "offset": [
+        -0.0,
+        -0.0,
+        0.091
+      ],
+      "size": [
+        0.504,
+        0.588,
+        0.446
+      ],
+      "footprint": 0.252,
+      "height": 0.588,
+      "surface_top": 0.588,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "closed_book",
+      "path": "res://assets/models/psx_mega/book_mp_1.glb",
+      "category": "clutter",
+      "anchor": "surface",
+      "desc": "hardcover book",
+      "tags": [
+        "study",
+        "bedroom",
+        "library",
+        "desk"
+      ],
+      "scale": 1.15,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        0.207,
+        0.055,
+        0.31
+      ],
+      "footprint": 0.155,
+      "height": 0.055,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "brick",
+      "path": "res://assets/models/psx_mega/brick_1.glb",
+      "category": "clutter",
+      "anchor": "floor",
+      "desc": "red clay brick",
+      "tags": [
+        "ruins",
+        "alley",
+        "construction"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        0.42,
+        0.14,
+        0.224
+      ],
+      "footprint": 0.21,
+      "height": 0.14,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "cleaver",
+      "path": "res://assets/models/psx_mega/butcher_knife_mp_1.glb",
+      "category": "clutter",
+      "anchor": "surface",
+      "desc": "heavy butcher knife",
+      "tags": [
+        "kitchen",
+        "basement",
+        "horror"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 0,
+      "offset": [
+        -0.005,
+        -0.0,
+        -0.041
+      ],
+      "size": [
+        0.175,
+        0.033,
+        0.509
+      ],
+      "footprint": 0.255,
+      "height": 0.033,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "canned_food",
+      "path": "res://assets/models/psx_mega/canned_food_mp_1.glb",
+      "category": "food",
+      "anchor": "surface",
+      "desc": "tin can of food",
+      "tags": [
+        "kitchen",
+        "pantry",
+        "shelter"
+      ],
+      "scale": 1.15,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        0.127,
+        0.193,
+        0.127
+      ],
+      "footprint": 0.08,
+      "height": 0.193,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "car_battery",
+      "path": "res://assets/models/psx_mega/car_battery_1.glb",
+      "category": "industrial",
+      "anchor": "floor",
+      "desc": "lead-acid car battery",
+      "tags": [
+        "garage",
+        "workshop",
+        "basement"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        0.374,
+        0.261,
+        0.234
+      ],
+      "footprint": 0.187,
+      "height": 0.261,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "cardboard_box_low",
+      "path": "res://assets/models/psx_mega/cardboard_box_1.glb",
+      "category": "industrial",
+      "anchor": "floor",
+      "desc": "low taped moving box",
+      "tags": [
+        "attic",
+        "basement",
+        "moving",
+        "apartment",
+        "storage"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 0,
+      "offset": [
+        0.001,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        0.727,
+        0.367,
+        0.72
+      ],
+      "footprint": 0.363,
+      "height": 0.367,
+      "surface_top": 0.36,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "cardboard_box",
+      "path": "res://assets/models/psx_mega/cardboard_box_2.glb",
+      "category": "industrial",
+      "anchor": "floor",
+      "desc": "tall moving cardboard box",
+      "tags": [
+        "attic",
+        "basement",
+        "moving",
+        "storage",
+        "office"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 0,
+      "offset": [
+        0.003,
+        -0.0,
+        -0.003
+      ],
+      "size": [
+        0.729,
+        0.726,
+        0.725
+      ],
+      "footprint": 0.364,
+      "height": 0.726,
+      "surface_top": 0.72,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "rug_vintage",
+      "path": "res://assets/models/psx_mega/carpet_mp_1.glb",
+      "category": "bed_storage",
+      "anchor": "floor",
+      "desc": "frayed woven area rug",
+      "tags": [
+        "living_room",
+        "bedroom",
+        "hallway",
+        "study"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        3.228,
+        0.01,
+        2.04
+      ],
+      "footprint": 1.614,
+      "height": 0.02,
+      "surface_top": -1.0,
+      "alpha_mode": "cutout",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "cash_stack",
+      "path": "res://assets/models/psx_mega/cash_1.glb",
+      "category": "clutter",
+      "anchor": "surface",
+      "desc": "folded paper bills",
+      "tags": [
+        "desk",
+        "motel",
+        "diner",
+        "register"
+      ],
+      "scale": 1.25,
+      "yaw_deg": 0,
+      "offset": [
+        -0.001,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        0.131,
+        0.045,
+        0.285
+      ],
+      "footprint": 0.143,
+      "height": 0.045,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "cassette_tape",
+      "path": "res://assets/models/psx_mega/cassette_tape_mp_1.glb",
+      "category": "electronics",
+      "anchor": "surface",
+      "desc": "audio cassette tape",
+      "tags": [
+        "bedroom",
+        "music",
+        "car",
+        "retro",
+        "analog"
+      ],
+      "scale": 1.35,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        0.203,
+        0.026,
+        0.132
+      ],
+      "footprint": 0.101,
+      "height": 0.026,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "ceiling_fan_light",
+      "path": "res://assets/models/psx_mega/ceiling_fan_mp_1_1_light_on.glb",
+      "category": "lighting",
+      "anchor": "ceiling",
+      "desc": "hanging ceiling fixture light",
+      "tags": [
+        "bedroom",
+        "living_room",
+        "diner",
+        "office"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 0,
+      "offset": [
+        -0.001,
+        -0.0,
+        0.001
+      ],
+      "size": [
+        0.179,
+        0.596,
+        0.18
+      ],
+      "footprint": 0.09,
+      "height": 0.596,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "preserve",
+      "textured": true,
+      "light": {
+        "color": "#ffd898",
+        "energy": 2.2,
+        "range": 12.0,
+        "pos": [
+          0.0,
+          -0.5,
+          0.0
+        ]
+      }
+    },
+    {
+      "id": "ceiling_lamp_panel",
+      "path": "res://assets/models/psx_mega/ceiling_lamp_1_on.glb",
+      "category": "lighting",
+      "anchor": "ceiling",
+      "desc": "square recessed ceiling lamp",
+      "tags": [
+        "office",
+        "hospital",
+        "school",
+        "corridor"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        1.05,
+        0.16,
+        1.04
+      ],
+      "footprint": 0.525,
+      "height": 0.16,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "preserve",
+      "textured": true,
+      "light": {
+        "color": "#e8f2ff",
+        "energy": 2.6,
+        "range": 14.0,
+        "pos": [
+          0.0,
+          -0.25,
+          0.0
+        ]
+      }
+    },
+    {
+      "id": "ceiling_lamp_strip",
+      "path": "res://assets/models/psx_mega/ceiling_lamp_2_on.glb",
+      "category": "lighting",
+      "anchor": "ceiling",
+      "desc": "rectangular ceiling fixture",
+      "tags": [
+        "hallway",
+        "basement",
+        "kitchen",
+        "hospital"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        0.44,
+        0.17,
+        1.04
+      ],
+      "footprint": 0.52,
+      "height": 0.17,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "preserve",
+      "textured": true,
+      "light": {
+        "color": "#eef4ff",
+        "energy": 2.4,
+        "range": 13.0,
+        "pos": [
+          0.0,
+          -0.25,
+          0.0
+        ]
+      }
+    },
+    {
+      "id": "fluorescent_lamp",
+      "path": "res://assets/models/psx_mega/ceiling_lamp_4_on.glb",
+      "category": "lighting",
+      "anchor": "ceiling",
+      "desc": "twin-tube fluorescent ceiling light",
+      "tags": [
+        "subway",
+        "hospital",
+        "garage",
+        "office",
+        "hallway"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        1.2,
+        0.1,
+        0.3
+      ],
+      "footprint": 0.6,
+      "height": 0.1,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "preserve",
+      "textured": true,
+      "light": {
+        "color": "#dff0ff",
+        "energy": 2.8,
+        "range": 14.0,
+        "pos": [
+          0.0,
+          -0.2,
+          0.0
+        ]
+      }
+    },
+    {
+      "id": "pendant_lamp",
+      "path": "res://assets/models/psx_mega/ceiling_lamp_mp_1_on.glb",
+      "category": "lighting",
+      "anchor": "ceiling",
+      "desc": "hanging metal shade lamp",
+      "tags": [
+        "kitchen",
+        "bedroom",
+        "bar",
+        "basement"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 0,
+      "offset": [
+        -0.001,
+        -0.013,
+        -0.119
+      ],
+      "size": [
+        0.215,
+        0.182,
+        0.457
+      ],
+      "footprint": 0.228,
+      "height": 0.182,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "preserve",
+      "textured": true,
+      "light": {
+        "color": "#ffcf86",
+        "energy": 2.2,
+        "range": 11.0,
+        "pos": [
+          0.0,
+          -0.25,
+          0.0
+        ]
+      }
+    },
+    {
+      "id": "flip_phone",
+      "path": "res://assets/models/psx_mega/cell_phone_1.glb",
+      "category": "electronics",
+      "anchor": "surface",
+      "desc": "early 2000s candybar phone",
+      "tags": [
+        "desk",
+        "nightstand",
+        "retro",
+        "call"
+      ],
+      "scale": 1.25,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        0.002
+      ],
+      "size": [
+        0.11,
+        0.049,
+        0.264
+      ],
+      "footprint": 0.132,
+      "height": 0.049,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "cell_phone",
+      "path": "res://assets/models/psx_mega/cell_phone_3.glb",
+      "category": "electronics",
+      "anchor": "surface",
+      "desc": "old mobile phone",
+      "tags": [
+        "desk",
+        "nightstand",
+        "retro",
+        "call"
+      ],
+      "scale": 1.25,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        0.115,
+        0.044,
+        0.278
+      ],
+      "footprint": 0.139,
+      "height": 0.044,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "stool_wooden",
+      "path": "res://assets/models/psx_mega/chair_mp_1.glb",
+      "category": "seating",
+      "anchor": "floor",
+      "desc": "low wooden stool",
+      "tags": [
+        "kitchen",
+        "diner",
+        "bar",
+        "workshop"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 0,
+      "offset": [
+        0.003,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        0.47,
+        0.594,
+        0.47
+      ],
+      "footprint": 0.235,
+      "height": 0.594,
+      "surface_top": 0.594,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "chair_simple",
+      "path": "res://assets/models/psx_mega/chair_mp_2.glb",
+      "category": "seating",
+      "anchor": "floor",
+      "desc": "simple wooden chair",
+      "tags": [
+        "kitchen",
+        "classroom",
+        "interrogation",
+        "dining"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 180,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        0.46,
+        0.594,
+        0.46
+      ],
+      "footprint": 0.23,
+      "height": 0.594,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "chair_dining",
+      "path": "res://assets/models/psx_mega/chair_mp_3.glb",
+      "category": "seating",
+      "anchor": "floor",
+      "desc": "high-back wooden chair",
+      "tags": [
+        "dining",
+        "kitchen",
+        "bedroom",
+        "study"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 180,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.01
+      ],
+      "size": [
+        0.476,
+        0.997,
+        0.513
+      ],
+      "footprint": 0.257,
+      "height": 0.997,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "chair_padded",
+      "path": "res://assets/models/psx_mega/chair_mp_4.glb",
+      "category": "seating",
+      "anchor": "floor",
+      "desc": "padded dining chair",
+      "tags": [
+        "office",
+        "dining",
+        "study",
+        "retro"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 180,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.005
+      ],
+      "size": [
+        0.476,
+        1.005,
+        0.523
+      ],
+      "footprint": 0.262,
+      "height": 1.005,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "chair_wooden",
+      "path": "res://assets/models/psx_mega/chair_mp_5.glb",
+      "category": "seating",
+      "anchor": "floor",
+      "desc": "slatted wooden chair",
+      "tags": [
+        "school",
+        "kitchen",
+        "hallway",
+        "study"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 180,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.018
+      ],
+      "size": [
+        0.514,
+        1.008,
+        0.525
+      ],
+      "footprint": 0.263,
+      "height": 1.008,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "cigarette",
+      "path": "res://assets/models/psx_mega/cig_2.glb",
+      "category": "clutter",
+      "anchor": "surface",
+      "desc": "smoldering cigarette",
+      "tags": [
+        "ashtray",
+        "desk",
+        "bar"
+      ],
+      "scale": 1.6,
+      "yaw_deg": 0,
+      "offset": [
+        0.008,
+        -0.0,
+        0.003
+      ],
+      "size": [
+        0.147,
+        0.021,
+        0.029
+      ],
+      "footprint": 0.08,
+      "height": 0.021,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "cigarette_pack",
+      "path": "res://assets/models/psx_mega/cigs_packet_1.glb",
+      "category": "clutter",
+      "anchor": "surface",
+      "desc": "crumpled cigarette pack",
+      "tags": [
+        "bar",
+        "motel",
+        "desk"
+      ],
+      "scale": 1.35,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        0.219,
+        0.057,
+        0.132
+      ],
+      "footprint": 0.109,
+      "height": 0.057,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "wall_clock",
+      "path": "res://assets/models/psx_mega/clock_1.glb",
+      "category": "wall_prop",
+      "anchor": "wall",
+      "desc": "round analog wall clock",
+      "tags": [
+        "living_room",
+        "kitchen",
+        "classroom",
+        "office"
+      ],
+      "scale": 1.15,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        0.02
+      ],
+      "size": [
+        0.462,
+        0.46,
+        0.034
+      ],
+      "footprint": 0.231,
+      "height": 0.46,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "station_clock",
+      "path": "res://assets/models/psx_mega/clock_2.glb",
+      "category": "wall_prop",
+      "anchor": "wall",
+      "desc": "utility wall clock",
+      "tags": [
+        "station",
+        "school",
+        "office"
+      ],
+      "scale": 1.25,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        0.02
+      ],
+      "size": [
+        0.352,
+        0.35,
+        0.026
+      ],
+      "footprint": 0.176,
+      "height": 0.35,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "cobweb",
+      "path": "res://assets/models/psx_mega/cobweb_1.glb",
+      "category": "wall_prop",
+      "anchor": "wall",
+      "desc": "corner cobweb",
+      "tags": [
+        "attic",
+        "basement",
+        "abandoned"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 180,
+      "offset": [
+        -0.681,
+        0.4,
+        0.018
+      ],
+      "size": [
+        1.363,
+        0.8,
+        0.002
+      ],
+      "footprint": 0.681,
+      "height": 0.8,
+      "surface_top": -1.0,
+      "alpha_mode": "cutout",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "cobweb_wide",
+      "path": "res://assets/models/psx_mega/cobweb_2.glb",
+      "category": "wall_prop",
+      "anchor": "wall",
+      "desc": "torn cobweb",
+      "tags": [
+        "attic",
+        "basement",
+        "abandoned"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 180,
+      "offset": [
+        -0.586,
+        0.4,
+        0.018
+      ],
+      "size": [
+        1.171,
+        0.8,
+        0.002
+      ],
+      "footprint": 0.586,
+      "height": 0.8,
+      "surface_top": -1.0,
+      "alpha_mode": "cutout",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "coffee_table",
+      "path": "res://assets/models/psx_mega/coffee_table_1.glb",
+      "category": "table",
+      "anchor": "floor",
+      "desc": "low rectangular coffee table",
+      "tags": [
+        "living_room",
+        "lounge",
+        "motel",
+        "apartment"
+      ],
+      "scale": 0.9,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        1.458,
+        0.594,
+        0.558
+      ],
+      "footprint": 0.729,
+      "height": 0.594,
+      "surface_top": 0.594,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "cross_small",
+      "path": "res://assets/models/psx_mega/cross_1.glb",
+      "category": "graveyard",
+      "anchor": "surface",
+      "desc": "wooden crucifix",
+      "tags": [
+        "church",
+        "bedroom",
+        "altar"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 0,
+      "offset": [
+        0.001,
+        -0.0,
+        0.011
+      ],
+      "size": [
+        0.263,
+        0.043,
+        0.388
+      ],
+      "footprint": 0.194,
+      "height": 0.043,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "cross_ornate",
+      "path": "res://assets/models/psx_mega/cross_mp_2.glb",
+      "category": "graveyard",
+      "anchor": "surface",
+      "desc": "brass altar cross",
+      "tags": [
+        "church",
+        "altar"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        0.27,
+        0.027,
+        0.48
+      ],
+      "footprint": 0.24,
+      "height": 0.027,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "dining_table",
+      "path": "res://assets/models/psx_mega/dinner_table_1.glb",
+      "category": "table",
+      "anchor": "floor",
+      "desc": "sturdy wooden dining table",
+      "tags": [
+        "dining",
+        "kitchen",
+        "cabin",
+        "diner"
+      ],
+      "scale": 0.95,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        1.615,
+        0.817,
+        1.045
+      ],
+      "footprint": 0.807,
+      "height": 0.817,
+      "surface_top": 0.817,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "display_cabinet",
+      "path": "res://assets/models/psx_mega/display_cabinet_mp_1.glb",
+      "category": "bed_storage",
+      "anchor": "floor",
+      "desc": "glass-front display cabinet",
+      "tags": [
+        "museum",
+        "shop",
+        "dining",
+        "parlor"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 180,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        0.74,
+        2.1,
+        0.54
+      ],
+      "footprint": 0.37,
+      "height": 2.1,
+      "surface_top": -1.0,
+      "alpha_mode": "blend_glass",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "china_cabinet",
+      "path": "res://assets/models/psx_mega/display_cabinet_mp_2.glb",
+      "category": "bed_storage",
+      "anchor": "floor",
+      "desc": "double glass showcase cabinet",
+      "tags": [
+        "museum",
+        "dining",
+        "store",
+        "parlor"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 180,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        1.34,
+        2.1,
+        0.64
+      ],
+      "footprint": 0.67,
+      "height": 2.1,
+      "surface_top": -1.0,
+      "alpha_mode": "blend_glass",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "wooden_door",
+      "path": "res://assets/models/psx_mega/door_1_loose.glb",
+      "category": "door_structure",
+      "anchor": "floor",
+      "desc": "paneled wooden door",
+      "tags": [
+        "bedroom",
+        "hallway",
+        "apartment"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 0,
+      "offset": [
+        0.5,
+        -0.0,
+        -0.03
+      ],
+      "size": [
+        1.0,
+        2.1,
+        0.178
+      ],
+      "footprint": 0.5,
+      "height": 2.1,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "metal_door",
+      "path": "res://assets/models/psx_mega/door_3_loose.glb",
+      "category": "door_structure",
+      "anchor": "floor",
+      "desc": "heavy painted security door",
+      "tags": [
+        "basement",
+        "hospital",
+        "subway"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 0,
+      "offset": [
+        0.5,
+        -0.0,
+        -0.03
+      ],
+      "size": [
+        1.0,
+        2.1,
+        0.178
+      ],
+      "footprint": 0.5,
+      "height": 2.1,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "doorway_frame",
+      "path": "res://assets/models/psx_mega/doorway_door_mp_1.glb",
+      "category": "door_structure",
+      "anchor": "floor",
+      "desc": "framed interior doorway",
+      "tags": [
+        "hallway",
+        "apartment",
+        "office"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        4.09,
+        3.0,
+        0.2
+      ],
+      "footprint": 2.045,
+      "height": 3.0,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "dosimeter",
+      "path": "res://assets/models/psx_mega/dosimeter_1.glb",
+      "category": "electronics",
+      "anchor": "surface",
+      "desc": "analog radiation meter",
+      "tags": [
+        "bunker",
+        "lab",
+        "industrial"
+      ],
+      "scale": 1.1,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.002
+      ],
+      "size": [
+        0.341,
+        0.073,
+        0.161
+      ],
+      "footprint": 0.171,
+      "height": 0.073,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "wall_outlet",
+      "path": "res://assets/models/psx_mega/electrical_outlet_1.glb",
+      "category": "wall_prop",
+      "anchor": "wall",
+      "desc": "electrical wall outlet",
+      "tags": [
+        "bedroom",
+        "office",
+        "hallway"
+      ],
+      "scale": 1.2,
+      "yaw_deg": 180,
+      "offset": [
+        -0.0,
+        -0.0,
+        0.02
+      ],
+      "size": [
+        0.134,
+        0.218,
+        0.014
+      ],
+      "footprint": 0.08,
+      "height": 0.218,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "elevator_cab",
+      "path": "res://assets/models/psx_mega/elevator_1.glb",
+      "category": "door_structure",
+      "anchor": "floor",
+      "desc": "open vintage elevator cabin",
+      "tags": [
+        "hotel",
+        "office",
+        "hospital",
+        "lobby"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 180,
+      "offset": [
+        0.0,
+        -0.0,
+        -1.445
+      ],
+      "size": [
+        2.6,
+        3.0,
+        2.91
+      ],
+      "footprint": 1.455,
+      "height": 3.0,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "elevator_buttons",
+      "path": "res://assets/models/psx_mega/elevator_buttons_1.glb",
+      "category": "wall_prop",
+      "anchor": "wall",
+      "desc": "illuminated elevator call panel",
+      "tags": [
+        "hotel",
+        "office",
+        "hospital",
+        "elevator"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 180,
+      "offset": [
+        -0.0,
+        -0.0,
+        0.02
+      ],
+      "size": [
+        0.266,
+        0.5,
+        0.035
+      ],
+      "footprint": 0.133,
+      "height": 0.5,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "elevator_doors",
+      "path": "res://assets/models/psx_mega/elevator_doorway_1.glb",
+      "category": "door_structure",
+      "anchor": "floor",
+      "desc": "closed steel elevator doors",
+      "tags": [
+        "hotel",
+        "office",
+        "lobby"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        0.005
+      ],
+      "size": [
+        4.09,
+        3.0,
+        0.29
+      ],
+      "footprint": 2.045,
+      "height": 3.0,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "floor_indicator",
+      "path": "res://assets/models/psx_mega/elevator_screen_1.glb",
+      "category": "wall_prop",
+      "anchor": "wall",
+      "desc": "elevator floor display",
+      "tags": [
+        "hotel",
+        "elevator",
+        "lobby"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 180,
+      "offset": [
+        -0.01,
+        -0.0,
+        0.02
+      ],
+      "size": [
+        0.694,
+        0.2,
+        0.058
+      ],
+      "footprint": 0.347,
+      "height": 0.2,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "exit_sign",
+      "path": "res://assets/models/psx_mega/elevator_sign_1.glb",
+      "category": "wall_prop",
+      "anchor": "wall",
+      "desc": "glowing corridor sign",
+      "tags": [
+        "hallway",
+        "subway",
+        "office",
+        "hotel"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 180,
+      "offset": [
+        -0.0,
+        -0.0,
+        0.02
+      ],
+      "size": [
+        0.764,
+        0.2,
+        0.08
+      ],
+      "footprint": 0.382,
+      "height": 0.2,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "preserve",
+      "textured": true,
+      "light": {
+        "color": "#ff6248",
+        "energy": 0.55,
+        "range": 3.5,
+        "pos": [
+          0.0,
+          0.0,
+          -0.15
+        ]
+      }
+    },
+    {
+      "id": "flashlight",
+      "path": "res://assets/models/psx_mega/flashlight_mp_1.glb",
+      "category": "lighting",
+      "anchor": "surface",
+      "desc": "heavy metal flashlight",
+      "tags": [
+        "basement",
+        "forest",
+        "attic",
+        "desk"
+      ],
+      "scale": 1.2,
+      "yaw_deg": 0,
+      "offset": [
+        -0.006,
+        0.002,
+        -0.0
+      ],
+      "size": [
+        0.281,
+        0.097,
+        0.094
+      ],
+      "footprint": 0.14,
+      "height": 0.097,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "preserve",
+      "textured": true,
+      "light": {
+        "color": "#ffe8ba",
+        "energy": 0.65,
+        "range": 4.5,
+        "pos": [
+          0.0,
+          0.06,
+          -0.16
+        ]
+      }
+    },
+    {
+      "id": "floppy_disk",
+      "path": "res://assets/models/psx_mega/floppy_disc_1.glb",
+      "category": "electronics",
+      "anchor": "surface",
+      "desc": "3.5-inch floppy disk",
+      "tags": [
+        "office",
+        "desk",
+        "retro"
+      ],
+      "scale": 1.35,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        0.001
+      ],
+      "size": [
+        0.192,
+        0.014,
+        0.194
+      ],
+      "footprint": 0.097,
+      "height": 0.02,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "fork",
+      "path": "res://assets/models/psx_mega/fork_mp_1.glb",
+      "category": "food",
+      "anchor": "surface",
+      "desc": "metal dinner fork",
+      "tags": [
+        "kitchen",
+        "dining",
+        "diner"
+      ],
+      "scale": 1.25,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.004
+      ],
+      "size": [
+        0.055,
+        0.016,
+        0.34
+      ],
+      "footprint": 0.17,
+      "height": 0.02,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "glass_bottle",
+      "path": "res://assets/models/psx_mega/glass_bottle_1.glb",
+      "category": "food",
+      "anchor": "surface",
+      "desc": "amber glass bottle",
+      "tags": [
+        "bar",
+        "kitchen",
+        "table",
+        "alley"
+      ],
+      "scale": 1.05,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.001,
+        -0.0
+      ],
+      "size": [
+        0.109,
+        0.371,
+        0.109
+      ],
+      "footprint": 0.08,
+      "height": 0.371,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "liquor_bottle",
+      "path": "res://assets/models/psx_mega/glass_bottle_2.glb",
+      "category": "food",
+      "anchor": "surface",
+      "desc": "green glass bottle",
+      "tags": [
+        "bar",
+        "table",
+        "study"
+      ],
+      "scale": 1.05,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.001,
+        -0.0
+      ],
+      "size": [
+        0.109,
+        0.371,
+        0.109
+      ],
+      "footprint": 0.08,
+      "height": 0.371,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "hand_saw",
+      "path": "res://assets/models/psx_mega/hand_saw_1.glb",
+      "category": "industrial",
+      "anchor": "surface",
+      "desc": "carpenter hand saw",
+      "tags": [
+        "garage",
+        "workshop",
+        "shed"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 0,
+      "offset": [
+        -0.01,
+        -0.0,
+        -0.007
+      ],
+      "size": [
+        0.697,
+        0.033,
+        0.218
+      ],
+      "footprint": 0.349,
+      "height": 0.033,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "handheld_console",
+      "path": "res://assets/models/psx_mega/handheld_game_console_1.glb",
+      "category": "electronics",
+      "anchor": "surface",
+      "desc": "pocket handheld game console",
+      "tags": [
+        "bedroom",
+        "childhood",
+        "retro"
+      ],
+      "scale": 1.25,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        0.175,
+        0.056,
+        0.3
+      ],
+      "footprint": 0.15,
+      "height": 0.056,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "clipboard_tablet",
+      "path": "res://assets/models/psx_mega/handheld_tablet_1.glb",
+      "category": "electronics",
+      "anchor": "surface",
+      "desc": "small electronic notepad",
+      "tags": [
+        "hospital",
+        "office",
+        "lab"
+      ],
+      "scale": 1.2,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        0.006
+      ],
+      "size": [
+        0.168,
+        0.048,
+        0.252
+      ],
+      "footprint": 0.126,
+      "height": 0.048,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "jerrycan",
+      "path": "res://assets/models/psx_mega/jerrycan_1.glb",
+      "category": "industrial",
+      "anchor": "floor",
+      "desc": "metal fuel jerrycan",
+      "tags": [
+        "garage",
+        "trunk",
+        "road"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        0.042
+      ],
+      "size": [
+        0.336,
+        0.502,
+        0.419
+      ],
+      "footprint": 0.21,
+      "height": 0.502,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "brass_key",
+      "path": "res://assets/models/psx_mega/key_mp_1.glb",
+      "category": "clutter",
+      "anchor": "surface",
+      "desc": "old brass key",
+      "tags": [
+        "desk",
+        "door",
+        "hotel",
+        "mystery"
+      ],
+      "scale": 1.8,
+      "yaw_deg": 0,
+      "offset": [
+        0.001,
+        -0.0,
+        -0.061
+      ],
+      "size": [
+        0.063,
+        0.005,
+        0.133
+      ],
+      "footprint": 0.08,
+      "height": 0.02,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "keycard",
+      "path": "res://assets/models/psx_mega/keycard_1.glb",
+      "category": "clutter",
+      "anchor": "surface",
+      "desc": "plastic keycard",
+      "tags": [
+        "hotel",
+        "office",
+        "lab"
+      ],
+      "scale": 1.5,
+      "yaw_deg": 0,
+      "offset": [
+        0.003,
+        -0.0,
+        0.001
+      ],
+      "size": [
+        0.198,
+        0.003,
+        0.128
+      ],
+      "footprint": 0.099,
+      "height": 0.02,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "kitchen_knife",
+      "path": "res://assets/models/psx_mega/knife_mp_1.glb",
+      "category": "clutter",
+      "anchor": "surface",
+      "desc": "steel kitchen knife",
+      "tags": [
+        "kitchen",
+        "table"
+      ],
+      "scale": 1.05,
+      "yaw_deg": 0,
+      "offset": [
+        0.11,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        0.46,
+        0.027,
+        0.086
+      ],
+      "footprint": 0.23,
+      "height": 0.027,
+      "surface_top": -1.0,
+      "alpha_mode": "cutout",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "wall_lamp_bar",
+      "path": "res://assets/models/psx_mega/lamp_1_on.glb",
+      "category": "lighting",
+      "anchor": "wall",
+      "desc": "wall-mounted vanity tube lamp",
+      "tags": [
+        "bathroom",
+        "mirror",
+        "hallway",
+        "motel"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 180,
+      "offset": [
+        0.196,
+        -0.084,
+        0.007
+      ],
+      "size": [
+        0.753,
+        0.343,
+        0.132
+      ],
+      "footprint": 0.377,
+      "height": 0.343,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "preserve",
+      "textured": true,
+      "light": {
+        "color": "#ffe2ae",
+        "energy": 1.5,
+        "range": 8.5,
+        "pos": [
+          0.0,
+          0.0,
+          -0.2
+        ]
+      }
+    },
+    {
+      "id": "wall_sconce",
+      "path": "res://assets/models/psx_mega/lamp_2_on.glb",
+      "category": "lighting",
+      "anchor": "wall",
+      "desc": "glass bulkhead wall sconce",
+      "tags": [
+        "corridor",
+        "apartment",
+        "motel",
+        "church"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 180,
+      "offset": [
+        -0.0,
+        -0.0,
+        0.02
+      ],
+      "size": [
+        0.36,
+        0.176,
+        0.119
+      ],
+      "footprint": 0.18,
+      "height": 0.176,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "preserve",
+      "textured": true,
+      "light": {
+        "color": "#ffcb82",
+        "energy": 1.6,
+        "range": 9.0,
+        "pos": [
+          0.0,
+          0.0,
+          -0.2
+        ]
+      }
+    },
+    {
+      "id": "wall_fluorescent",
+      "path": "res://assets/models/psx_mega/lamp_3_on.glb",
+      "category": "lighting",
+      "anchor": "wall",
+      "desc": "industrial wall fluorescent light",
+      "tags": [
+        "subway",
+        "tunnel",
+        "garage",
+        "hospital"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 180,
+      "offset": [
+        -0.0,
+        0.123,
+        0.02
+      ],
+      "size": [
+        1.2,
+        0.247,
+        0.247
+      ],
+      "footprint": 0.6,
+      "height": 0.247,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "preserve",
+      "textured": true,
+      "light": {
+        "color": "#dff0ff",
+        "energy": 1.9,
+        "range": 10.0,
+        "pos": [
+          0.0,
+          -0.1,
+          -0.25
+        ]
+      }
+    },
+    {
+      "id": "cage_wall_lamp",
+      "path": "res://assets/models/psx_mega/lamp_5_on.glb",
+      "category": "lighting",
+      "anchor": "wall",
+      "desc": "caged bunker wall lamp",
+      "tags": [
+        "basement",
+        "tunnel",
+        "industrial",
+        "dock"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 180,
+      "offset": [
+        0.0,
+        0.021,
+        0.02
+      ],
+      "size": [
+        0.405,
+        0.159,
+        0.293
+      ],
+      "footprint": 0.203,
+      "height": 0.159,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "preserve",
+      "textured": true,
+      "light": {
+        "color": "#ffd28a",
+        "energy": 1.6,
+        "range": 9.0,
+        "pos": [
+          0.0,
+          -0.05,
+          -0.25
+        ]
+      }
+    },
+    {
+      "id": "light_switch",
+      "path": "res://assets/models/psx_mega/light_switch_1.glb",
+      "category": "wall_prop",
+      "anchor": "wall",
+      "desc": "plastic wall switch",
+      "tags": [
+        "hallway",
+        "bedroom",
+        "office"
+      ],
+      "scale": 1.2,
+      "yaw_deg": 180,
+      "offset": [
+        0.001,
+        0.001,
+        0.02
+      ],
+      "size": [
+        0.132,
+        0.136,
+        0.024
+      ],
+      "footprint": 0.08,
+      "height": 0.136,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "lighter",
+      "path": "res://assets/models/psx_mega/lighter_mp_1.glb",
+      "category": "clutter",
+      "anchor": "surface",
+      "desc": "metal pocket lighter",
+      "tags": [
+        "bar",
+        "camp",
+        "desk"
+      ],
+      "scale": 1.4,
+      "yaw_deg": 0,
+      "offset": [
+        -0.001,
+        -0.0,
+        0.001
+      ],
+      "size": [
+        0.056,
+        0.028,
+        0.204
+      ],
+      "footprint": 0.102,
+      "height": 0.028,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "matchbox",
+      "path": "res://assets/models/psx_mega/matchbox_1.glb",
+      "category": "clutter",
+      "anchor": "surface",
+      "desc": "striker matchbox",
+      "tags": [
+        "kitchen",
+        "cabin",
+        "desk"
+      ],
+      "scale": 1.45,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        0.002
+      ],
+      "size": [
+        0.136,
+        0.033,
+        0.091
+      ],
+      "footprint": 0.08,
+      "height": 0.033,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "metal_barrel",
+      "path": "res://assets/models/psx_mega/metal_barrel_mp_1.glb",
+      "category": "industrial",
+      "anchor": "floor",
+      "desc": "rusted steel oil drum",
+      "tags": [
+        "garage",
+        "alley",
+        "dock",
+        "factory"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        0.748,
+        1.08,
+        0.748
+      ],
+      "footprint": 0.374,
+      "height": 1.08,
+      "surface_top": 1.08,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "drum_barrel",
+      "path": "res://assets/models/psx_mega/metal_barrel_mp_2.glb",
+      "category": "industrial",
+      "anchor": "floor",
+      "desc": "dark industrial drum",
+      "tags": [
+        "factory",
+        "subway",
+        "warehouse"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        0.748,
+        1.08,
+        0.748
+      ],
+      "footprint": 0.374,
+      "height": 1.08,
+      "surface_top": 1.08,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "wall_monitor",
+      "path": "res://assets/models/psx_mega/monitoring_screen_mp_1.glb",
+      "category": "wall_prop",
+      "anchor": "wall",
+      "desc": "wall-mounted CRT security monitor",
+      "tags": [
+        "hospital",
+        "security",
+        "lab",
+        "bunker"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 180,
+      "offset": [
+        0.138,
+        0.069,
+        0.02
+      ],
+      "size": [
+        0.527,
+        0.367,
+        0.501
+      ],
+      "footprint": 0.264,
+      "height": 0.367,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "preserve",
+      "textured": true,
+      "light": {
+        "color": "#74d49c",
+        "energy": 0.6,
+        "range": 3.5,
+        "pos": [
+          0.0,
+          0.0,
+          -0.35
+        ]
+      }
+    },
+    {
+      "id": "notebook",
+      "path": "res://assets/models/psx_mega/notebook_1.glb",
+      "category": "clutter",
+      "anchor": "surface",
+      "desc": "spiral notebook",
+      "tags": [
+        "desk",
+        "school",
+        "journal"
+      ],
+      "scale": 1.25,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.001,
+        0.006
+      ],
+      "size": [
+        0.185,
+        0.033,
+        0.269
+      ],
+      "footprint": 0.134,
+      "height": 0.033,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "old_mattress",
+      "path": "res://assets/models/psx_mega/old_mattress_mp_1.glb",
+      "category": "bed_storage",
+      "anchor": "floor",
+      "desc": "stained bare mattress",
+      "tags": [
+        "abandoned",
+        "basement",
+        "attic",
+        "alley"
+      ],
+      "scale": 0.9,
+      "yaw_deg": 90,
+      "offset": [
+        -0.005,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        1.215,
+        0.18,
+        2.358
+      ],
+      "footprint": 1.179,
+      "height": 0.18,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "open_book",
+      "path": "res://assets/models/psx_mega/open_book_mp_1.glb",
+      "category": "clutter",
+      "anchor": "surface",
+      "desc": "open readable book",
+      "tags": [
+        "study",
+        "desk",
+        "church",
+        "altar"
+      ],
+      "scale": 1.15,
+      "yaw_deg": 180,
+      "offset": [
+        -0.0,
+        0.001,
+        -0.0
+      ],
+      "size": [
+        0.483,
+        0.053,
+        0.311
+      ],
+      "footprint": 0.241,
+      "height": 0.053,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "padlock",
+      "path": "res://assets/models/psx_mega/padlock_1.glb",
+      "category": "clutter",
+      "anchor": "surface",
+      "desc": "rusted steel padlock",
+      "tags": [
+        "locker",
+        "basement",
+        "gate"
+      ],
+      "scale": 1.5,
+      "yaw_deg": 180,
+      "offset": [
+        -0.002,
+        0.144,
+        -0.0
+      ],
+      "size": [
+        0.093,
+        0.15,
+        0.033
+      ],
+      "footprint": 0.08,
+      "height": 0.15,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "framed_painting",
+      "path": "res://assets/models/psx_mega/painting_1.glb",
+      "category": "wall_prop",
+      "anchor": "wall",
+      "desc": "dark framed painting",
+      "tags": [
+        "living_room",
+        "hallway",
+        "bedroom",
+        "parlor"
+      ],
+      "scale": 1.2,
+      "yaw_deg": 180,
+      "offset": [
+        -0.0,
+        -0.0,
+        0.02
+      ],
+      "size": [
+        0.732,
+        0.821,
+        0.074
+      ],
+      "footprint": 0.366,
+      "height": 0.821,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "keyboard",
+      "path": "res://assets/models/psx_mega/pc_keyboard_mp_1.glb",
+      "category": "electronics",
+      "anchor": "surface",
+      "desc": "mechanical PC keyboard",
+      "tags": [
+        "office",
+        "desk",
+        "study",
+        "retro"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 180,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        0.55,
+        0.037,
+        0.25
+      ],
+      "footprint": 0.275,
+      "height": 0.037,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "crt_monitor",
+      "path": "res://assets/models/psx_mega/pc_monitor_mp_1.glb",
+      "category": "electronics",
+      "anchor": "surface",
+      "desc": "beige CRT computer monitor",
+      "tags": [
+        "office",
+        "study",
+        "bedroom",
+        "lab",
+        "retro"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 180,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.023
+      ],
+      "size": [
+        0.48,
+        0.508,
+        0.412
+      ],
+      "footprint": 0.24,
+      "height": 0.508,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "preserve",
+      "textured": true,
+      "light": {
+        "color": "#80b898",
+        "energy": 0.4,
+        "range": 3.0,
+        "pos": [
+          0.0,
+          0.28,
+          -0.22
+        ]
+      }
+    },
+    {
+      "id": "mouse",
+      "path": "res://assets/models/psx_mega/pc_mouse_mp_1.glb",
+      "category": "electronics",
+      "anchor": "surface",
+      "desc": "beige corded computer mouse",
+      "tags": [
+        "office",
+        "desk",
+        "study"
+      ],
+      "scale": 1.2,
+      "yaw_deg": 180,
+      "offset": [
+        -0.0,
+        -0.0,
+        0.001
+      ],
+      "size": [
+        0.096,
+        0.038,
+        0.176
+      ],
+      "footprint": 0.088,
+      "height": 0.038,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "desktop_pc",
+      "path": "res://assets/models/psx_mega/pc_mp_1.glb",
+      "category": "electronics",
+      "anchor": "surface",
+      "desc": "beige 90s desktop tower",
+      "tags": [
+        "office",
+        "desk",
+        "study",
+        "retro"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 180,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        0.23,
+        0.551,
+        0.55
+      ],
+      "footprint": 0.275,
+      "height": 0.551,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "photo_frame_portrait",
+      "path": "res://assets/models/psx_mega/photo_frame_mp_1.glb",
+      "category": "clutter",
+      "anchor": "surface",
+      "desc": "standing vertical photo frame",
+      "tags": [
+        "bedroom",
+        "living_room",
+        "desk",
+        "memory"
+      ],
+      "scale": 1.25,
+      "yaw_deg": 180,
+      "offset": [
+        0.0,
+        -0.0,
+        -0.06
+      ],
+      "size": [
+        0.233,
+        0.31,
+        0.145
+      ],
+      "footprint": 0.116,
+      "height": 0.31,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "photo_frame",
+      "path": "res://assets/models/psx_mega/photo_frame_mp_2.glb",
+      "category": "clutter",
+      "anchor": "surface",
+      "desc": "standing horizontal photo frame",
+      "tags": [
+        "bedroom",
+        "living_room",
+        "desk",
+        "memory"
+      ],
+      "scale": 1.25,
+      "yaw_deg": 180,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.06
+      ],
+      "size": [
+        0.312,
+        0.23,
+        0.145
+      ],
+      "footprint": 0.156,
+      "height": 0.23,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "concrete_pillar",
+      "path": "res://assets/models/psx_mega/pillar_1.glb",
+      "category": "door_structure",
+      "anchor": "floor",
+      "desc": "square concrete support column",
+      "tags": [
+        "subway",
+        "garage",
+        "lobby",
+        "industrial"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        0.52,
+        3.0,
+        0.52
+      ],
+      "footprint": 0.26,
+      "height": 3.0,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "pillow",
+      "path": "res://assets/models/psx_mega/pillow_mp_1.glb",
+      "category": "clutter",
+      "anchor": "surface",
+      "desc": "worn fabric pillow",
+      "tags": [
+        "bedroom",
+        "living_room",
+        "bed"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 0,
+      "offset": [
+        -0.001,
+        0.002,
+        0.008
+      ],
+      "size": [
+        0.548,
+        0.163,
+        0.814
+      ],
+      "footprint": 0.407,
+      "height": 0.163,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "pill_bottle",
+      "path": "res://assets/models/psx_mega/pills_bottle_1.glb",
+      "category": "medical",
+      "anchor": "surface",
+      "desc": "orange prescription bottle",
+      "tags": [
+        "bathroom",
+        "bedroom",
+        "hospital",
+        "nightstand"
+      ],
+      "scale": 1.45,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.001,
+        -0.0
+      ],
+      "size": [
+        0.107,
+        0.165,
+        0.107
+      ],
+      "footprint": 0.08,
+      "height": 0.165,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "medicine_bottle",
+      "path": "res://assets/models/psx_mega/pills_bottle_2.glb",
+      "category": "medical",
+      "anchor": "surface",
+      "desc": "tall medicine bottle",
+      "tags": [
+        "bathroom",
+        "hospital",
+        "cabinet"
+      ],
+      "scale": 1.45,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        0.11,
+        0.196,
+        0.11
+      ],
+      "footprint": 0.08,
+      "height": 0.196,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "blister_pack",
+      "path": "res://assets/models/psx_mega/pills_packet_1.glb",
+      "category": "medical",
+      "anchor": "surface",
+      "desc": "foil pill blister pack",
+      "tags": [
+        "nightstand",
+        "hospital",
+        "bathroom"
+      ],
+      "scale": 1.45,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        0.194,
+        0.012,
+        0.099
+      ],
+      "footprint": 0.097,
+      "height": 0.02,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "vertical_pipe",
+      "path": "res://assets/models/psx_mega/pipe_1.glb",
+      "category": "door_structure",
+      "anchor": "floor",
+      "desc": "floor-to-ceiling rusted pipe",
+      "tags": [
+        "basement",
+        "boiler",
+        "tunnel",
+        "industrial"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        0.26,
+        3.0,
+        0.26
+      ],
+      "footprint": 0.13,
+      "height": 3.0,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "pipe_elbow",
+      "path": "res://assets/models/psx_mega/pipe_1_corner.glb",
+      "category": "industrial",
+      "anchor": "floor",
+      "desc": "angled pipe elbow",
+      "tags": [
+        "basement",
+        "industrial"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 0,
+      "offset": [
+        -0.085,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        0.43,
+        0.43,
+        0.26
+      ],
+      "footprint": 0.215,
+      "height": 0.43,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "pipe_valve",
+      "path": "res://assets/models/psx_mega/pipe_valve_holder_large_1.glb",
+      "category": "wall_prop",
+      "anchor": "wall",
+      "desc": "red industrial pipe valve",
+      "tags": [
+        "basement",
+        "boiler",
+        "tunnel"
+      ],
+      "scale": 1.2,
+      "yaw_deg": 180,
+      "offset": [
+        -0.001,
+        -0.001,
+        0.02
+      ],
+      "size": [
+        0.337,
+        0.34,
+        0.212
+      ],
+      "footprint": 0.169,
+      "height": 0.34,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "potted_plant",
+      "path": "res://assets/models/psx_mega/planter_pot_mp_1_full.glb",
+      "category": "nature",
+      "anchor": "floor",
+      "desc": "leafy indoor potted plant",
+      "tags": [
+        "living_room",
+        "office",
+        "apartment",
+        "lobby"
+      ],
+      "scale": 1.3,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        0.296,
+        0.27,
+        0.296
+      ],
+      "footprint": 0.148,
+      "height": 0.27,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "plate",
+      "path": "res://assets/models/psx_mega/plate_mp_1.glb",
+      "category": "food",
+      "anchor": "surface",
+      "desc": "ceramic dinner plate",
+      "tags": [
+        "kitchen",
+        "dining",
+        "diner"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        0.328,
+        0.022,
+        0.328
+      ],
+      "footprint": 0.164,
+      "height": 0.022,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "potted_cactus",
+      "path": "res://assets/models/psx_mega/potted_cactus_mp_1.glb",
+      "category": "nature",
+      "anchor": "surface",
+      "desc": "small potted cactus",
+      "tags": [
+        "desk",
+        "windowsill",
+        "motel"
+      ],
+      "scale": 1.2,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        0.211,
+        0.322,
+        0.211
+      ],
+      "footprint": 0.106,
+      "height": 0.322,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "screwdriver",
+      "path": "res://assets/models/psx_mega/screwdriver_mp_1.glb",
+      "category": "industrial",
+      "anchor": "surface",
+      "desc": "flathead screwdriver",
+      "tags": [
+        "garage",
+        "workshop",
+        "desk"
+      ],
+      "scale": 1.25,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        0.021,
+        0.025
+      ],
+      "size": [
+        0.05,
+        0.043,
+        0.395
+      ],
+      "footprint": 0.198,
+      "height": 0.043,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "bookcase_small",
+      "path": "res://assets/models/psx_mega/shelf_mp_2.glb",
+      "category": "bed_storage",
+      "anchor": "floor",
+      "desc": "medium wooden shelf unit",
+      "tags": [
+        "study",
+        "bedroom",
+        "office",
+        "pantry"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 180,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        0.74,
+        1.4,
+        0.44
+      ],
+      "footprint": 0.37,
+      "height": 1.4,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "bookshelf_tall",
+      "path": "res://assets/models/psx_mega/shelf_mp_4.glb",
+      "category": "bed_storage",
+      "anchor": "floor",
+      "desc": "tall wooden bookcase",
+      "tags": [
+        "library",
+        "study",
+        "office",
+        "living_room"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 180,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        1.22,
+        2.19,
+        0.22
+      ],
+      "footprint": 0.61,
+      "height": 2.19,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "wall_shelf",
+      "path": "res://assets/models/psx_mega/shelf_mp_6.glb",
+      "category": "bed_storage",
+      "anchor": "floor",
+      "desc": "narrow utility shelf",
+      "tags": [
+        "study",
+        "garage",
+        "kitchen",
+        "storage"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 180,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        0.82,
+        1.29,
+        0.22
+      ],
+      "footprint": 0.41,
+      "height": 1.29,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "sofa",
+      "path": "res://assets/models/psx_mega/sofa_1.glb",
+      "category": "seating",
+      "anchor": "floor",
+      "desc": "wide vintage sofa",
+      "tags": [
+        "living_room",
+        "apartment",
+        "lobby",
+        "retro"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 180,
+      "offset": [
+        -0.0,
+        -0.0,
+        0.498
+      ],
+      "size": [
+        2.6,
+        1.16,
+        1.005
+      ],
+      "footprint": 1.3,
+      "height": 1.16,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "sofa_dark",
+      "path": "res://assets/models/psx_mega/sofa_3.glb",
+      "category": "seating",
+      "anchor": "floor",
+      "desc": "low three-seat couch",
+      "tags": [
+        "living_room",
+        "motel",
+        "office",
+        "retro"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 180,
+      "offset": [
+        -0.0,
+        -0.0,
+        0.472
+      ],
+      "size": [
+        2.12,
+        0.977,
+        0.935
+      ],
+      "footprint": 1.06,
+      "height": 0.977,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "sofa_plush",
+      "path": "res://assets/models/psx_mega/sofa_4.glb",
+      "category": "seating",
+      "anchor": "floor",
+      "desc": "cushioned parlor couch",
+      "tags": [
+        "living_room",
+        "bedroom",
+        "retro",
+        "parlor"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 180,
+      "offset": [
+        -0.0,
+        -0.0,
+        0.472
+      ],
+      "size": [
+        2.2,
+        1.027,
+        0.935
+      ],
+      "footprint": 1.1,
+      "height": 1.027,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "loveseat",
+      "path": "res://assets/models/psx_mega/sofa_5.glb",
+      "category": "seating",
+      "anchor": "floor",
+      "desc": "two-seat sofa",
+      "tags": [
+        "living_room",
+        "motel",
+        "study"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 180,
+      "offset": [
+        -0.0,
+        -0.0,
+        0.495
+      ],
+      "size": [
+        2.494,
+        1.067,
+        0.99
+      ],
+      "footprint": 1.247,
+      "height": 1.067,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "spoon",
+      "path": "res://assets/models/psx_mega/spoon_mp_1.glb",
+      "category": "food",
+      "anchor": "surface",
+      "desc": "metal spoon",
+      "tags": [
+        "kitchen",
+        "dining",
+        "diner"
+      ],
+      "scale": 1.25,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.003
+      ],
+      "size": [
+        0.073,
+        0.021,
+        0.343
+      ],
+      "footprint": 0.171,
+      "height": 0.021,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "concrete_stairs",
+      "path": "res://assets/models/psx_mega/stairs_5_concrete.glb",
+      "category": "door_structure",
+      "anchor": "floor",
+      "desc": "flight of concrete steps",
+      "tags": [
+        "subway",
+        "stairwell",
+        "garage",
+        "street"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        0.2,
+        -0.038
+      ],
+      "size": [
+        2.0,
+        3.2,
+        4.077
+      ],
+      "footprint": 2.038,
+      "height": 3.2,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "wooden_stairs",
+      "path": "res://assets/models/psx_mega/stairs_5_wood.glb",
+      "category": "door_structure",
+      "anchor": "floor",
+      "desc": "flight of wooden stairs",
+      "tags": [
+        "home",
+        "attic",
+        "cabin"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        0.2,
+        -0.022
+      ],
+      "size": [
+        2.0,
+        3.2,
+        4.045
+      ],
+      "footprint": 2.022,
+      "height": 3.2,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "supply_crate",
+      "path": "res://assets/models/psx_mega/supply_crate_1.glb",
+      "category": "industrial",
+      "anchor": "floor",
+      "desc": "reinforced supply case",
+      "tags": [
+        "bunker",
+        "camp",
+        "warehouse"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        0.001
+      ],
+      "size": [
+        0.668,
+        0.372,
+        0.426
+      ],
+      "footprint": 0.334,
+      "height": 0.372,
+      "surface_top": 0.372,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "syringe",
+      "path": "res://assets/models/psx_mega/syringe_mp_1.glb",
+      "category": "medical",
+      "anchor": "surface",
+      "desc": "medical syringe",
+      "tags": [
+        "hospital",
+        "lab",
+        "alley"
+      ],
+      "scale": 1.4,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        0.022
+      ],
+      "size": [
+        0.076,
+        0.034,
+        0.281
+      ],
+      "footprint": 0.141,
+      "height": 0.034,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "work_table",
+      "path": "res://assets/models/psx_mega/table_large_2.glb",
+      "category": "table",
+      "anchor": "floor",
+      "desc": "wide wooden worktable",
+      "tags": [
+        "workshop",
+        "office",
+        "lab",
+        "basement"
+      ],
+      "scale": 0.95,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        1.615,
+        0.912,
+        0.855
+      ],
+      "footprint": 0.807,
+      "height": 0.912,
+      "surface_top": 0.912,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "counter_table",
+      "path": "res://assets/models/psx_mega/table_large_3.glb",
+      "category": "table",
+      "anchor": "floor",
+      "desc": "long narrow utility table",
+      "tags": [
+        "lab",
+        "diner",
+        "office",
+        "garage"
+      ],
+      "scale": 0.95,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        0.005
+      ],
+      "size": [
+        1.52,
+        0.864,
+        0.655
+      ],
+      "footprint": 0.76,
+      "height": 0.864,
+      "surface_top": 0.864,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "rusty_can",
+      "path": "res://assets/models/psx_mega/tin_can_mp_1_rusty.glb",
+      "category": "clutter",
+      "anchor": "surface",
+      "desc": "dented rusty tin can",
+      "tags": [
+        "alley",
+        "basement",
+        "abandoned"
+      ],
+      "scale": 1.15,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        0.041
+      ],
+      "size": [
+        0.129,
+        0.26,
+        0.21
+      ],
+      "footprint": 0.105,
+      "height": 0.26,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "restroom_stall",
+      "path": "res://assets/models/psx_mega/toilet_cabin_mp_1.glb",
+      "category": "bathroom",
+      "anchor": "floor",
+      "desc": "partitioned restroom stall",
+      "tags": [
+        "bathroom",
+        "station",
+        "school"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 180,
+      "offset": [
+        0.72,
+        0.04,
+        -0.721
+      ],
+      "size": [
+        1.52,
+        2.38,
+        1.558
+      ],
+      "footprint": 0.779,
+      "height": 2.38,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "toilet",
+      "path": "res://assets/models/psx_mega/toilet_mp_1.glb",
+      "category": "bathroom",
+      "anchor": "floor",
+      "desc": "porcelain toilet",
+      "tags": [
+        "bathroom",
+        "motel",
+        "public"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 180,
+      "offset": [
+        -0.0,
+        0.235,
+        -0.153
+      ],
+      "size": [
+        0.562,
+        1.007,
+        0.897
+      ],
+      "footprint": 0.449,
+      "height": 1.007,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "toy_block",
+      "path": "res://assets/models/psx_mega/toy_brick_1.glb",
+      "category": "clutter",
+      "anchor": "surface",
+      "desc": "plastic toy brick",
+      "tags": [
+        "bedroom",
+        "nursery",
+        "childhood"
+      ],
+      "scale": 2.2,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        0.066,
+        0.055,
+        0.132
+      ],
+      "footprint": 0.08,
+      "height": 0.055,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "subway_tunnel",
+      "path": "res://assets/models/psx_mega/tunnel_1.glb",
+      "category": "door_structure",
+      "anchor": "floor",
+      "desc": "tiled underground tunnel arch",
+      "tags": [
+        "subway",
+        "sewer",
+        "underground",
+        "train"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        0.04,
+        0.01
+      ],
+      "size": [
+        3.0,
+        2.693,
+        6.02
+      ],
+      "footprint": 3.01,
+      "height": 2.693,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "crt_tv",
+      "path": "res://assets/models/psx_mega/tv_mp_1.glb",
+      "category": "electronics",
+      "anchor": "surface",
+      "desc": "bulky 90s CRT television",
+      "tags": [
+        "living_room",
+        "bedroom",
+        "motel",
+        "retro",
+        "analog"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 180,
+      "offset": [
+        -0.0,
+        -0.0,
+        0.121
+      ],
+      "size": [
+        0.51,
+        0.789,
+        0.418
+      ],
+      "footprint": 0.255,
+      "height": 0.789,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "preserve",
+      "textured": true,
+      "light": {
+        "color": "#7898b0",
+        "energy": 0.45,
+        "range": 3.5,
+        "pos": [
+          0.0,
+          0.42,
+          -0.24
+        ]
+      }
+    },
+    {
+      "id": "tv_remote",
+      "path": "res://assets/models/psx_mega/tv_remote_mp_1.glb",
+      "category": "electronics",
+      "anchor": "surface",
+      "desc": "television remote control",
+      "tags": [
+        "living_room",
+        "motel",
+        "retro"
+      ],
+      "scale": 1.25,
+      "yaw_deg": 0,
+      "offset": [
+        -0.004,
+        -0.0,
+        0.012
+      ],
+      "size": [
+        0.092,
+        0.025,
+        0.358
+      ],
+      "footprint": 0.179,
+      "height": 0.025,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "tv_stand",
+      "path": "res://assets/models/psx_mega/tv_table_1.glb",
+      "category": "table",
+      "anchor": "floor",
+      "desc": "wooden TV cabinet stand",
+      "tags": [
+        "living_room",
+        "motel",
+        "bedroom",
+        "retro"
+      ],
+      "scale": 0.95,
+      "yaw_deg": 180,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.038
+      ],
+      "size": [
+        1.558,
+        0.703,
+        0.513
+      ],
+      "footprint": 0.779,
+      "height": 0.703,
+      "surface_top": 0.703,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "media_console",
+      "path": "res://assets/models/psx_mega/tv_table_4.glb",
+      "category": "table",
+      "anchor": "floor",
+      "desc": "tall wooden media console",
+      "tags": [
+        "living_room",
+        "study",
+        "retro"
+      ],
+      "scale": 0.9,
+      "yaw_deg": 180,
+      "offset": [
+        -0.0,
+        -0.0,
+        0.017
+      ],
+      "size": [
+        1.386,
+        0.873,
+        0.754
+      ],
+      "footprint": 0.693,
+      "height": 0.873,
+      "surface_top": 0.846,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "vending_machine",
+      "path": "res://assets/models/psx_mega/vending_machine_1.glb",
+      "category": "electronics",
+      "anchor": "floor",
+      "desc": "illuminated soda vending machine",
+      "tags": [
+        "hallway",
+        "subway",
+        "station",
+        "motel",
+        "diner",
+        "street"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 180,
+      "offset": [
+        -0.0,
+        -0.0,
+        0.049
+      ],
+      "size": [
+        0.952,
+        2.006,
+        0.675
+      ],
+      "footprint": 0.476,
+      "height": 2.006,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "preserve",
+      "textured": true,
+      "light": {
+        "color": "#d8ecff",
+        "energy": 0.9,
+        "range": 5.5,
+        "pos": [
+          0.0,
+          1.15,
+          -0.38
+        ]
+      }
+    },
+    {
+      "id": "air_vent",
+      "path": "res://assets/models/psx_mega/vent_1.glb",
+      "category": "wall_prop",
+      "anchor": "wall",
+      "desc": "louvered metal air vent",
+      "tags": [
+        "office",
+        "hospital",
+        "subway",
+        "hallway"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 180,
+      "offset": [
+        -0.0,
+        -0.0,
+        0.02
+      ],
+      "size": [
+        0.82,
+        0.8,
+        0.03
+      ],
+      "footprint": 0.41,
+      "height": 0.8,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "grate_vent",
+      "path": "res://assets/models/psx_mega/vent_2.glb",
+      "category": "wall_prop",
+      "anchor": "wall",
+      "desc": "duct ventilation grate",
+      "tags": [
+        "basement",
+        "tunnel",
+        "industrial"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 180,
+      "offset": [
+        -0.0,
+        -0.0,
+        0.02
+      ],
+      "size": [
+        0.82,
+        0.8,
+        0.04
+      ],
+      "footprint": 0.41,
+      "height": 0.8,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "vhs_tape",
+      "path": "res://assets/models/psx_mega/vhs_tape_1.glb",
+      "category": "electronics",
+      "anchor": "surface",
+      "desc": "black VHS cassette tape",
+      "tags": [
+        "living_room",
+        "video",
+        "retro",
+        "analog"
+      ],
+      "scale": 1.25,
+      "yaw_deg": 0,
+      "offset": [
+        -0.005,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        0.21,
+        0.056,
+        0.375
+      ],
+      "footprint": 0.188,
+      "height": 0.056,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "walkie_talkie",
+      "path": "res://assets/models/psx_mega/walkie_talkie_1.glb",
+      "category": "electronics",
+      "anchor": "surface",
+      "desc": "handheld radio transceiver",
+      "tags": [
+        "security",
+        "forest",
+        "industrial",
+        "bunker"
+      ],
+      "scale": 1.1,
+      "yaw_deg": 0,
+      "offset": [
+        -0.003,
+        -0.0,
+        0.057
+      ],
+      "size": [
+        0.114,
+        0.053,
+        0.392
+      ],
+      "footprint": 0.196,
+      "height": 0.053,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "radio_handset",
+      "path": "res://assets/models/psx_mega/walkie_talkie_2.glb",
+      "category": "electronics",
+      "anchor": "surface",
+      "desc": "rugged two-way radio",
+      "tags": [
+        "security",
+        "camp",
+        "station"
+      ],
+      "scale": 1.1,
+      "yaw_deg": 0,
+      "offset": [
+        -0.009,
+        -0.0,
+        0.068
+      ],
+      "size": [
+        0.125,
+        0.051,
+        0.414
+      ],
+      "footprint": 0.207,
+      "height": 0.051,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "wardrobe",
+      "path": "res://assets/models/psx_mega/wardrobe_mp_1.glb",
+      "category": "bed_storage",
+      "anchor": "floor",
+      "desc": "tall wooden wardrobe",
+      "tags": [
+        "bedroom",
+        "attic",
+        "hotel",
+        "closet"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 180,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        1.34,
+        2.1,
+        0.64
+      ],
+      "footprint": 0.67,
+      "height": 2.1,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "barred_window",
+      "path": "res://assets/models/psx_mega/window_metal_bars_single.glb",
+      "category": "wall_prop",
+      "anchor": "wall",
+      "desc": "iron-barred window frame",
+      "tags": [
+        "prison",
+        "basement",
+        "hospital",
+        "alley"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 180,
+      "offset": [
+        -0.0,
+        -1.7,
+        0.06
+      ],
+      "size": [
+        1.12,
+        1.6,
+        0.141
+      ],
+      "footprint": 0.56,
+      "height": 1.6,
+      "surface_top": -1.0,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "crate_low",
+      "path": "res://assets/models/psx_mega/wooden_crate_1.glb",
+      "category": "industrial",
+      "anchor": "floor",
+      "desc": "low wooden crate",
+      "tags": [
+        "warehouse",
+        "dock",
+        "basement"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 0,
+      "offset": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "size": [
+        0.72,
+        0.36,
+        0.504
+      ],
+      "footprint": 0.36,
+      "height": 0.36,
+      "surface_top": 0.36,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    },
+    {
+      "id": "wooden_crate",
+      "path": "res://assets/models/psx_mega/wooden_crate_4.glb",
+      "category": "industrial",
+      "anchor": "floor",
+      "desc": "heavy wooden shipping crate",
+      "tags": [
+        "warehouse",
+        "dock",
+        "cargo",
+        "garage"
+      ],
+      "scale": 1.0,
+      "yaw_deg": 0,
+      "offset": [
+        0.005,
+        -0.0,
+        0.001
+      ],
+      "size": [
+        1.089,
+        1.082,
+        1.082
+      ],
+      "footprint": 0.544,
+      "height": 1.082,
+      "surface_top": 1.08,
+      "alpha_mode": "opaque",
+      "emissive": "none",
+      "textured": true
+    }
+  ]
+}

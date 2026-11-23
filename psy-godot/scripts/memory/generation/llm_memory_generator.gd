@@ -14,7 +14,7 @@ const MAX_DESCRIPTION := 4000
 const MAX_RESPONSE_BYTES := 262144
 
 var url: String = ""
-var timeout_seconds: float = 90.0
+var timeout_seconds: float = 150.0
 
 
 func _init(p_url: String = "") -> void:

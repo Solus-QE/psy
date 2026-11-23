@@ -21,6 +21,12 @@ extends Node
 ## and post effect reacts to. Blinks, irregular clock ticks, the telephone,
 ## interactions and a collapsing memory pulse it. focus_at() makes the last
 ## object you touched look larger for a few seconds (psy_focus).
+##
+## Described perception (Perception Studio): `override` lays a described state
+## over the game's own. Each family blends toward it before the comfort
+## settings scale it, and the published intensity / onset follow, so the
+## shaders that read them directly agree. The game's own state keeps running
+## underneath (game_intensity) and returns when the override is released.
 
 const GROUP := &"perception_effect"
 ## Shared breathing period (seconds). Audio loops and shaders follow it.
@@ -43,6 +49,12 @@ var breath_phase: float = 0.0
 var event: float = 0.0
 ## family -> published weight (0..~1.5)
 var families: Dictionary = {}
+## The described state laid over the game's (never saved).
+var override := PerceptionOverride.new()
+## Intensity driven by the game alone (intensity = this, blended with override).
+var game_intensity: float = 0.0
+var _game_onset: float = 0.0
+var _last_limited_pulse: float = -100.0
 
 var _fov: float = 0.0
 var _shake: Vector3 = Vector3.ZERO
@@ -83,7 +95,10 @@ func _connect_late() -> void:
 
 func reset() -> void:
 	intensity = 0.0
+	game_intensity = 0.0
 	onset = 0.0
+	_game_onset = 0.0
+	override.clear()
 	ending = 0.0
 	entity = 0.0
 	event = 0.0
@@ -103,6 +118,17 @@ func fx(family: String) -> float:
 ## Add an event pulse (0..1). Pulses stack but are soft-clipped.
 func pulse(amount: float) -> void:
 	event = minf(1.2, event + amount * (1.0 - event * 0.5))
+
+
+## A pulse at most once every `min_gap` seconds (for player-driven tools,
+## which could otherwise strobe the room). Returns whether it pulsed.
+func pulse_limited(amount: float, min_gap: float = 2.0) -> bool:
+	var now := Time.get_ticks_msec() / 1000.0
+	if now - _last_limited_pulse < min_gap:
+		return false
+	_last_limited_pulse = now
+	pulse(amount)
+	return true
 
 
 ## A temporal hitch: the shared breathing rhythm stalls for a moment.
@@ -146,8 +172,14 @@ func _process(delta: float) -> void:
 	if forced >= 0.0 and not GameState.is_ending():
 		target = forced
 		rate = 0.5
-	intensity = move_toward(intensity, target, delta * rate)
-	onset = move_toward(onset, 1.0 if (GameState.watch_active or forced > 0.0) else 0.0, delta / 6.0)
+	game_intensity = move_toward(game_intensity, target, delta * rate)
+	_game_onset = move_toward(_game_onset, 1.0 if (GameState.watch_active or forced > 0.0) else 0.0, delta / 6.0)
+	if override.active and GameState.is_ending():
+		override.release() # the ending is never overridden
+	override.update(delta)
+	var ob := override.blend
+	intensity = lerpf(game_intensity, maxf(game_intensity * 0.4, override.intensity_hint()), ob) if ob > 0.0 else game_intensity
+	onset = maxf(_game_onset, ob * override.target("city")) if ob > 0.0 else _game_onset
 	ending = move_toward(ending, 1.0 if GameState.is_ending() else 0.0, delta / 3.5)
 	var proximity := GameState.entity_proximity() if GameState.world_shift_count > 0 else 0.0
 	entity = lerpf(entity, proximity, 1.0 - exp(-delta * 2.0))
@@ -190,11 +222,14 @@ func _update_phone(delta: float) -> void:
 func _update_families() -> void:
 	var motion := PerceptionSettings.motion_scale()
 	var image := PerceptionSettings.distortion_scale()
+	var ob := override.blend
 	for f: String in PerceptionProfile.FAMILIES:
-		var w := profile.weight(f, intensity)
+		var w := profile.weight(f, game_intensity)
 		w = maxf(w, ending * profile.ending_boost * 0.8)
 		if f == "city":
-			w *= onset
+			w *= _game_onset
+		if ob > 0.0:
+			w = lerpf(w, override.target(f), ob)
 		w *= PerceptionSettings.family_weight(f) * (motion if f in MOTION_FAMILIES else image)
 		families[f] = w
 

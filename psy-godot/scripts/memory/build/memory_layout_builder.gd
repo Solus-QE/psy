@@ -17,13 +17,17 @@ const STYLE_MATERIALS := {
 
 static func build(ctx: MemoryBuildContext) -> void:
 	var r := ProcGeo.node(ctx.world, "Layout")
-	if ctx.layout_kind == "cave":
+	if not ctx.zone_map.is_empty():
+		_build_zones(ctx, r)
+	elif ctx.layout_kind == "cave":
 		_build_cave(ctx, r)
 	elif ctx.interior:
 		_build_interior(ctx, r)
 	else:
 		_build_exterior(ctx, r)
 	_prepare_for_decay(r)
+	if (not ctx.zone_map.is_empty() and _has_open_zone(ctx)) or (not ctx.interior and ctx.layout_kind != "cave"):
+		_build_horizon(ctx, r)
 
 
 ## Milestone 4: architecture is subdivided (about one vertex row per metre)
@@ -73,13 +77,20 @@ static func _build_interior(ctx: MemoryBuildContext, r: Node3D) -> void:
 			openings.append([zc - ww * 0.5, zc + ww * 0.5, y0, y1])
 	for side: float in [-1.0, 1.0]:
 		_long_wall(ctx, r, side, wall_mat, glass, openings)
+	var cut_dicts: Array = []
+	for o: Array in openings:
+		cut_dicts.append({"u0": float(o[0]), "u1": float(o[1]), "y0": float(o[2]), "y1": float(o[3])})
+	ctx.single_wall_cuts["west"] = cut_dicts
+	ctx.single_wall_cuts["east"] = cut_dicts
 	# Far end: one large window in halls with windows (a rose window, roughly).
 	var far_opening: Array = []
 	if ctx.layout_kind == "hall" and not openings.is_empty():
 		var s := minf(ctx.size.x * 0.3, h * 0.35)
 		far_opening = [-s * 0.5, s * 0.5, h * 0.42, h * 0.42 + s]
+		ctx.single_wall_cuts["north"] = [{"u0": float(far_opening[0]), "u1": float(far_opening[1]), "y0": float(far_opening[2]), "y1": float(far_opening[3])}]
 	_cross_wall(ctx, r, -hz - t, -hz, wall_mat, glass, far_opening)
 	_cross_wall(ctx, r, hz, hz + t, wall_mat, glass, [])
+	_add_room_trim(ctx, r, Vector3.ZERO, hx, hz, h, t, true, wall_mat)
 
 	_build_columns(ctx, r, wall_mat)
 	_build_roof(ctx, r)
@@ -111,6 +122,7 @@ static func _long_wall(ctx: MemoryBuildContext, r: Node3D, side: float, mat: Mat
 		var size := Vector2(o[1] - o[0], o[3] - o[2])
 		var center := Vector3((x0 + x1) * 0.5, (o[2] + o[3]) * 0.5, (o[0] + o[1]) * 0.5)
 		ProcGeo.quad(r, size, center, glass, Vector3(0, -90.0 * side, 0))
+		_window_trim(r, center, size, false, t)
 		ctx.collider_box(r, Vector3(t, size.y, size.x), center)
 		ctx.count("windows")
 		z = o[1]
@@ -131,6 +143,7 @@ static func _cross_wall(ctx: MemoryBuildContext, r: Node3D, z0: float, z1: float
 	var size := Vector2(o[1] - o[0], o[3] - o[2])
 	var center := Vector3((o[0] + o[1]) * 0.5, (o[2] + o[3]) * 0.5, (z0 + z1) * 0.5)
 	ProcGeo.quad(r, size, center, glass)
+	_window_trim(r, center, size, true, absf(z1 - z0))
 	ctx.collider_box(r, Vector3(size.x, size.y, absf(z1 - z0)), center)
 	ctx.count("windows")
 
@@ -475,3 +488,463 @@ static func _pier(ctx: MemoryBuildContext, r: Node3D) -> void:
 		z -= 2.5
 	ctx.reserve(x, (z_start + z_end) * 0.5, 0.0)
 	ctx.note("pier at x=%.1f from z=%.1f to %.1f" % [x, z_start, z_end])
+
+
+# --- Multi-zone connected architecture (Schema v2) -----------------------------------
+
+static func _build_zones(ctx: MemoryBuildContext, r: Node3D) -> void:
+	var t := 0.28
+	ctx.wall_thickness = t
+	var glass := _glass_material(ctx)
+	var reciprocal := _collect_reciprocal_portals(ctx)
+	var zones_raw: Array = (ctx.d.layout as Dictionary).get("zones", [])
+	# If any zone is open sky, add subtle perimeter ground plane underneath so horizon reads cleanly.
+	var any_open := false
+	for z: Dictionary in zones_raw:
+		if bool(z.get("open_sky", false)) or str(z.get("roof_kind", "")) == "open":
+			any_open = true
+			break
+	if any_open:
+		var gmat := MemoryMaterials.get_mat(ctx.d.layout.ground_material, "grass")
+		ProcGeo.plane(r, Vector2(ctx.size.x + 240.0, ctx.size.z + 240.0), Vector3(0, -0.36, 0), gmat)
+
+	for zi in zones_raw.size():
+		var z: Dictionary = zones_raw[zi]
+		var zid := str(z.get("id", ""))
+		var zc := MemorySpec.vec3(z.get("center"), Vector3.ZERO)
+		var zs := MemorySpec.vec3(z.get("size"), Vector3(10, 4, 10))
+		var hx := zs.x * 0.5
+		var hz := zs.z * 0.5
+		var h := zs.y
+		var floor_mat := MemoryMaterials.get_mat(str(z.get("floor_material", "default")),
+				ctx.d.architecture.floor_material if ctx.d.architecture.floor_material != "default" else style_material(ctx, 1))
+		var wall_mat := MemoryMaterials.get_mat(str(z.get("wall_material", "default")),
+				ctx.d.architecture.wall_material if ctx.d.architecture.wall_material != "default" else style_material(ctx, 0))
+		var ceil_mat := MemoryMaterials.get_mat(str(z.get("ceiling_material", "default")), style_material(ctx, 2))
+		var zr := ProcGeo.node(r, "Zone_%s" % zid)
+
+		# Floor slab
+		ctx.box(zr, Vector3(zc.x - hx - t, zc.y - 0.35, zc.z - hz - t), Vector3(zc.x + hx + t, zc.y, zc.z + hz + t), floor_mat)
+
+		# Optional water basin inside the zone (stone fountain curb in gardens/halls, flush puddle on modern/asphalt floors)
+		var wp: Array = z.get("water_patch", [0.0, 0.0, 0.0, 0.0])
+		if wp.size() == 4 and float(wp[2]) > 0.25 and float(wp[3]) > 0.25:
+			var px := zc.x + float(wp[0])
+			var pz := zc.z + float(wp[1])
+			var pw := minf(float(wp[2]), zs.x - 1.0)
+			var pd := minf(float(wp[3]), zs.z - 1.0)
+			var use_curb := str(z.get("floor_material", "default")) in ["stone", "cobblestone", "moss", "marble", "terrazzo"]
+			if use_curb:
+				var curb := MemoryMaterials.get_mat("stone")
+				ProcGeo.box(zr, Vector3(pw + 0.24, 0.14, 0.12), Vector3(px, zc.y + 0.07, pz - pd * 0.5 - 0.06), curb)
+				ProcGeo.box(zr, Vector3(pw + 0.24, 0.14, 0.12), Vector3(px, zc.y + 0.07, pz + pd * 0.5 + 0.06), curb)
+				ProcGeo.box(zr, Vector3(0.12, 0.14, pd), Vector3(px - pw * 0.5 - 0.06, zc.y + 0.07, pz), curb)
+				ProcGeo.box(zr, Vector3(0.12, 0.14, pd), Vector3(px + pw * 0.5 + 0.06, zc.y + 0.07, pz), curb)
+			ProcGeo.plane(zr, Vector2(pw, pd), Vector3(px, zc.y + (0.05 if use_curb else 0.015), pz), MemoryMaterials.get_mat("water"))
+			ctx.manifest.has_water = true
+
+		# Optional interior/courtyard grass tufts
+		var gd := float(z.get("grass_density", 0.0))
+		if gd > 0.05:
+			_zone_grass(ctx, zr, zc, hx, hz, gd)
+
+		# Walls with portals + windows
+		var is_open := bool(z.get("open_sky", false))
+		var wall_h := minf(h, 2.6) if is_open else h
+		var win_n := int(z.get("windows_per_wall", 1)) if not is_open else 0
+		var zone_cuts: Dictionary = {}
+		for wside: String in MemorySchema.ZONE_WALLS:
+			var span := zs.x if (wside == "north" or wside == "south") else zs.z
+			var cuts: Array = []
+			for pt: Dictionary in z.get("portals", []):
+				if str(pt.get("wall", "")) == wside:
+					cuts.append(_clamp_cut(float(pt.get("offset", 0.0)), float(pt.get("width", 2.2)), float(pt.get("height", 2.6)), span, wall_h, str(pt.get("style", "doorway"))))
+			for rcut: Dictionary in reciprocal.get(zid + "|" + wside, []):
+				cuts.append(_clamp_cut(float(rcut.offset), float(rcut.width), float(rcut.height), span, wall_h, str(rcut.style)))
+			if cuts.is_empty() and win_n > 0 and span >= 4.0 and wall_h >= 2.6:
+				# Keep southern back wall behind player spawn solid on the first zone
+				if not (zi == 0 and wside == "south"):
+					var wn := mini(win_n, int(floor(span / 3.5)))
+					for wi in wn:
+						var off := -span * 0.5 + span * (float(wi) + 0.5) / wn
+						cuts.append({"u0": off - 0.75, "u1": off + 0.75, "y0": 1.0, "y1": minf(wall_h - 0.45, 2.55), "style": "window"})
+			cuts = _merge_cuts(cuts, span)
+			zone_cuts[wside] = cuts
+			# Keep courtyard exterior sides without portals as low parapet walls (1.15m) so trees, sky,
+			# and distant horizon silhouettes remain visible while full-height colliders still bound the player.
+			var has_portal := false
+			for c: Dictionary in cuts:
+				if str(c.get("style", "")) != "window":
+					has_portal = true
+					break
+			var side_h := wall_h if (not is_open or has_portal) else minf(wall_h, 1.15)
+			_build_zone_wall(ctx, zr, zc, hx, hz, side_h, t, wside, cuts, wall_mat, glass)
+			if is_open and side_h < h:
+				var horiz := (wside == "north" or wside == "south")
+				var fixed := (zc.z - hz - t * 0.5) if wside == "north" else (zc.z + hz + t * 0.5) if wside == "south" else (zc.x - hx - t * 0.5) if wside == "west" else (zc.x + hx + t * 0.5)
+				var extra_h := (h + 1.0) - side_h
+				var cpos := Vector3(zc.x, zc.y + side_h + extra_h * 0.5, fixed) if horiz else Vector3(fixed, zc.y + side_h + extra_h * 0.5, zc.z)
+				ctx.collider_box(zr, Vector3((hx + t) * 2.0, extra_h, t) if horiz else Vector3(t, extra_h, (hz + t) * 2.0), cpos)
+		if ctx.zone_map.has(zid):
+			(ctx.zone_map[zid] as Dictionary)["wall_cuts"] = zone_cuts
+		_add_room_trim(ctx, zr, zc, hx, hz, wall_h, t, not is_open, wall_mat)
+
+		# Roof / Ceiling
+		var rkind := str(z.get("roof_kind", "open" if is_open else "flat"))
+		if is_open or rkind == "open":
+			continue
+		if rkind == "flat" and minf(zs.x, zs.z) >= 5.0:
+			_add_ceiling_beams(zr, zc, hx, hz, h, t)
+		_build_zone_roof(ctx, zr, zc, hx, hz, h, t, rkind, ceil_mat, wall_mat)
+		ctx.count("zone_built")
+
+
+static func _collect_reciprocal_portals(ctx: MemoryBuildContext) -> Dictionary:
+	var out: Dictionary = {}
+	var opp := {"north": "south", "south": "north", "east": "west", "west": "east"}
+	for zid: String in ctx.zone_map:
+		var zinfo: Dictionary = ctx.zone_map[zid]
+		var zc: Vector3 = zinfo.center
+		var zh: Vector2 = zinfo.half
+		for pt: Dictionary in (zinfo.raw as Dictionary).get("portals", []):
+			var tz := str(pt.get("to_zone", ""))
+			if not ctx.zone_map.has(tz):
+				continue
+			var target: Dictionary = ctx.zone_map[tz]
+			var tc: Vector3 = target.center
+			var th: Vector2 = target.half
+			var wside := str(pt.get("wall", "north"))
+			var rev: String = opp.get(wside, "south")
+			var dist := 999.0
+			var mapped_off := 0.0
+			if wside == "north" or wside == "south":
+				var p_world_x := zc.x + float(pt.get("offset", 0.0))
+				var p_world_z := zc.z + (-zh.y if wside == "north" else zh.y)
+				var t_wall_z := tc.z + (th.y if rev == "south" else -th.y)
+				dist = absf(p_world_z - t_wall_z)
+				mapped_off = p_world_x - tc.x
+			else:
+				var p_world_z := zc.z + float(pt.get("offset", 0.0))
+				var p_world_x := zc.x + (-zh.x if wside == "west" else zh.x)
+				var t_wall_x := tc.x + (th.x if rev == "west" else -th.x)
+				dist = absf(p_world_x - t_wall_x)
+				mapped_off = p_world_z - tc.z
+			if dist <= 1.6:
+				var k := tz + "|" + rev
+				if not out.has(k):
+					out[k] = []
+				(out[k] as Array).append({
+					"offset": mapped_off,
+					"width": float(pt.get("width", 2.2)),
+					"height": float(pt.get("height", 2.6)),
+					"style": str(pt.get("style", "doorway")),
+				})
+	return out
+
+
+static func _clamp_cut(offset: float, width: float, height: float, span: float, wall_h: float, style: String) -> Dictionary:
+	var half_span := span * 0.5 - 0.35
+	var u0 := clampf(offset - width * 0.5, -half_span, half_span - 0.6)
+	var u1 := clampf(offset + width * 0.5, u0 + 0.6, half_span)
+	var y0 := 0.95 if style == "window" else 0.0
+	var y1 := clampf(height, y0 + 0.8, wall_h - 0.25)
+	return {"u0": u0, "u1": u1, "y0": y0, "y1": y1, "style": style}
+
+
+static func _merge_cuts(cuts: Array, span: float) -> Array:
+	if cuts.size() <= 1:
+		return cuts
+	cuts.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a.u0) < float(b.u0))
+	var out: Array = [cuts[0]]
+	for i in range(1, cuts.size()):
+		var cur: Dictionary = cuts[i]
+		var prev: Dictionary = out[-1]
+		if float(cur.u0) <= float(prev.u1) + 0.05:
+			prev.u1 = clampf(maxf(float(prev.u1), float(cur.u1)), -span * 0.5 + 0.3, span * 0.5 - 0.3)
+			prev.y1 = maxf(float(prev.y1), float(cur.y1))
+			prev.y0 = minf(float(prev.y0), float(cur.y0))
+			if str(cur.style) != "window":
+				prev.style = cur.style
+		else:
+			out.append(cur)
+	return out
+
+
+static func _build_zone_wall(ctx: MemoryBuildContext, zr: Node3D, zc: Vector3, hx: float, hz: float,
+		h: float, t: float, wside: String, cuts: Array, wall_mat: Material, glass: Material) -> void:
+	var horiz := (wside == "north" or wside == "south")
+	var span := hx if horiz else hz
+	var u := -span - t
+	var fixed := (zc.z - hz - t * 0.5) if wside == "north" else (zc.z + hz + t * 0.5) if wside == "south" else (zc.x - hx - t * 0.5) if wside == "west" else (zc.x + hx + t * 0.5)
+	for cut: Dictionary in cuts:
+		var u0 := float(cut.u0)
+		var u1 := float(cut.u1)
+		var y0 := float(cut.y0)
+		var y1 := float(cut.y1)
+		if u0 > u + 0.01:
+			_wall_segment(ctx, zr, horiz, zc, fixed, t, u, u0, 0.0, h, wall_mat)
+		if y0 > 0.05:
+			_wall_segment(ctx, zr, horiz, zc, fixed, t, u0, u1, 0.0, y0, wall_mat)
+		if h - y1 > 0.05:
+			_wall_segment(ctx, zr, horiz, zc, fixed, t, u0, u1, y1, h, wall_mat)
+		if str(cut.style) == "window":
+			var wsz := Vector2(u1 - u0, y1 - y0)
+			var wpos := Vector3(zc.x + (u0 + u1) * 0.5, zc.y + (y0 + y1) * 0.5, fixed) if horiz else Vector3(fixed, zc.y + (y0 + y1) * 0.5, zc.z + (u0 + u1) * 0.5)
+			var rot := Vector3.ZERO if horiz else Vector3(0, 90.0, 0)
+			ProcGeo.box(zr, Vector3(wsz.x, wsz.y, 0.03), wpos, glass, rot)
+			_window_trim(zr, wpos, wsz, horiz, t)
+			ctx.collider_box(zr, Vector3(wsz.x, wsz.y, t) if horiz else Vector3(t, wsz.y, wsz.x), wpos)
+			ctx.count("windows")
+		elif str(cut.style) in ["doorway", "arch"]:
+			_portal_trim(zr, zc, fixed, t, horiz, u0, u1, y1, str(cut.style) == "arch")
+		u = u1
+	if span + t > u + 0.01:
+		_wall_segment(ctx, zr, horiz, zc, fixed, t, u, span + t, 0.0, h, wall_mat)
+
+
+static func _wall_segment(ctx: MemoryBuildContext, zr: Node3D, horiz: bool, zc: Vector3, fixed: float, t: float,
+		u0: float, u1: float, y0: float, y1: float, mat: Material) -> void:
+	if horiz:
+		ctx.box(zr, Vector3(zc.x + u0, zc.y + y0, fixed - t * 0.5), Vector3(zc.x + u1, zc.y + y1, fixed + t * 0.5), mat)
+	else:
+		ctx.box(zr, Vector3(fixed - t * 0.5, zc.y + y0, zc.z + u0), Vector3(fixed + t * 0.5, zc.y + y1, zc.z + u1), mat)
+
+
+static func _build_zone_roof(ctx: MemoryBuildContext, zr: Node3D, zc: Vector3, hx: float, hz: float, h: float,
+		t: float, rkind: String, mat: Material, wall_mat: Material) -> void:
+	if rkind == "skylight":
+		var bw := clampf(hx * 0.32, 0.6, 2.2)
+		var bd := clampf(hz * 0.32, 0.6, 2.2)
+		ctx.box(zr, Vector3(zc.x - hx - t, zc.y + h, zc.z - hz - t), Vector3(zc.x + hx + t, zc.y + h + 0.35, zc.z - hz + bd), mat)
+		ctx.box(zr, Vector3(zc.x - hx - t, zc.y + h, zc.z + hz - bd), Vector3(zc.x + hx + t, zc.y + h + 0.35, zc.z + hz + t), mat)
+		ctx.box(zr, Vector3(zc.x - hx - t, zc.y + h, zc.z - hz + bd), Vector3(zc.x - hx + bw, zc.y + h + 0.35, zc.z + hz - bd), mat)
+		ctx.box(zr, Vector3(zc.x + hx - bw, zc.y + h, zc.z - hz + bd), Vector3(zc.x + hx + t, zc.y + h + 0.35, zc.z + hz - bd), mat)
+		# Slim mullions over the sky aperture
+		var bar := MemoryMaterials.get_mat("metal")
+		for ix: float in [-0.25, 0.25]:
+			ProcGeo.box(zr, Vector3(0.08, 0.14, 2.0 * (hz - bd)), Vector3(zc.x + ix * hx, zc.y + h + 0.12, zc.z), bar)
+		ctx.roof_holes.append(Vector3(zc.x, zc.y + h, zc.z))
+		ctx.manifest.roof_holes = ctx.roof_holes.size()
+		return
+	if rkind == "gabled" or rkind == "vaulted" or rkind == "broken":
+		var rise := clampf(hx * 0.45, 0.8, 3.8)
+		var segs := 8
+		var holes := 0.25 if rkind == "broken" else 0.0
+		for i in segs:
+			var x0 := lerpf(-hx, hx, float(i) / segs)
+			var x1 := lerpf(-hx, hx, float(i + 1) / segs)
+			var y0 := h + rise * (1.0 - absf(x0) / hx if rkind == "gabled" or rkind == "broken" else sin(PI * float(i) / segs))
+			var y1 := h + rise * (1.0 - absf(x1) / hx if rkind == "gabled" or rkind == "broken" else sin(PI * float(i + 1) / segs))
+			var mid_x := zc.x + (x0 + x1) * 0.5
+			var mid_y := zc.y + (y0 + y1) * 0.5
+			var top_y := (y0 + y1) * 0.5 + 0.08
+			if top_y > h + 0.04:
+				for ez: float in [zc.z - hz - t * 0.5, zc.z + hz + t * 0.5]:
+					_wall_segment(ctx, zr, true, zc, ez, t, x0 - 0.02, x1 + 0.02, h, top_y, wall_mat)
+			if holes > 0.0 and i > 1 and i < segs - 2 and ctx.rng.randf() < holes:
+				ctx.roof_holes.append(Vector3(mid_x, mid_y, zc.z))
+				continue
+			var seg_len := Vector2(x1 - x0, y1 - y0).length() + 0.08
+			var ang := rad_to_deg(atan2(y1 - y0, x1 - x0))
+			ProcGeo.box(zr, Vector3(seg_len, 0.32, 2.0 * (hz + t)), Vector3(mid_x, mid_y + 0.14, zc.z), mat, Vector3(0, 0, ang))
+		ctx.manifest.roof_holes = ctx.roof_holes.size()
+		return
+	ctx.box(zr, Vector3(zc.x - hx - t, zc.y + h, zc.z - hz - t), Vector3(zc.x + hx + t, zc.y + h + 0.35, zc.z + hz + t), mat)
+
+
+static func _zone_grass(ctx: MemoryBuildContext, zr: Node3D, zc: Vector3, hx: float, hz: float, density: float) -> void:
+	var count := clampi(int(hx * hz * 6.5 * density), 32, 420)
+	var mesh := _grass_tuft_mesh()
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = mesh
+	mm.instance_count = count
+	for i in count:
+		var px := zc.x + ctx.rng.randf_range(-hx + 0.6, hx - 0.6)
+		var pz := zc.z + ctx.rng.randf_range(-hz + 0.6, hz - 0.6)
+		var h_sc := ctx.rng.randf_range(0.65, 1.55)
+		var w_sc := ctx.rng.randf_range(0.85, 1.35)
+		var basis := Basis(Vector3.UP, ctx.rng.randf_range(0.0, TAU)).rotated(Vector3.RIGHT, ctx.rng.randf_range(-0.14, 0.14)).scaled(Vector3(w_sc, h_sc, w_sc))
+		mm.set_instance_transform(i, Transform3D(basis, Vector3(px, zc.y, pz)))
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	mmi.material_override = MemoryMaterials.get_mat("foliage")
+	zr.add_child(mmi)
+
+
+static func _grass_tuft_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for ang_deg: float in [0.0, 62.0]:
+		var a := deg_to_rad(ang_deg)
+		var dx := cos(a) * 0.09
+		var dz := sin(a) * 0.09
+		var lx := -sin(a) * 0.025
+		var lz := cos(a) * 0.025
+		var p0 := Vector3(-dx, 0.0, -dz)
+		var p1 := Vector3(dx, 0.0, dz)
+		var top := Vector3(lx, 0.34, lz)
+		st.add_vertex(p0)
+		st.add_vertex(p1)
+		st.add_vertex(top)
+		st.add_vertex(p1)
+		st.add_vertex(p0)
+		st.add_vertex(top)
+	st.generate_normals()
+	return st.commit()
+
+
+static func _window_trim(parent: Node3D, center: Vector3, wsz: Vector2, horiz: bool, wall_t: float) -> void:
+	var trim := MemoryMaterials.get_mat("dark_wood")
+	var frame_d := wall_t + 0.06
+	# Sill + lintel
+	var sill_sz := Vector3(wsz.x + 0.18, 0.07, frame_d + 0.08) if horiz else Vector3(frame_d + 0.08, 0.07, wsz.x + 0.18)
+	ProcGeo.box(parent, sill_sz, center - Vector3(0.0, wsz.y * 0.5, 0.0), trim)
+	ProcGeo.box(parent, sill_sz * Vector3(1.0, 0.85, 0.9), center + Vector3(0.0, wsz.y * 0.5, 0.0), trim)
+	# Center vertical mullion
+	var m_sz := Vector3(0.05, wsz.y, 0.05) if horiz else Vector3(0.05, wsz.y, 0.05)
+	ProcGeo.box(parent, m_sz, center, trim)
+
+
+static func _portal_trim(parent: Node3D, zc: Vector3, fixed: float, t: float, horiz: bool,
+		u0: float, u1: float, y1: float, arched: bool) -> void:
+	var trim := MemoryMaterials.get_mat("dark_wood" if not arched else "stone")
+	var depth := t + 0.06
+	for su: float in [u0 + 0.05, u1 - 0.05]:
+		var jp := Vector3(zc.x + su, zc.y + y1 * 0.5, fixed) if horiz else Vector3(fixed, zc.y + y1 * 0.5, zc.z + su)
+		ProcGeo.box(parent, Vector3(0.10, y1, depth) if horiz else Vector3(depth, y1, 0.10), jp, trim)
+	var span_w := (u1 - u0) + 0.18
+	var lp := Vector3(zc.x + (u0 + u1) * 0.5, zc.y + y1 + 0.06, fixed) if horiz else Vector3(fixed, zc.y + y1 + 0.06, zc.z + (u0 + u1) * 0.5)
+	ProcGeo.box(parent, Vector3(span_w, 0.12, depth) if horiz else Vector3(depth, 0.12, span_w), lp, trim)
+	if arched:
+		for sgn: float in [-1.0, 1.0]:
+			var su := u0 + 0.14 if sgn < 0.0 else u1 - 0.14
+			var spos := Vector3(zc.x + su, zc.y + y1 - 0.14, fixed) if horiz else Vector3(fixed, zc.y + y1 - 0.14, zc.z + su)
+			ProcGeo.box(parent, Vector3(0.28, 0.28, t + 0.04) if horiz else Vector3(t + 0.04, 0.28, 0.28), spos, trim)
+
+
+static func _add_room_trim(ctx: MemoryBuildContext, parent: Node3D, zc: Vector3, hx: float, hz: float,
+		h: float, _t: float, with_crown: bool, _wall_mat: Material) -> void:
+	var trim_name := "dark_wood" if str(ctx.d.architecture.style) in ["victorian", "rustic", "gothic"] else "concrete"
+	var trim := MemoryMaterials.get_mat(trim_name)
+	var base_y := zc.y + 0.055
+	var crown_y := zc.y + h - 0.055
+	var rim_w := 0.045
+	# Perimeter baseboards along inner wall edges (kept thin & low to never block doorways noticeably).
+	ProcGeo.box(parent, Vector3(hx * 2.0, 0.11, rim_w), Vector3(zc.x, base_y, zc.z - hz + rim_w * 0.4), trim)
+	ProcGeo.box(parent, Vector3(hx * 2.0, 0.11, rim_w), Vector3(zc.x, base_y, zc.z + hz - rim_w * 0.4), trim)
+	ProcGeo.box(parent, Vector3(rim_w, 0.11, hz * 2.0), Vector3(zc.x - hx + rim_w * 0.4, base_y, zc.z), trim)
+	ProcGeo.box(parent, Vector3(rim_w, 0.11, hz * 2.0), Vector3(zc.x + hx - rim_w * 0.4, base_y, zc.z), trim)
+	if with_crown and h >= 2.8:
+		ProcGeo.box(parent, Vector3(hx * 2.0, 0.10, 0.07), Vector3(zc.x, crown_y, zc.z - hz + 0.03), trim)
+		ProcGeo.box(parent, Vector3(hx * 2.0, 0.10, 0.07), Vector3(zc.x, crown_y, zc.z + hz - 0.03), trim)
+		ProcGeo.box(parent, Vector3(0.07, 0.10, hz * 2.0), Vector3(zc.x - hx + 0.03, crown_y, zc.z), trim)
+		ProcGeo.box(parent, Vector3(0.07, 0.10, hz * 2.0), Vector3(zc.x + hx - 0.03, crown_y, zc.z), trim)
+
+
+static func _add_ceiling_beams(parent: Node3D, zc: Vector3, hx: float, hz: float, h: float, t: float) -> void:
+	var beam := MemoryMaterials.get_mat("dark_wood")
+	var n := clampi(int(round(hz * 2.0 / 3.6)), 2, 5)
+	for i in n:
+		var z := zc.z - hz * 0.72 + (hz * 1.44) * float(i) / maxf(1.0, float(n - 1))
+		ProcGeo.box(parent, Vector3(hx * 2.0 + t * 0.4, 0.22, 0.18), Vector3(zc.x, zc.y + h - 0.11, z), beam)
+
+
+static func _has_open_zone(ctx: MemoryBuildContext) -> bool:
+	for zid: String in ctx.zone_map:
+		var raw: Dictionary = (ctx.zone_map[zid] as Dictionary).get("raw", {})
+		if bool(raw.get("open_sky", false)) or str(raw.get("roof_kind", "")) == "open":
+			return true
+	return false
+
+
+static func _build_horizon(ctx: MemoryBuildContext, r: Node3D) -> void:
+	var hz := ProcGeo.node(r, "Horizon")
+	var lt: Dictionary = ctx.d.lighting
+	var tod: String = str(lt.get("time_of_day", "dusk"))
+	var sky_col := MemorySpec.col(lt.sky_horizon_color, Color(0.28, 0.30, 0.36))
+	var ridge_mat := StandardMaterial3D.new()
+	ridge_mat.albedo_color = sky_col.darkened(0.68 if tod != "night" else 0.78)
+	ridge_mat.roughness = 0.95
+	var style: String = str(ctx.d.architecture.style)
+	var is_city := style in ["modern", "industrial"]
+	var n_segs := 32 if is_city else 28
+	var win_mat := StandardMaterial3D.new()
+	win_mat.albedo_color = Color(1.0, 0.85, 0.55)
+	win_mat.emission_enabled = true
+	win_mat.emission = Color(1.0, 0.82, 0.48)
+	win_mat.emission_energy_multiplier = 1.4 if tod in ["night", "dusk"] else 0.2
+	for i in n_segs:
+		var a := TAU * float(i) / float(n_segs)
+		# Keep sea/water direction clear on shore layouts (-Z horizon gets faint islands on flanks only).
+		if ctx.layout_kind == "shore" and sin(a) < -0.55:
+			continue
+		var rad := 125.0 + float((i * 19) % 24)
+		var bx := cos(a) * rad
+		var bz := sin(a) * rad
+		if is_city:
+			var w := 12.0 + float((i * 7) % 10)
+			var bh := 18.0 + float((i * 13) % 34)
+			ProcGeo.box(hz, Vector3(w, bh, w), Vector3(bx, bh * 0.42 - 2.0, bz), ridge_mat, Vector3(0.0, -rad_to_deg(a), 0.0))
+			if tod in ["night", "dusk"] and i % 2 == 0:
+				ProcGeo.box(hz, Vector3(w * 0.55, bh * 0.14, w + 0.4), Vector3(bx, bh * 0.52, bz), win_mat, Vector3(0.0, -rad_to_deg(a), 0.0))
+		else:
+			var rw := 26.0 + float((i * 11) % 18)
+			var rh := 11.0 + float((i * 17) % 18)
+			ProcGeo.cylinder(hz, rw, rh * 2.0, Vector3(bx, rh * 0.38 - 4.0, bz), ridge_mat, Vector3(0.0, rad_to_deg(a), 0.0), 5, rw * 0.12)
+	# Mid-ground perimeter framing just beyond the playable bounds so exteriors never look bare.
+	var mid_n := 14 if is_city else 18
+	var mid_base := maxf(ctx.half.x, ctx.half.y) + (9.0 if not is_city else 11.0)
+	var city_ids: PackedStringArray = ["brick_building", "industrial_building"]
+	var tree_ids: PackedStringArray = ["pine_tree", "gothic_pine", "dead_pine"] if tod in ["night", "dusk", "void"] else ["pine_tree", "oak_tree", "gothic_pine"]
+	if ctx.d.weather.kind == "snow":
+		tree_ids = ["snow_pine", "pine_tree"]
+	for mi in mid_n:
+		var a := TAU * float(mi) / float(mid_n) + float((mi * 17) % 10) * 0.04
+		if ctx.layout_kind == "shore" and sin(a) < -0.35:
+			continue
+		var mrad := mid_base + float((mi * 13) % 14)
+		var mx := cos(a) * mrad
+		var mz := sin(a) * mrad
+		if ctx.is_inside(mx, mz, -2.5):
+			continue
+		if ctx.layout_kind == "shore" and mz < ctx.shore_z + 3.0:
+			continue
+		var my := ctx.ground_height(mx, mz) - 0.15
+		var pick_id: String = city_ids[mi % city_ids.size()] if is_city else tree_ids[mi % tree_ids.size()]
+		var sc := ctx.rng.randf_range(0.95, 1.35)
+		var prop := MemoryObject.new()
+		prop.name = "HorizonProp_%d" % mi
+		var ainfo := MemoryAssetCatalog.build(pick_id, prop, {"scale": sc, "_no_collide": true})
+		if not ainfo.is_empty():
+			prop.position = Vector3(mx, my, mz)
+			prop.rotation.y = (-a - PI * 0.5) if is_city else ctx.rng.randf_range(-PI, PI)
+			hz.add_child(prop)
+		else:
+			prop.free()
+
+	# Starfield + Moon disc during night, dusk, or void skies.
+	if tod in ["night", "dusk", "void"]:
+		var moon_mat := StandardMaterial3D.new()
+		moon_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		moon_mat.albedo_color = Color(0.95, 0.94, 0.88)
+		ProcGeo.sphere(hz, 4.8, Vector3(26.0, 62.0, -135.0), moon_mat, Vector3(1.0, 1.0, 0.18), 16)
+		var star_mesh := BoxMesh.new()
+		star_mesh.size = Vector3(0.28, 0.28, 0.28)
+		var star_mm := MultiMesh.new()
+		star_mm.transform_format = MultiMesh.TRANSFORM_3D
+		star_mm.mesh = star_mesh
+		star_mm.instance_count = 72
+		for si in 72:
+			var sa := ctx.rng.randf_range(0.0, TAU)
+			var se := ctx.rng.randf_range(0.24, 1.15)
+			var sr := 130.0
+			var sp := Vector3(cos(sa) * cos(se) * sr, sin(se) * sr, sin(sa) * cos(se) * sr)
+			star_mm.set_instance_transform(si, Transform3D(Basis.IDENTITY, sp))
+		var star_mmi := MultiMeshInstance3D.new()
+		star_mmi.multimesh = star_mm
+		var star_mat := StandardMaterial3D.new()
+		star_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		star_mat.albedo_color = Color(0.92, 0.94, 1.0, 0.85)
+		star_mmi.material_override = star_mat
+		hz.add_child(star_mmi)

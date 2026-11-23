@@ -13,6 +13,7 @@ const SKY_SHADER := preload("res://shaders/world/sky_storm.gdshader")
 @onready var entity: PlainsEntity = $Entity
 
 var env: Environment
+var switchboard: PlainsSwitchboard
 var _visited: bool = false
 
 
@@ -21,6 +22,10 @@ func _ready() -> void:
 	sky_mat.shader = SKY_SHADER
 	env = _make_environment(sky_mat)
 	add_environment(env)
+	switchboard = PlainsSwitchboard.new()
+	switchboard.name = "Switchboard"
+	add_child(switchboard)
+	switchboard.build(terrain)
 	var sun := DirectionalLight3D.new()
 	sun.name = "StormLight"
 	sun.basis = Basis.looking_at(Vector3(0.6, -0.55, -0.3), Vector3.UP)
@@ -78,7 +83,7 @@ func on_enter(p: Player) -> void:
 	_place_entity()
 	if not _visited:
 		_visited = true
-		GameState.narrate("Wind. Endless grass. Where did the room go?", 4.5)
+		GameState.narrate("Wind. Telephone poles stretching into the storm. Where did the room go?", 5.0)
 
 
 func constrain_player(p: Player) -> void:

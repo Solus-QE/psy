@@ -7,6 +7,8 @@ extends RefCounted
 ## The Victorian kinds instance the Milestone 1 room props as they are.
 
 const DEFAULT_MATERIAL := {
+	"custom": "wood",
+	"asset": "stone",
 	"statue": "marble", "pew": "dark_wood", "altar": "stone", "column": "stone",
 	"broken_pillar": "stone", "candle": "metal", "candelabra": "metal", "chandelier": "metal",
 	"lantern": "metal", "lamp_post": "metal", "bonfire": "wood", "tree_bare": "dark_wood",
@@ -14,10 +16,15 @@ const DEFAULT_MATERIAL := {
 	"table": "wood", "well": "stone", "fence": "wood", "gravestone": "stone", "crate": "wood",
 	"barrel": "wood", "swing": "wood", "boat": "wood", "rubble": "stone", "fountain": "stone",
 	"door": "dark_wood", "mirror": "dark_wood",
+	"counter": "terrazzo", "shelf": "wood", "sofa": "velvet", "desk": "wood",
+	"staircase": "wood", "archway": "stone", "potted_plant": "terracotta", "bar_stool": "chrome",
+	"display_case": "dark_wood", "computer_terminal": "circuit", "sign_board": "metal",
 }
 
 ## Footprint radius and height at scale 1 (used for placement and interaction volumes).
 const DIMENSIONS := {
+	"custom": [0.7, 1.2],
+	"asset": [0.7, 1.2],
 	"statue": [0.55, 2.4], "pew": [1.4, 1.0], "altar": [1.3, 1.2], "column": [0.6, 6.0],
 	"broken_pillar": [0.9, 2.5], "candle": [0.25, 1.4], "candelabra": [0.35, 1.7],
 	"chandelier": [0.9, 1.2], "lantern": [0.25, 0.6], "lamp_post": [0.3, 3.4], "bonfire": [0.8, 1.0],
@@ -26,11 +33,16 @@ const DIMENSIONS := {
 	"gravestone": [0.45, 1.0], "crate": [0.55, 0.9], "barrel": [0.4, 0.95], "swing": [1.3, 2.7],
 	"boat": [1.7, 0.7], "rubble": [1.1, 0.5], "fountain": [1.7, 2.0], "door": [0.8, 2.4],
 	"mirror": [0.5, 1.9],
+	"counter": [1.4, 1.02], "shelf": [0.8, 2.1], "sofa": [1.15, 0.9], "desk": [0.85, 0.78],
+	"staircase": [1.4, 2.8], "archway": [1.6, 3.0], "potted_plant": [0.42, 1.25], "bar_stool": [0.3, 0.78],
+	"display_case": [0.75, 1.9], "computer_terminal": [0.48, 1.35], "sign_board": [0.9, 2.1],
 	"chair": [0.4, 1.0], "bed": [1.3, 2.2], "armchair": [0.6, 1.1], "bookshelf": [0.8, 2.2],
 	"wardrobe": [0.8, 2.3], "grandfather_clock": [0.4, 2.2],
 }
 
 const DEFAULT_MESSAGES := {
+	"custom": "It sits where you left it in mind, sharper around the edges than it should be.",
+	"asset": "It looks more solid than the walls around it, as if you remembered its weight before its edges.",
 	"statue": "A robed figure in pale stone. Its face has been worn smooth by hands.",
 	"pew": "The wood is polished where someone sat every day.",
 	"altar": "Cold stone. Wax has run down the front and set like tears.",
@@ -59,6 +71,17 @@ const DEFAULT_MESSAGES := {
 	"door": "A door standing on its own, connected to nothing.",
 	"mirror": "Your reflection is a moment late.",
 	"column": "Cold stone, higher than you can see.",
+	"counter": "Scuffs along the front panel, worn smooth from years of elbows.",
+	"shelf": "Lined neatly with objects whose labels blur at the corners.",
+	"sofa": "Deep cushions still holding the crease of someone who stepped out.",
+	"desk": "A worn worktop with faint ink rings and a shallow drawer.",
+	"staircase": "Each tread creaks with a pitch slightly higher than the last.",
+	"archway": "A threshold framed in stone and shadow.",
+	"potted_plant": "Damp soil; the leaves smell distinctly of rain.",
+	"bar_stool": "The swivel top turns back toward the door on its own.",
+	"display_case": "Warm glass fogged by a breath from inside.",
+	"computer_terminal": "The screen hums faintly, waiting for a command nobody typed.",
+	"sign_board": "Painted lettering that reads clearly only when you stop walking.",
 	"chair": "This chair is from your room.",
 	"bed": "Your bed. It shouldn't be here.",
 	"armchair": "The armchair from your room. The cushion is still warm.",
@@ -68,12 +91,16 @@ const DEFAULT_MESSAGES := {
 }
 
 const LIGHT_PRESETS := {
+	"custom": [Color(0.95, 0.82, 0.65), 1.6, 7.5, 0.12],
+	"asset": [Color(0.95, 0.84, 0.66), 1.5, 8.0, 0.08],
 	"candle": [Color(1.0, 0.68, 0.38), 0.9, 4.5, 0.35],
 	"candelabra": [Color(1.0, 0.68, 0.38), 1.4, 5.5, 0.3],
 	"chandelier": [Color(1.0, 0.72, 0.45), 2.4, 10.0, 0.2],
 	"lantern": [Color(1.0, 0.76, 0.48), 1.3, 6.0, 0.15],
 	"lamp_post": [Color(1.0, 0.8, 0.55), 2.6, 11.0, 0.06],
 	"bonfire": [Color(1.0, 0.5, 0.2), 3.2, 12.0, 0.45],
+	"computer_terminal": [Color(0.45, 0.85, 0.95), 1.4, 5.0, 0.08],
+	"sign_board": [Color(0.95, 0.55, 0.75), 1.8, 6.5, 0.1],
 }
 
 
@@ -85,15 +112,74 @@ static func dims(kind: String) -> Array:
 	return DIMENSIONS.get(kind, [0.5, 1.0])
 
 
+static func entry_footprint(entry: Dictionary, ctx: MemoryBuildContext) -> float:
+	var kind := str(entry.get("kind", ""))
+	if str(entry.get("asset", "")) != "" or kind == "asset":
+		var explicit_id := MemoryAssetCatalog.upgrade_id_for_kind(kind, entry)
+		if explicit_id != "":
+			var dm_e := MemoryAssetCatalog.dims(explicit_id)
+			var esc := clampf(float(entry.get("scale", 1.0)), 0.35, 2.5)
+			return clampf(float(dm_e[0]) * esc, 0.08, 6.5)
+	if kind == "custom":
+		var pid := str(entry.get("prefab", ""))
+		if ctx and ctx.prefab_map.has(pid):
+			return clampf(float((ctx.prefab_map[pid] as Dictionary).get("footprint", 0.7)) * float(entry.get("scale", 1.0)), 0.15, 6.0)
+	var victorian := kind in MemorySchema.VICTORIAN_PROP_KINDS
+	if not victorian or kind == "asset":
+		var aid := MemoryAssetCatalog.upgrade_id_for_kind(kind, entry)
+		if aid != "":
+			var dm_a := MemoryAssetCatalog.dims(aid)
+			var asc := clampf(float(entry.get("scale", 1.0)), 0.35, 2.5)
+			return clampf(float(dm_a[0]) * asc, 0.08, 6.5)
+	var sc := 1.0 if victorian else float(entry.get("scale", 1.0))
+	return float(dims(kind)[0]) * sc
+
+
 static func default_message(kind: String) -> String:
 	return DEFAULT_MESSAGES.get(kind, "It is exactly as you remember it, which is wrong.")
+
+
+static func _build_catalog_asset(aid: String, o: MemoryObject, ctx: MemoryBuildContext, entry: Dictionary) -> bool:
+	var info := MemoryAssetCatalog.build(aid, o, entry)
+	if info.is_empty():
+		return false
+	o.footprint = float(info.footprint)
+	o.height = float(info.height)
+	o.surface_top = float(info.surface_top)
+	var csz: Vector3 = info.collider_size
+	if csz != Vector3.ZERO:
+		ctx.collider_box(o, csz, Vector3(0.0, csz.y * 0.5, 0.0))
+	if info.has("light_pos"):
+		o.light_points.append(info.light_pos)
+		o.set_meta("asset_light", info.light_cfg)
+	if str(entry.get("name", "")) == "":
+		o.display_name = str(info.desc)
+	return true
 
 
 ## Builds `kind` into `o`. Returns false for unknown kinds.
 static func build(kind: String, o: MemoryObject, ctx: MemoryBuildContext, entry: Dictionary) -> bool:
 	if not has_kind(kind):
 		return false
+	o.kind = kind
+	if str(entry.get("asset", "")) != "" or kind == "asset":
+		var explicit_aid := MemoryAssetCatalog.upgrade_id_for_kind(kind, entry)
+		if explicit_aid == "" and kind == "asset":
+			explicit_aid = "wooden_crate"
+		if explicit_aid != "" and _build_catalog_asset(explicit_aid, o, ctx, entry):
+			return true
+	if kind == "custom":
+		var pid := str(entry.get("prefab", ""))
+		var pf: Dictionary = ctx.prefab_map.get(pid, {})
+		if not pf.is_empty():
+			MemoryPrefabBuilder.build(pf, o, ctx, entry)
+			return true
+		kind = "display_case"
 	var victorian := kind in MemorySchema.VICTORIAN_PROP_KINDS
+	if not victorian:
+		var aid := MemoryAssetCatalog.upgrade_id_for_kind(kind, entry)
+		if aid != "" and _build_catalog_asset(aid, o, ctx, entry):
+			return true
 	var s: float = 1.0 if victorian else float(entry.get("scale", 1.0))
 	var mat := MemoryMaterials.get_mat(entry.get("material", "default"), DEFAULT_MATERIAL.get(kind, "stone"), entry.get("color", ""))
 	var dm := dims(kind)
@@ -130,6 +216,17 @@ static func build(kind: String, o: MemoryObject, ctx: MemoryBuildContext, entry:
 		"fountain": _fountain(k, mat)
 		"door": _door(k, mat)
 		"mirror": _mirror(k, mat)
+		"counter": _counter(k, mat)
+		"shelf": _shelf(k, mat)
+		"sofa": _sofa(k, mat)
+		"desk": _desk(k, mat)
+		"staircase": _staircase(k, mat)
+		"archway": _archway(k, mat)
+		"potted_plant": _potted_plant(k, mat)
+		"bar_stool": _bar_stool(k, mat)
+		"display_case": _display_case(k, mat)
+		"computer_terminal": _computer_terminal(k, mat, entry)
+		"sign_board": _sign_board(k, mat, entry)
 		_: _victorian(k, kind)
 	return true
 
@@ -347,16 +444,25 @@ static func _tree_bare(k: _Kit, mat: Material, _entry: Dictionary) -> void:
 
 
 static func _tree_leafy(k: _Kit, mat: Material, entry: Dictionary) -> void:
-	var h := k.ctx.rng.randf_range(4.5, 6.0)
+	var h := k.ctx.rng.randf_range(4.5, 6.2)
 	k.o.height = h * k.s
-	k.cyl(0.28, h * 0.6, Vector3(0, h * 0.3, 0), mat, false, 0.18, Vector3.ZERO, 8)
-	k.ctx.collider_cylinder(k.o, 0.32 * k.s, h * 0.6 * k.s, Vector3(0, h * 0.3 * k.s, 0))
-	var crown := k.pivot(Vector3(0, h * 0.55, 0))
+	# Root flare + tapered trunk + split upper boughs.
+	k.cyl(0.42, h * 0.14, Vector3(0, h * 0.07, 0), mat, false, 0.28, Vector3.ZERO, 9)
+	k.cyl(0.28, h * 0.56, Vector3(0, h * 0.30, 0), mat, false, 0.16, Vector3.ZERO, 8)
+	k.ctx.collider_cylinder(k.o, 0.34 * k.s, h * 0.6 * k.s, Vector3(0, h * 0.3 * k.s, 0))
+	var crown := k.pivot(Vector3(0, h * 0.52, 0))
 	k.o.pivot = crown
-	var leaves := _foliage_mat(entry, "#2f4219")
-	for i in 5:
-		var off := Vector3(k.ctx.rng.randf_range(-0.9, 0.9), k.ctx.rng.randf_range(0.2, 1.6), k.ctx.rng.randf_range(-0.9, 0.9))
-		k.sphere(k.ctx.rng.randf_range(1.0, 1.6), off, leaves, Vector3(1, 0.8, 1), crown)
+	var leaves := _foliage_mat(entry, "#2d481a")
+	for b in 3:
+		var ang := TAU * float(b) / 3.0 + k.ctx.rng.randf_range(-0.3, 0.3)
+		k.cyl(0.11, h * 0.28, Vector3(cos(ang) * 0.38, h * 0.12, sin(ang) * 0.38), mat, false, 0.06,
+				Vector3(sin(ang) * 24.0, 0.0, -cos(ang) * 24.0), 6, crown)
+	# Sculpted overlapping canopy tufts instead of bare spheres.
+	for i in 8:
+		var ang := TAU * float(i) / 7.0 + k.ctx.rng.randf_range(-0.35, 0.35)
+		var rad := 0.0 if i == 0 else k.ctx.rng.randf_range(0.55, 1.15)
+		var off := Vector3(cos(ang) * rad, (1.55 if i == 0 else k.ctx.rng.randf_range(0.45, 1.35)), sin(ang) * rad)
+		k.sphere(k.ctx.rng.randf_range(0.85, 1.32), off, leaves, Vector3(1.18, 0.72, 1.18), crown)
 
 
 static func _tree_pine(k: _Kit, mat: Material, entry: Dictionary) -> void:
@@ -397,6 +503,7 @@ static func _table(k: _Kit, mat: Material) -> void:
 			k.box(Vector3(0.07, 0.73, 0.07), Vector3(x, 0.365, z), mat)
 	k.sphere(0.12, Vector3(0.3, 0.83, 0.1), MemoryMaterials.get_mat("bone"), Vector3(1, 0.35, 1))
 	k.collide_box(Vector3(1.6, 0.8, 0.9), Vector3(0, 0.4, 0))
+	k.o.surface_top = 0.79 * k.s
 
 
 static func _well(k: _Kit, mat: Material) -> void:
@@ -505,6 +612,120 @@ static func _mirror(k: _Kit, mat: Material) -> void:
 	k.box(Vector3(0.7, 0.06, 0.45), Vector3(0, 0.03, 0.1), mat)
 	k.box(Vector3(0.06, 0.6, 0.06), Vector3(0, 0.3, 0.15), mat, false, Vector3(25, 0, 0))
 	k.collide_box(Vector3(0.9, 1.9, 0.4), Vector3(0, 0.95, 0.05))
+
+
+static func _counter(k: _Kit, mat: Material) -> void:
+	var body := MemoryMaterials.get_mat("wood")
+	k.box(Vector3(2.6, 0.92, 0.8), Vector3(0, 0.46, 0), body, true)
+	k.box(Vector3(2.74, 0.08, 0.92), Vector3(0, 0.96, 0), mat, true)
+	k.box(Vector3(2.64, 0.06, 0.08), Vector3(0, 0.12, -0.44), MemoryMaterials.get_mat("chrome"))
+	k.o.surface_top = 1.0 * k.s
+
+
+static func _shelf(k: _Kit, mat: Material) -> void:
+	for sx: float in [-0.72, 0.72]:
+		k.box(Vector3(0.06, 2.05, 0.44), Vector3(sx, 1.025, 0), mat, true)
+	for sy: float in [0.15, 0.65, 1.15, 1.65, 2.02]:
+		k.box(Vector3(1.5, 0.04, 0.42), Vector3(0, sy, 0), mat)
+	var accent := MemoryMaterials.get_mat("ceramic")
+	for bx: float in [-0.45, -0.15, 0.25]:
+		k.box(Vector3(0.14, 0.24, 0.22), Vector3(bx, 0.79, 0.02), accent)
+	k.box(Vector3(1.54, 2.08, 0.46), Vector3(0, 1.04, 0), mat, true) if false else k.collide_box(Vector3(1.54, 2.08, 0.46), Vector3(0, 1.04, 0))
+	k.o.surface_top = 2.04 * k.s
+
+
+static func _sofa(k: _Kit, mat: Material) -> void:
+	var frame := MemoryMaterials.get_mat("dark_wood")
+	k.box(Vector3(2.1, 0.22, 0.86), Vector3(0, 0.22, 0), frame)
+	k.box(Vector3(1.9, 0.16, 0.76), Vector3(0, 0.40, -0.02), mat)
+	k.box(Vector3(2.05, 0.52, 0.16), Vector3(0, 0.68, 0.34), mat, false, Vector3(-8, 0, 0))
+	for sx: float in [-0.96, 0.96]:
+		k.box(Vector3(0.16, 0.42, 0.84), Vector3(sx, 0.50, 0), mat)
+	k.collide_box(Vector3(2.15, 0.9, 0.9), Vector3(0, 0.45, 0))
+	k.o.surface_top = 0.48 * k.s
+
+
+static func _desk(k: _Kit, mat: Material) -> void:
+	k.box(Vector3(1.55, 0.06, 0.78), Vector3(0, 0.75, 0), mat, true)
+	k.box(Vector3(0.42, 0.68, 0.72), Vector3(0.52, 0.36, 0), mat, true)
+	for px: float in [-0.68, 0.68]:
+		for pz: float in [-0.32, 0.32]:
+			k.box(Vector3(0.06, 0.72, 0.06), Vector3(px, 0.36, pz), MemoryMaterials.get_mat("metal"))
+	k.collide_box(Vector3(1.55, 0.78, 0.8), Vector3(0, 0.39, 0))
+	k.o.surface_top = 0.78 * k.s
+
+
+static func _staircase(k: _Kit, mat: Material) -> void:
+	var steps := 10
+	var total_h := 2.6
+	var total_d := 3.0
+	var sh := total_h / steps
+	var sd := total_d / steps
+	for i in steps:
+		var ch := sh * float(i + 1)
+		var cz := (total_d * 0.5) - sd * (float(i) + 0.5)
+		k.box(Vector3(1.6, ch, sd), Vector3(0, ch * 0.5, cz), mat, true)
+	var rail := MemoryMaterials.get_mat("metal")
+	for sx: float in [-0.78, 0.78]:
+		k.box(Vector3(0.04, 0.9, 0.04), Vector3(sx, 0.5, total_d * 0.45), rail)
+		k.box(Vector3(0.04, 0.9, 0.04), Vector3(sx, total_h + 0.45, -total_d * 0.45), rail)
+		k.box(Vector3(0.04, 0.05, total_d * 1.32), Vector3(sx, total_h * 0.5 + 0.9, 0), rail, false, Vector3(rad_to_deg(atan2(total_h, total_d)), 0, 0))
+
+
+static func _archway(k: _Kit, mat: Material) -> void:
+	MemoryPrefabBuilder._build_arch(k.o, Vector3(0, 1.5 * k.s, 0), Vector3.ZERO, Vector3(2.8, 3.0, 0.6) * k.s, mat, k.ctx)
+
+
+static func _potted_plant(k: _Kit, mat: Material) -> void:
+	k.cyl(0.22, 0.38, Vector3(0, 0.19, 0), mat, true, 0.30, Vector3.ZERO, 12)
+	k.cyl(0.31, 0.05, Vector3(0, 0.38, 0), mat, false, 0.30, Vector3.ZERO, 12)
+	k.cyl(0.27, 0.03, Vector3(0, 0.39, 0), MemoryMaterials.get_mat("dirt"))
+	var foliage := MemoryMaterials.get_mat("foliage")
+	k.cyl(0.035, 0.48, Vector3(0, 0.62, 0), MemoryMaterials.get_mat("wood"))
+	for i in 7:
+		var a := TAU * float(i) / 7.0
+		var tilt := 28.0 + float(i % 2) * 14.0
+		k.box(Vector3(0.11, 0.02, 0.38), Vector3(cos(a) * 0.18, 0.72 + float(i % 3) * 0.13, sin(a) * 0.18),
+				foliage, false, Vector3(cos(a) * tilt, -rad_to_deg(a), sin(a) * tilt))
+	k.sphere(0.16, Vector3(0, 1.06, 0), foliage, Vector3(1.15, 0.85, 1.15))
+
+
+static func _bar_stool(k: _Kit, mat: Material) -> void:
+	k.cyl(0.22, 0.04, Vector3(0, 0.02, 0), mat)
+	k.cyl(0.04, 0.72, Vector3(0, 0.38, 0), mat, true)
+	k.cyl(0.20, 0.08, Vector3(0, 0.76, 0), MemoryMaterials.get_mat("velvet"))
+
+
+static func _display_case(k: _Kit, mat: Material) -> void:
+	k.box(Vector3(1.1, 0.85, 0.75), Vector3(0, 0.425, 0), mat, true)
+	var pmat := StandardMaterial3D.new()
+	pmat.albedo_color = Color(0.72, 0.86, 0.92, 0.25)
+	pmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	pmat.roughness = 0.06
+	k.box(Vector3(1.02, 0.92, 0.68), Vector3(0, 1.31, 0), pmat, true)
+	k.box(Vector3(1.12, 0.06, 0.76), Vector3(0, 1.80, 0), mat)
+	k.sphere(0.12, Vector3(0, 1.12, 0), MemoryMaterials.glow(Color(0.95, 0.78, 0.45), 1.4))
+
+
+static func _computer_terminal(k: _Kit, mat: Material, entry: Dictionary) -> void:
+	k.box(Vector3(0.8, 0.85, 0.65), Vector3(0, 0.425, 0), mat, true)
+	k.box(Vector3(0.66, 0.5, 0.45), Vector3(0, 1.10, 0.04), MemoryMaterials.get_mat("plastic") if MemoryMaterials.DEFS.has("plastic") else MemoryMaterials.get_mat("concrete"))
+	var screen := MemoryProceduralArt.add_art_canvas(k.o, "circuit_screen", Vector3(0, 1.10 * k.s, -0.19 * k.s), Vector3(10, 0, 0),
+			Vector3(0.54, 0.38, 0.03) * k.s, {"color": str(entry.get("color", "#20a8c8")), "pattern_color": "#70f5ff", "emission_energy": 1.8})
+	k.o.light_meshes.append(screen)
+	k.light_at(Vector3(0, 1.15, -0.35))
+
+
+static func _sign_board(k: _Kit, mat: Material, entry: Dictionary) -> void:
+	var txt := str(entry.get("name", "")).strip_edges()
+	if txt == "":
+		txt = "MEMORY"
+	ProcGeo.cylinder(k.o, 0.045 * k.s, 2.0 * k.s, Vector3(0, 1.0 * k.s, 0), mat)
+	k.collide_box(Vector3(0.25, 2.0, 0.25), Vector3(0, 1.0, 0))
+	var lbl := MemoryProceduralArt.add_sign_text(k.o, txt, Vector3(0, 1.78 * k.s, -0.05 * k.s), Vector3.ZERO,
+			Vector3(1.5, 0.55, 0.08) * k.s, {"color": str(entry.get("color", "#ffd48a")), "emission_energy": 1.6, "material": "metal"})
+	k.o.light_meshes.append(lbl)
+	k.light_at(Vector3(0, 1.78, -0.25))
 
 
 ## Milestone 1 props, instanced as they are. Their ProcProp builds geometry,

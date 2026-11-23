@@ -1,0 +1,63 @@
+{
+	"_comment": "Words -> perception families. Read by the offline interpreter (scripts/perception/heuristic_perception_interpreter.gd) and by the memory proxy's mock mode (tools/memory_proxy/memory_proxy.py), so both read a description the same way. A keyword ending in * matches any word starting with it; multi-word keywords match consecutive words. The LLM prompt uses label + explains.",
+	"version": 1,
+	"families": {
+		"breathe": {
+			"label": "Breathing surfaces",
+			"color": "#e8a66c",
+			"explains": "walls, floors and objects swell and subside as if breathing, ripple, wobble or melt",
+			"keywords": ["breath*", "inhal*", "exhal*", "pulsing", "pulsed", "pulsat*", "heaving", "undulat*", "rippl*", "wav*", "throbb*", "wobbl*", "sway*", "melting", "melted", "flowing", "warping", "warped", "bending", "alive", "moving walls"]
+		},
+		"color": {
+			"label": "Colour drift",
+			"color": "#e07ac0",
+			"explains": "colours shift, saturate, glow or wash into unnatural hues",
+			"keywords": ["colo*", "hue*", "rainbow*", "saturat*", "vivid", "neon", "glow*", "tint*", "pink", "purple", "violet", "magenta", "golden", "iridescen*", "psychedelic", "shimmer*"]
+		},
+		"chroma": {
+			"label": "Colour fringes",
+			"color": "#6cc9dc",
+			"explains": "edges split into coloured fringes, things look doubled, blurred or haloed",
+			"keywords": ["fring*", "double", "doubled", "doubling", "blur*", "split*", "aberration", "edges", "halo*", "aura", "seeing double", "out of focus", "smudg*"]
+		},
+		"pattern": {
+			"label": "Geometric patterns",
+			"color": "#b4dc6c",
+			"explains": "surfaces fill with kaleidoscopic, repeating, spiralling or zigzag geometry",
+			"keywords": ["pattern*", "kaleidoscop*", "fractal*", "geometr*", "spiral*", "tessellat*", "mandala*", "lattice*", "honeycomb*", "checker*", "moir*", "paisley", "symmetr*", "zigzag*", "zig zag*", "shapes", "mosaic*"]
+		},
+		"scale": {
+			"label": "Things changing size",
+			"color": "#dcc86c",
+			"explains": "objects look much bigger or smaller than they are, swell, shrink or loom",
+			"keywords": ["huge", "giant", "gigantic", "enormous", "tiny", "small", "swell*", "swollen", "shrink*", "shrank", "shrunk*", "grow*", "grew", "bigger", "smaller", "larger", "loom*", "too big", "too small", "macropsia", "micropsia"]
+		},
+		"trails": {
+			"label": "Trails and afterimages",
+			"color": "#9a94ee",
+			"explains": "moving things leave trails, streaks or lingering afterimages",
+			"keywords": ["trail*", "afterimage*", "after image*", "smear*", "streak*", "echo*", "lingering", "tracer*", "ghosting", "motion blur"]
+		},
+		"space": {
+			"label": "Distances stretching",
+			"color": "#6cdc9e",
+			"explains": "the room stretches or recedes, far things look impossibly far, the ceiling lifts, like looking down a tunnel",
+			"keywords": ["far", "far away", "far off", "farther", "further away", "distant", "distance*", "reced*", "stretch*", "endless", "tunnel*", "sliding away", "slid away", "miles away", "deep", "vast", "zoom*", "ceiling lifted", "telescop*", "teleopsia"]
+		},
+		"city": {
+			"label": "The living city",
+			"color": "#ec7a6c",
+			"explains": "the little brick city on the desk comes alive: it leans, glows, rearranges and murmurs",
+			"keywords": ["city", "cities", "building*", "skyline*", "town*", "street*", "tower*", "miniature*", "traffic"]
+		}
+	},
+	"negations": ["not", "no", "never", "without", "nothing", "wasn't", "weren't", "didn't", "isn't", "aren't", "don't"],
+	"intensifiers": ["very", "so", "really", "extremely", "incredibly", "completely", "totally", "intensely", "massively", "wildly", "insanely"],
+	"diminishers": ["slightly", "a bit", "a little", "barely", "faintly", "subtly", "mildly", "somewhat", "kind of", "sort of"],
+	"increase": ["more", "stronger", "brighter", "faster"],
+	"decrease": ["less", "fewer", "weaker", "calmer", "softer", "slower"],
+	"base_strength": 0.7,
+	"repeat_bonus": 0.1,
+	"intensifier_factor": 1.3,
+	"diminisher_factor": 0.5
+}

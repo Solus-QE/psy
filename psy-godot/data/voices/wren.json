@@ -30,7 +30,13 @@
 		"entity_arrived": 0.5,
 		"interaction": 0.6,
 		"idle": 0.7,
-		"player_said": 0.8
+		"player_said": 0.8,
+		"perception_described": 0.9,
+		"memory_forming": 0.9,
+		"city_entered": 0.9,
+		"district_reworked": 0.8,
+		"district_crumbled": 0.7,
+		"city_left": 0.4
 	},
 	"delivery_default": "whisper",
 	"tts": {
@@ -139,6 +145,36 @@
 				"text": "I heard that. I hear everything you say.",
 				"to": "player"
 			}
+		],
+		"perception_described": [
+			{
+				"text": "You see it breathing too? I thought it was only me.",
+				"to": "player"
+			},
+			"Do the walls again. Do the walls!"
+		],
+		"city_entered": [
+			{
+				"text": "You're small now! Like me. Come on, I know all the streets.",
+				"to": "player"
+			},
+			"We're inside the city. I always wanted to be inside the city."
+		],
+		"district_reworked": [
+			{
+				"text": "I moved some things while you weren't looking. Don't be cross.",
+				"to": "player"
+			},
+			"I made that one taller. It looked lonely."
+		],
+		"district_crumbled": [
+			{
+				"text": "You stopped looking and it fell down. You have to keep looking!",
+				"to": "player"
+			}
+		],
+		"city_left": [
+			"Already? We only just got small."
 		]
 	},
 	"replies": [
@@ -176,6 +212,67 @@
 		],
 		"count": [
 			"{count} blinks last time. I counted. <giggle>"
+		]
+	},
+	"council": {
+		"style": "You are a child. What you leave is something to play with, or something of yours.",
+		"offers": [
+			{
+				"object": {
+					"kind": "swing",
+					"name": "Wren's swing",
+					"message": "It is still moving. Someone only just got off."
+				},
+				"line": "I want a swing in it. Just a small one. You can push me."
+			},
+			{
+				"object": {
+					"kind": "crate",
+					"name": "Wren's toy box",
+					"message": "Inside, a doll with your face, worn soft from being held."
+				},
+				"line": "I'm putting my toy box in. Don't look inside. Okay, you can look."
+			},
+			{
+				"keywords": [
+					"diner",
+					"cafe",
+					"kitchen",
+					"bar",
+					"restaurant",
+					"counter",
+					"pub",
+					"coffee"
+				],
+				"object": {
+					"kind": "bar_stool",
+					"name": "the stool that spins",
+					"message": "Still turning, slowly, though nobody is on it."
+				},
+				"line": "There has to be a stool that spins. I'll be on it. Watch me."
+			},
+			{
+				"keywords": [
+					"garden",
+					"field",
+					"park",
+					"forest",
+					"orchard",
+					"courtyard",
+					"woods",
+					"meadow"
+				],
+				"object": {
+					"kind": "tree_leafy",
+					"name": "a climbing tree",
+					"message": "Small handholds carved all the way up. Someone is at the top."
+				},
+				"line": "A tree I can climb. I'll watch you from the very top."
+			}
+		],
+		"strike_lines": [
+			"No! Not the {object}. Take it out. {owner} ruins everything.",
+			"I don't like the {object}. It's mine now and I'm throwing it away."
 		]
 	}
 }

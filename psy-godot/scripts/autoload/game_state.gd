@@ -18,6 +18,9 @@ signal entity_arrived
 signal narration(text: String, duration: float)
 ## The player used an Interactable. Observers only (the AI voices react to it).
 signal player_interacted(subject: String, text: String)
+signal relic_attuned(agent_id: String, total_relics: int)
+signal memory_core_collected(label: String, total_cores: int)
+signal ending_resolved(outcome: StringName)
 signal state_reset
 
 enum Phase { AWAKENING, NORMAL, ALTERED, ENDING }
@@ -44,6 +47,12 @@ var perception_target: float = 0.0
 var storm_progress: float = 0.0
 var time_since_watch: float = 0.0
 var time_in_ending: float = 0.0
+## Set from MainMenu when entering Lucid Memory / Quick Imagine showcase mode.
+var lucid_imagine_mode: bool = false
+## Three-act confrontation state (reset per run).
+var memory_cores_recovered: Array[String] = []
+var plains_relics_attuned: Array[String] = []
+var ending_outcome: StringName = &""
 
 
 func _ready() -> void:
@@ -66,6 +75,9 @@ func reset() -> void:
 	storm_progress = 0.0
 	time_since_watch = 0.0
 	time_in_ending = 0.0
+	memory_cores_recovered.clear()
+	plains_relics_attuned.clear()
+	ending_outcome = &""
 	world_cycle = [WORLD_ROOM, WORLD_PLAINS]
 	state_reset.emit()
 
@@ -120,6 +132,10 @@ func activate_watch() -> bool:
 	_set_phase(Phase.ALTERED)
 	watch_activated.emit()
 	return true
+
+
+func is_altered() -> bool:
+	return phase == Phase.ALTERED
 
 
 func is_ending() -> bool:
@@ -223,7 +239,48 @@ func narrate(text: String, duration: float = 4.0) -> void:
 
 
 func notify_interaction(subject: String, text: String = "") -> void:
+	if subject == "memory_core":
+		record_memory_core(text)
 	player_interacted.emit(subject, text)
+
+
+func record_memory_core(label: String) -> void:
+	var clean := label.strip_edges()
+	if clean == "":
+		clean = "Memory Core"
+	if not clean in memory_cores_recovered:
+		memory_cores_recovered.append(clean)
+		memory_core_collected.emit(clean, memory_cores_recovered.size())
+
+
+func attune_plains_relic(agent_id: String) -> bool:
+	var clean := agent_id.strip_edges().to_lower()
+	if clean == "" or clean in plains_relics_attuned:
+		return false
+	plains_relics_attuned.append(clean)
+	relic_attuned.emit(clean, plains_relics_attuned.size())
+	return true
+
+
+func resolve_ending(outcome: StringName) -> void:
+	if ending_outcome != &"":
+		return
+	ending_outcome = outcome
+	if phase != Phase.ENDING:
+		time_in_ending = 0.0
+		perception_target = 1.0
+		_set_phase(Phase.ENDING)
+	MemoryStore.record_event("ending_resolved", {
+		"outcome": String(outcome),
+		"relics": plains_relics_attuned.size(),
+		"cores": memory_cores_recovered.size(),
+	})
+	MemoryStore.narrative("playthrough_ended", {
+		"outcome": String(outcome),
+		"relics": plains_relics_attuned.size(),
+		"cores": memory_cores_recovered.size(),
+	})
+	ending_resolved.emit(outcome)
 
 
 # --- Development helpers ----------------------------------------------------

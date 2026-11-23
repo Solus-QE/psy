@@ -50,8 +50,8 @@ static func _validate_into(raw: Variant, res: MemoryValidationResult) -> MemoryV
 		res.warn("schema_version missing; assuming %d." % MemorySchema.VERSION)
 	else:
 		var v: Variant = d.schema_version
-		if not (v is int or v is float) or int(v) != MemorySchema.VERSION or (v is float and is_nan(v)):
-			res.error("Unsupported schema_version %s (expected %d)." % [str(v), MemorySchema.VERSION])
+		if not (v is int or v is float) or int(v) < MemorySchema.MIN_VERSION or int(v) > MemorySchema.VERSION or (v is float and is_nan(v)):
+			res.error("Unsupported schema_version %s (expected %d..%d)." % [str(v), MemorySchema.MIN_VERSION, MemorySchema.VERSION])
 			return res
 	var spec: Dictionary = _norm(MemorySchema.root(), _infer_missing(d, res), "", res)
 	_semantic_pass(spec, res)
@@ -331,14 +331,69 @@ static func _infer_missing(d: Dictionary, res: MemoryValidationResult) -> Dictio
 
 static func _semantic_pass(spec: Dictionary, res: MemoryValidationResult) -> void:
 	var layout: Dictionary = spec.layout
+	var has_zones: bool = layout.has("zones") and layout.zones is Array and not (layout.zones as Array).is_empty()
 	var interior := MemorySchema.is_interior(layout.kind)
 	if (layout.size as Array).is_empty():
 		layout.size = MemorySchema.default_size(layout.kind)
-	if interior and layout.terrain != "flat":
+	if interior and not has_zones and layout.terrain != "flat":
 		res.warn("layout.terrain: interiors are flat; '%s' ignored." % layout.terrain)
 		layout.terrain = "flat"
+
+	# Validate multi-zone architectural blocks (if present).
+	var zone_map: Dictionary = {}
+	if has_zones:
+		var valid_zones: Array = []
+		for zi in (layout.zones as Array).size():
+			var z: Dictionary = layout.zones[zi]
+			var zid := str(z.get("id", "")).strip_edges()
+			if zid == "":
+				zid = "zone_%d" % zi
+				z.id = zid
+			if zone_map.has(zid):
+				res.warn("layout.zones[%d]: duplicate zone id '%s' ignored." % [zi, zid])
+				continue
+			zone_map[zid] = z
+			valid_zones.append(z)
+		layout.zones = valid_zones
+		var min_x := INF
+		var max_x := -INF
+		var min_z := INF
+		var max_z := -INF
+		var max_h := 3.6
+		var any_open := false
+		for z: Dictionary in valid_zones:
+			if bool(z.open_sky) or z.roof_kind == "open":
+				any_open = true
+			var zc: Array = z.center
+			var zs: Array = z.size
+			min_x = minf(min_x, float(zc[0]) - float(zs[0]) * 0.5)
+			max_x = maxf(max_x, float(zc[0]) + float(zs[0]) * 0.5)
+			min_z = minf(min_z, float(zc[2]) - float(zs[2]) * 0.5)
+			max_z = maxf(max_z, float(zc[2]) + float(zs[2]) * 0.5)
+			max_h = maxf(max_h, float(zc[1]) + float(zs[1]))
+			var good_portals: Array = []
+			for pt: Dictionary in z.portals:
+				var tz := str(pt.get("to_zone", ""))
+				if tz == "" or tz == z.id or not zone_map.has(tz):
+					res.warn("zone '%s': portal to unknown/self zone '%s' ignored." % [z.id, tz])
+					continue
+				good_portals.append(pt)
+			z.portals = good_portals
+		if not valid_zones.is_empty():
+			var req_w := maxf(absf(min_x), absf(max_x)) * 2.0 + 2.0
+			var req_d := maxf(absf(min_z), absf(max_z)) * 2.0 + 2.0
+			var cur_sz: Array = layout.size
+			layout.size = [
+				clampf(maxf(float(cur_sz[0]), req_w), 3.0, 120.0),
+				clampf(maxf(float(cur_sz[1]), max_h), 2.5, 40.0),
+				clampf(maxf(float(cur_sz[2]), req_d), 6.0, 120.0),
+			]
+		if any_open and interior:
+			layout.kind = "courtyard"
+			interior = false
+
 	var roof: Dictionary = spec.architecture.roof
-	if not interior and roof.kind != "none":
+	if not interior and not has_zones and roof.kind != "none":
 		# Exteriors are open to the sky; the default "flat" is silently dropped.
 		if roof.kind != "flat":
 			res.warn("architecture.roof: exteriors have no roof; '%s' ignored." % roof.kind)
@@ -355,22 +410,88 @@ static func _semantic_pass(spec: Dictionary, res: MemoryValidationResult) -> voi
 	if spec.seed == 0:
 		spec.seed = absi(hash(str(spec.title) + str(spec.source_description))) % 2147483646 + 1
 
+	# Validate custom compositional prefabs.
+	var prefab_map: Dictionary = {}
+	var valid_prefabs: Array = []
+	for pi in (spec.prefabs as Array).size():
+		var pf: Dictionary = spec.prefabs[pi]
+		var pid := str(pf.get("id", "")).strip_edges()
+		if pid == "" or (pf.parts as Array).is_empty():
+			res.warn("prefabs[%d]: missing id or parts; skipped." % pi)
+			continue
+		if prefab_map.has(pid):
+			res.warn("prefabs[%d]: duplicate id '%s' ignored." % [pi, pid])
+			continue
+		pf.id = pid
+		prefab_map[pid] = pf
+		valid_prefabs.append(pf)
+	spec.prefabs = valid_prefabs
+
+	# First object pass: normalize custom/asset refs, core uniqueness, and index object IDs.
+	var kept_objects: Array = []
+	var obj_ids: Dictionary = {}
+	var core_claimed := false
+	for i in (spec.objects as Array).size():
+		var o: Dictionary = spec.objects[i]
+		var p := "objects[%d]" % i
+		if o.kind == "asset" or str(o.asset) != "":
+			var raw_aid := str(o.asset) if str(o.asset) != "" else str(o.name)
+			var aid := MemoryAssetCatalog.resolve_id(raw_aid)
+			if o.kind == "asset" and aid == "":
+				res.warn("%s: unknown catalog asset '%s'; dropped." % [p, raw_aid])
+				continue
+			o.asset = aid
+			if aid != "":
+				var meta := MemoryAssetCatalog.get_entry(aid)
+				var ma := str(meta.get("anchor", "floor"))
+				if o.anchor == "floor" and ma in ["wall", "ceiling"]:
+					o.anchor = ma
+		if o.id != "":
+			obj_ids[o.id] = o
+		if o.zone != "" and not zone_map.is_empty() and not zone_map.has(o.zone):
+			res.warn("%s: unknown zone '%s'; placing globally." % [p, o.zone])
+			o.zone = ""
+		if o.kind == "custom" and not prefab_map.has(o.prefab):
+			res.warn("%s: custom prefab '%s' not found; falling back to 'display_case'." % [p, o.prefab])
+			o.kind = "display_case"
+			o.prefab = ""
+		if bool(o.memory_core):
+			if core_claimed:
+				res.warn("%s: duplicate memory_core ignored (only one per memory)." % p)
+				o.memory_core = false
+			else:
+				core_claimed = true
+				if o.interaction.type == "none":
+					o.interaction.type = "inspect"
+		kept_objects.append(o)
+	spec.objects = kept_objects
+
 	var total := 0
 	for i in (spec.objects as Array).size():
 		var o: Dictionary = spec.objects[i]
 		var p := "objects[%d]" % i
-		if o.placement == "explicit" and (o.position as Array).is_empty():
+		if o.placement == "explicit" and (o.position as Array).is_empty() and o.anchor == "floor":
 			res.warn("%s: placement 'explicit' without a position; scattering instead." % p)
 			o.placement = "scatter"
+		if o.anchor in ["on_object", "around_object", "hanging"]:
+			if o.target_id == "" or o.target_id == o.id or not obj_ids.has(o.target_id) or _creates_anchor_cycle(o.id, o.target_id, obj_ids):
+				res.warn("%s: anchor '%s' missing or cyclic target_id '%s'; placing on floor." % [p, o.anchor, o.target_id])
+				o.anchor = "floor"
+				o.target_id = ""
 		if "watch_player" in o.behaviors and "slow_turn" in o.behaviors:
 			res.warn("%s: slow_turn dropped; watch_player only moves while unseen." % p)
 			o.behaviors.erase("slow_turn")
 		var it: Dictionary = o.interaction
-		if it.type == "toggle_light" and not o.kind in MemorySchema.LIGHT_OBJECT_KINDS:
+		var pf: Dictionary = prefab_map.get(o.prefab, {}) if o.prefab != "" else {}
+		var prefab_lights: bool = not pf.is_empty() and _prefab_has_lights(pf)
+		var asset_id := str(o.asset) if str(o.asset) != "" else MemoryAssetCatalog.upgrade_id_for_kind(o.kind, o)
+		var asset_lights: bool = asset_id != "" and MemoryAssetCatalog.get_entry(asset_id).has("light")
+		if it.type == "toggle_light" and not o.kind in MemorySchema.LIGHT_OBJECT_KINDS and not prefab_lights and not asset_lights:
 			res.warn("%s: toggle_light needs a light object (%s); using inspect." % [p, o.kind])
 			it.type = "inspect"
-		if it.type == "open" and not o.kind in MemorySchema.OPENABLE_KINDS:
-			res.warn("%s: open is only supported on %s; using inspect." % [p, ", ".join(MemorySchema.OPENABLE_KINDS)])
+		var prefab_openable: bool = not pf.is_empty() and bool(pf.get("openable", false))
+		if it.type == "open" and not o.kind in MemorySchema.OPENABLE_KINDS and not prefab_openable:
+			res.warn("%s: open is only supported on %s or openable custom prefabs; using inspect." % [p, ", ".join(MemorySchema.OPENABLE_KINDS)])
 			it.type = "inspect"
 		if it.type == "sound" and it.sound == "none":
 			it.sound = "drone"
@@ -380,6 +501,29 @@ static func _semantic_pass(spec: Dictionary, res: MemoryValidationResult) -> voi
 		res.warn("objects: %d instances requested, scaled down to fit the budget of %d." % [total, MemorySchema.MAX_TOTAL_INSTANCES])
 		for o: Dictionary in spec.objects:
 			o.count = maxi(1, floori(o.count * factor))
+
+
+static func _prefab_has_lights(pf: Dictionary) -> bool:
+	for pt: Dictionary in pf.get("parts", []):
+		if bool(pt.get("is_light", false)) or float(pt.get("emission_energy", 0.0)) >= 0.8 or str(pt.get("material", "")) == "neon":
+			return true
+	return false
+
+
+static func _creates_anchor_cycle(root_id: String, next_id: String, obj_ids: Dictionary) -> bool:
+	if root_id == "":
+		return false
+	var cur := next_id
+	var seen := {root_id: true}
+	var guard := 0
+	while cur != "" and guard < 16:
+		if seen.has(cur):
+			return true
+		seen[cur] = true
+		var parent_obj: Dictionary = obj_ids.get(cur, {})
+		cur = str(parent_obj.get("target_id", ""))
+		guard += 1
+	return false
 
 
 static func _join(path: String, k: String) -> String:

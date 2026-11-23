@@ -94,7 +94,8 @@ func _test_main_menu(player: Player) -> void:
 	menu._skip_intro()
 	await get_tree().process_frame
 	_check(menu.state == MainMenu.State.MENU, "skipping intro enters interactive title menu")
-	_check(menu._items.size() == 3 and menu._items[0].button.text == "Wake", "title menu has Wake / Settings / Quit items")
+	_check(menu._items.size() == 4 and menu._items[0].button.text == "Wake" and menu._items[1].button.text == "Imagine",
+			"title menu has Wake / Imagine / Settings / Quit items")
 	menu._open_settings()
 	await _wait(0.6)
 	_check(menu.state == MainMenu.State.SETTINGS and menu._settings_view.visible, "title menu opens Settings panel")
@@ -113,6 +114,33 @@ func _test_main_menu(player: Player) -> void:
 	if cam:
 		cam.make_current()
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _test_lucid_and_telephone(player: Player) -> void:
+	var active_world: Node = _main.world_manager.active
+	var phone_prop: Node = active_world.find_child("DeskTelephone", true, false) if active_world else null
+	_check(phone_prop != null, "rotary DeskTelephone prop is mounted in the Victorian room")
+	var lucid := _main.get_node_or_null("LucidImagineOverlay") as LucidImagineOverlay
+	_check(lucid != null, "LucidImagineOverlay is mounted on Main")
+	if lucid:
+		lucid.open("A late-night neon diner on the highway with espresso bar and booths")
+		_check(lucid.is_open() and not player.movement_enabled, "LucidImagineOverlay opens and holds player")
+		lucid._auto_enter.button_pressed = false
+		var done_flag := {"ok": false}
+		lucid.manifested.connect(func(ok: bool, _info: Dictionary) -> void: done_flag.ok = ok, CONNECT_ONE_SHOT)
+		lucid._on_visualize_pressed()
+		var t := 0.0
+		while lucid.is_open() and t < 8.0:
+			await get_tree().process_frame
+			t += get_process_delta_time()
+		_check(done_flag.ok and _main.memory_system.is_portal_armed(), "LucidImagineOverlay manifests prompt into armed painting")
+		_check(_main.memory_system.enter(true), "entering lucid-imagined diner memory")
+		await _wait(0.3)
+		_check(_main.hud._memory_badge.visible and _main.hud._memory_badge.text.contains("Memory Core"),
+				"HUD displays memory title and Core objective inside memory")
+		_main.memory_system.leave()
+		await _wait(1.6)
+		_check(GameState.current_world == GameState.WORLD_ROOM, "returned cleanly from lucid memory before story test")
 
 
 func _run() -> void:
@@ -140,6 +168,8 @@ func _run() -> void:
 	await _blink()
 	_check(GameState.current_world == GameState.WORLD_ROOM, "blink before the watch does not shift worlds")
 	_check(is_equal_approx(GameState.entity_distance, cfg.entity_start_distance), "entity distance unchanged before the watch")
+
+	await _test_lucid_and_telephone(player)
 
 	# Look at the city and wind the watch.
 	player.teleport(Vector3(0.95, 0.05, -1.35))
@@ -193,7 +223,21 @@ func _run() -> void:
 		if shifts == 1:
 			_check(GameState.current_world == GameState.WORLD_PLAINS, "first shift lands in the plains")
 			await _wait(1.5)
-			_check(_main.world_manager.active.grass.chunk_count() > 0, "grass chunks streamed in")
+			var plains: Node = _main.world_manager.active
+			_check(plains.grass.chunk_count() > 0, "grass chunks streamed in")
+			var sb: PlainsSwitchboard = plains.get("switchboard") as PlainsSwitchboard
+			_check(sb != null, "PlainsSwitchboard built on PlainsWorld")
+			if sb:
+				var pole_count := 0
+				var relic_count := 0
+				for ch in sb.get_children():
+					if ch.name.begins_with("Pole_"):
+						pole_count += 1
+					elif ch.name.begins_with("Relic_"):
+						relic_count += 1
+				_check(pole_count == 9, "switchboard built 9 telegraph poles (%d)" % pole_count)
+				_check(relic_count == 3, "switchboard built 3 voice relics (%d)" % relic_count)
+				_check(sb.find_child("SwitchboardBooth", false, false) != null, "SwitchboardBooth present on the prairie")
 			await _shot("plains_first")
 		elif GameState.current_world == GameState.WORLD_PLAINS and not mid_shot_taken and GameState.entity_distance < cfg.entity_start_distance * 0.5:
 			mid_shot_taken = true
@@ -211,6 +255,30 @@ func _run() -> void:
 	await _wait(4.5)
 	await _shot("ending_late")
 	_check(MemoryStore.events_of_kind("entity_arrived").size() > 0, "MemoryStore recorded the arrival")
+	_check(GameState.ending_outcome == &"caught", "late entity arrival resolves caught outcome (got %s)" % GameState.ending_outcome)
+	var overlay: EndingOverlay = null
+	for ch in _main.get_children():
+		if ch is EndingOverlay:
+			overlay = ch as EndingOverlay
+			break
+	_check(overlay != null, "EndingOverlay mounted in Main")
+	if overlay:
+		_check(overlay._title.text == "NO DIAL TONE", "caught ending shows NO DIAL TONE (got %s)" % overlay._title.text)
+
+	# Verify Three-Act Switchboard progression + switchboard_broken card cleanly.
+	GameState.reset()
+	for voice_id: String in ["the_clockmaker", "the_tenant", "wren"]:
+		_check(GameState.attune_plains_relic(voice_id), "attune plains relic %s" % voice_id)
+	_check(not GameState.attune_plains_relic("wren"), "duplicate relic attune returns false")
+	_check(GameState.plains_relics_attuned.size() == 3, "3 plains relics attuned")
+	GameState.notify_interaction("memory_core", "Brass Counter Bell")
+	_check(GameState.memory_cores_recovered.size() == 1, "memory_core notification records recovered core")
+	GameState.resolve_ending(&"switchboard_broken")
+	_check(GameState.ending_outcome == &"switchboard_broken", "resolve_ending sets switchboard_broken")
+	_check(MemoryStore.events_of_kind("ending_resolved").size() >= 2, "MemoryStore recorded ending_resolved events")
+	await _wait(1.5)
+	if overlay:
+		_check(overlay._title.text == "THE LINE IS CUT", "switchboard_broken shows THE LINE IS CUT (got %s)" % overlay._title.text)
 
 	if _failures.is_empty():
 		print("[SmokeTest] PASSED")

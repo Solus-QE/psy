@@ -20,8 +20,8 @@ tools/voice_director/.venv/
 # Regression runner output (tests/run_all.sh)
 tests/results/
 
-# Hosting
-build/
+# Hosting (anchored: unanchored `build/` also ignored scripts/memory/build/)
+/build/
 .wrangler/
 hosting/worker/node_modules/
 tools/voice_director/.state/

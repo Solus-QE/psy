@@ -226,6 +226,25 @@ class ProxyChatClient:
         except (urllib.error.URLError, OSError, ValueError) as e:
             return False, f"memory proxy unreachable ({getattr(e, 'reason', e)})"
 
+    def complete(self, messages: list[dict], max_tokens: int = 200, temperature: float = 0.9) -> str:
+        """One raw JSON-mode completion (the Voice Council's proposals). Returns the content."""
+        body = {"messages": messages, "max_tokens": min(max_tokens, 200), "temperature": temperature, "json": True}
+        r = urllib.request.Request(self.url, data=json.dumps(body).encode(), method="POST",
+                                   headers={"Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(r, timeout=self.timeout) as resp:
+                d = json.loads(resp.read(65536))
+        except urllib.error.HTTPError as e:
+            with e:
+                detail = e.read(600).decode("utf-8", "replace")
+            raise DialogueError(f"proxy HTTP {e.code}: {detail[:300]}") from None
+        except (urllib.error.URLError, OSError, TimeoutError, ValueError) as e:
+            raise DialogueError(f"proxy unreachable: {getattr(e, 'reason', e)}") from None
+        if not d.get("ok"):
+            raise DialogueError(str(d.get("error", "proxy error"))[:300])
+        self.model = str(d.get("model", self.model))
+        return str(d.get("content", ""))
+
     def generate(self, req: TurnRequest) -> dict:
         body = {"messages": build_messages(req), "max_tokens": self.max_tokens if not req.phone else 200,  # proxy caps at 200
                 "temperature": self.temperature, "json": True}

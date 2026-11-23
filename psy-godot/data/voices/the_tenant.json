@@ -30,7 +30,13 @@
 		"entity_arrived": 0.8,
 		"interaction": 0.4,
 		"idle": 0.6,
-		"player_said": 0.3
+		"player_said": 0.3,
+		"perception_described": 0.6,
+		"memory_forming": 0.6,
+		"city_entered": 0.7,
+		"district_reworked": 0.7,
+		"district_crumbled": 0.8,
+		"city_left": 0.5
 	},
 	"delivery_default": "mumble",
 	"tts": {
@@ -106,6 +112,30 @@
 		],
 		"player_said": [
 			"Who's that? Who's talking? <breath>"
+		],
+		"perception_described": [
+			"Don't tell it what you see. It listens. It learns how to look.",
+			"That's how it was for me at the start. Then the room kept going without me."
+		],
+		"city_entered": [
+			{
+				"text": "Don't stare at one street too long. The others change when you do.",
+				"to": "player"
+			},
+			"It got me like this too. I leaned in too close."
+		],
+		"district_reworked": [
+			"See? You looked away and they moved it. They always move it.",
+			"That's not where it was. I know where it was."
+		],
+		"district_crumbled": [
+			{
+				"text": "That's how it starts. One street at a time. Then you can't find your way back.",
+				"to": "player"
+			}
+		],
+		"city_left": [
+			"You got out. I'd stay out, if I were you."
 		]
 	},
 	"replies": [
@@ -142,6 +172,68 @@
 		],
 		"count": [
 			"{count} blinks. That's how long you lasted. {count}."
+		]
+	},
+	"council": {
+		"style": "You lived here before. What you leave is a warning, or something you left behind.",
+		"offers": [
+			{
+				"object": {
+					"kind": "door",
+					"name": "a door locked from this side",
+					"message": "Locked. From this side. Who locked it from this side?"
+				},
+				"line": "Put a door in. Locked, from your side. I want to know who has the key."
+			},
+			{
+				"object": {
+					"kind": "mirror",
+					"name": "a covered mirror",
+					"message": "Someone draped a sheet over it, carefully, for a reason."
+				},
+				"line": "A mirror, with a sheet over it. Leave the sheet. Trust me, leave the sheet on."
+			},
+			{
+				"keywords": [
+					"house",
+					"room",
+					"bedroom",
+					"apartment",
+					"hotel",
+					"attic",
+					"home",
+					"flat"
+				],
+				"object": {
+					"kind": "chair",
+					"name": "a chair facing the wall",
+					"message": "It faces the wall. The floor in front of it is worn."
+				},
+				"line": "There's a chair in there facing the wall. That one's mine. Don't turn it around."
+			},
+			{
+				"keywords": [
+					"field",
+					"road",
+					"highway",
+					"outside",
+					"shore",
+					"beach",
+					"street",
+					"pier",
+					"lake"
+				],
+				"object": {
+					"kind": "lamp_post",
+					"name": "a lamp that stays lit",
+					"message": "It never goes out. It shows you what's coming, a little sooner."
+				},
+				"line": "A lamp post. One that stays on all night, so you can see it coming."
+			}
+		],
+		"strike_lines": [
+			"Not the {object}. She'll use it to listen. Take it out.",
+			"Get rid of the {object}. That's how they find you."
 		]
 	}
 }

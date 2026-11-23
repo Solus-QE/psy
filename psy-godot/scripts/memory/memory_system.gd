@@ -21,6 +21,8 @@ signal memory_collapsed(world_id: StringName, reason: String)
 signal object_interacted(world: MemoryWorld, object: MemoryObject, action: String)
 ## The object came from an earlier playthrough's memory (contamination).
 signal echo_noticed(world: MemoryWorld, object: MemoryObject, echo: Dictionary)
+## Milestone 7: the player used an object a voice added (the Voice Council).
+signal author_used(world: MemoryWorld, object: MemoryObject, author: Dictionary)
 
 const GROUP := &"memory_system"
 const PORTAL_GROUP := &"memory_portal"
@@ -46,6 +48,12 @@ var force_contamination: bool = false
 ## Narrative record of the current memory, and what was injected into it.
 var current_record_id: String = ""
 var current_injected: Array = []
+## Milestone 7: what the voices added to the current memory, and what they struck.
+## [{agent, name, color, label, kind, entry_index, line, contribution_id}]
+var current_authored: Array = []
+var current_struck: Array = []
+var last_council: Dictionary = {}
+var _announced: Dictionary = {}
 var last_contamination: Dictionary = {}
 var _used: Dictionary = {} # MemoryObject -> uses
 var _peak: float = 0.0
@@ -79,6 +87,15 @@ func load_spec(raw: Variant, origin: Dictionary = {}) -> MemoryValidationResult:
 		plan = MemoryStore.plan_contamination(base, force_contamination)
 		force_contamination = false
 	last_contamination = plan
+	# Milestone 7: the Voice Council's additions, as real objects.
+	var council_in: Dictionary = origin.get("council", {}) if origin.get("council") is Dictionary else {}
+	var authored: Array = []
+	var struck: Array = council_in.get("struck", []) if council_in.get("struck") is Array else []
+	last_council = {}
+	if council_in.get("contributions") is Array and not (council_in.contributions as Array).is_empty():
+		last_council = CouncilMerger.merge(plan.spec, council_in.contributions)
+		plan.spec = last_council.spec
+		authored = last_council.authored
 	res.spec = plan.spec
 	var spec := MemorySpec.from_result(res)
 	_counter += 1
@@ -93,13 +110,22 @@ func load_spec(raw: Variant, origin: Dictionary = {}) -> MemoryValidationResult:
 	_discard_current("replaced")
 	current = world
 	current_injected = plan.injected
+	current_authored = authored
+	current_struck = struck
 	_tag_echoes(world, plan.injected)
+	_tag_authors(world, authored)
 	world_manager.register_world(world)
 	world.instability.collapse_requested.connect(func() -> void: request_collapse("collapsed"))
 	world.instability.level_changed.connect(func(level: float) -> void: _peak = maxf(_peak, level))
 	_watch_interactions(world)
 	_arm_portals()
-	current_record_id = MemoryStore.record_memory_formed(base, spec.to_dict(), plan.injected, origin, String(id))
+	var extra := {}
+	if not authored.is_empty() or not struck.is_empty():
+		extra = {"authored": authored, "struck": struck.map(func(s: Dictionary) -> Dictionary:
+			return {"agent": str(s.get("agent", "")), "target_agent": str(s.get("target_agent", "")), "object": str(s.get("object", ""))})}
+	var record_origin := origin.duplicate()
+	record_origin.erase("council")
+	current_record_id = MemoryStore.record_memory_formed(base, spec.to_dict(), plan.injected, record_origin, String(id), extra)
 	MemoryStore.record_event("memory_loaded", {"id": String(id), "title": spec.title()})
 	memory_loaded.emit(world)
 	return res
@@ -138,6 +164,8 @@ func load_record(record_id: String) -> MemoryValidationResult:
 	if result.ok and current:
 		current_injected = (r.data.get("injected", []) as Array).duplicate(true)
 		_tag_echoes(current, current_injected)
+		current_authored = (r.data.get("authored", []) as Array).duplicate(true) if r.data.get("authored") is Array else []
+		_tag_authors(current, current_authored)
 	return result
 
 
@@ -155,6 +183,49 @@ func _tag_echoes(world: MemoryWorld, injected: Array) -> void:
 			n += 1
 	world.manifest["echo_objects"] = n
 	world.manifest["echo_fragments"] = injected.map(func(i: Dictionary) -> String: return "%s:%s" % [i.type, i.label])
+
+
+## Milestone 7: mark the objects the voices added (meta "author") and give each
+## a small light in its voice's colour.
+func _tag_authors(world: MemoryWorld, authored: Array) -> void:
+	var by_entry := {}
+	for a: Dictionary in authored:
+		if int(a.get("entry_index", -1)) >= 0:
+			by_entry[int(a.entry_index)] = a
+	var n := 0
+	for o in world.objects:
+		if by_entry.has(o.entry_index) and not o.has_meta(&"author"):
+			o.set_meta(&"author", by_entry[o.entry_index])
+			o.add_child(AuthorMark.create(by_entry[o.entry_index], o.height))
+			n += 1
+	world.manifest["authored_objects"] = n
+
+
+func authored_objects(world: MemoryWorld = null) -> Array[MemoryObject]:
+	var w := world if world else current
+	var out: Array[MemoryObject] = []
+	if w:
+		for o in w.objects:
+			if o.has_meta(&"author"):
+				out.append(o)
+	return out
+
+
+## "Wren left a swing. The Clockmaker left a measured candle. The Tenant struck out the Operator's directory."
+static func council_summary(authored: Array, struck: Array) -> String:
+	var parts: PackedStringArray = []
+	for a: Dictionary in authored:
+		parts.append("%s left %s." % [str(a.get("name", a.get("agent", ""))), str(a.get("label", "something"))])
+	for st: Dictionary in struck:
+		var who := str(st.get("name", st.get("agent", "")))
+		var thing := str(st.get("object", "something"))
+		for article in ["a ", "an ", "the "]:
+			thing = thing.trim_prefix(article)
+		var owner := str(st.get("target_agent", "")).replace("_", " ").capitalize()
+		if owner.begins_with("The "):
+			owner = "the " + owner.substr(4)
+		parts.append("%s struck out %s's %s." % [who, owner, thing] if owner != "" else "%s struck out %s." % [who, thing])
+	return " ".join(parts)
 
 
 func echo_objects(world: MemoryWorld = null) -> Array[MemoryObject]:
@@ -183,10 +254,14 @@ func _on_object_used(_by: Node, world: MemoryWorld, it: MemoryInteractable) -> v
 	object_interacted.emit(world, o, it.action)
 	var label := o.display_name
 	var echo: Dictionary = o.get_meta(&"echo") if o.has_meta(&"echo") else {}
+	var author: Dictionary = o.get_meta(&"author") if o.has_meta(&"author") else {}
+	if not author.is_empty() and uses == 1:
+		author_used.emit(world, o, author)
 	if uses == 1 or it.action == "pick_up":
 		MemoryStore.narrative("memory_interaction", {"memory_record": current_record_id, "title": world.spec.title(),
 			"kind": o.kind, "label": label, "action": it.action, "uses": 1,
-			"echo_of": str(echo.get("title", ""))}, "", 0.7 if not echo.is_empty() else -1.0)
+			"echo_of": str(echo.get("title", "")), "added_by": str(author.get("agent", ""))}, "",
+			0.7 if not echo.is_empty() else -1.0)
 	if not echo.is_empty() and uses == 1:
 		MemoryStore.history.bump("echoes_noticed")
 		MemoryStore.narrative("echo_noticed", {"memory_record": current_record_id, "title": world.spec.title(),
@@ -237,6 +312,10 @@ func _do_enter() -> void:
 	MemoryStore.narrative("memory_entered", {"memory_record": current_record_id, "title": current.spec.title()})
 	memory_entered.emit(current)
 	GameState.narrate(current.spec.title(), 3.0)
+	if not current_authored.is_empty() and not _announced.has(current.world_id):
+		_announced[current.world_id] = true
+		var text := council_summary(current_authored, current_struck)
+		get_tree().create_timer(3.4).timeout.connect(func() -> void: GameState.narrate(text, 7.0))
 
 
 ## Ask for the memory to end. Performed with a slow blink if the player is

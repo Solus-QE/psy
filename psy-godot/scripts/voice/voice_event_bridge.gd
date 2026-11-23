@@ -38,6 +38,7 @@ func _ready() -> void:
 		memory_system.memory_entered.connect(_on_memory_entered)
 		memory_system.memory_collapsed.connect(_on_memory_collapsed)
 		memory_system.echo_noticed.connect(_on_echo)
+		memory_system.author_used.connect(_on_author_used)
 
 
 func _now() -> float:
@@ -156,10 +157,35 @@ func _on_echo(world: MemoryWorld, object: MemoryObject, echo: Dictionary) -> voi
 
 func _on_memory_loaded(world: MemoryWorld) -> void:
 	_instability_band = 0
-	_send("memory_formed", "A new memory has formed: \"%s\". The landscape painting in the bedroom now leads into it." % world.spec.title(),
-		{"title": world.spec.title()})
+	# What it holds, so the voices can talk about it now rather than only once
+	# the listener steps inside (Milestone 7), and what they added themselves.
+	var summary: Dictionary = world.semantic_summary() if world.has_method("semantic_summary") else {}
+	var objs: Array[String] = []
+	for o: Variant in summary.get("notable_objects", []):
+		if objs.size() < 6 and str(o).strip_edges() != "":
+			objs.append(str(o).strip_edges())
+	var added: Array[String] = []
+	for a: Dictionary in memory_system.current_authored if memory_system else []:
+		added.append("%s (%s)" % [str(a.get("label", "")), str(a.get("name", ""))])
+	var mood := str(world.spec.data.get("mood", ""))
+	var detail := "A new memory has formed: \"%s\"%s. The landscape painting in the bedroom now leads into it." % [
+		world.spec.title(), (", " + mood) if mood != "" else ""]
+	if not objs.is_empty():
+		detail += " It holds: %s." % ", ".join(objs)
+	if not added.is_empty():
+		detail += " The voices added: %s." % ", ".join(added)
+	_send("memory_formed", detail.left(300), {"title": world.spec.title(), "mood": mood,
+		"notable_objects": ", ".join(objs).left(200), "added": ", ".join(added).left(200)})
 	if world.instability and not world.instability.level_changed.is_connected(_on_instability):
 		world.instability.level_changed.connect(_on_instability.bind(world))
+
+
+## The listener touched something a voice added: that voice answers.
+func _on_author_used(_world: MemoryWorld, _object: MemoryObject, author: Dictionary) -> void:
+	if system == null:
+		return
+	note_activity()
+	system.author_reaction(StringName(str(author.get("agent", ""))), str(author.get("label", "")), str(author.get("line", "")))
 
 
 func _on_memory_entered(world: MemoryWorld) -> void:

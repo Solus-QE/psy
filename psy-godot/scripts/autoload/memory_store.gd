@@ -295,8 +295,10 @@ func narrative(kind: String, record_data: Dictionary = {}, key: String = "", sal
 ## from (`origin`: source, ref, description_record, reconstruct). Returns the
 ## record id; a duplicate (same phone ref, or the same spec again in this
 ## playthrough) returns the existing record.
+## `extra` is merged into the record's data (Milestone 7: the Voice Council's
+## "authored" and "struck" lists).
 func record_memory_formed(base: Dictionary, final: Dictionary, injected: Array, origin: Dictionary = {},
-		world_id: String = "") -> String:
+		world_id: String = "", extra: Dictionary = {}) -> String:
 	var key := ""
 	if str(origin.get("reconstruct", "")) != "":
 		key = "mem:rebuild:%s:%s" % [origin.reconstruct, playthrough_id]
@@ -318,6 +320,7 @@ func record_memory_formed(base: Dictionary, final: Dictionary, injected: Array, 
 		"injected": injected,
 		"fragments": [],
 	}
+	rec.merge(extra, true)
 	if not injected.is_empty():
 		rec["base_spec"] = base
 	var id := history.add("memory_formed", rec, key)

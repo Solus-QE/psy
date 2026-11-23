@@ -45,7 +45,8 @@ IMPORTANCE = {
     "session_started": 0.5, "watch_activated": 1.0, "world_shift": 0.4, "memory_formed": 0.8,
     "memory_entered": 0.9, "memory_left": 0.8, "memory_deteriorating": 0.7, "entity_approach": 0.7,
     "entity_arrived": 1.0, "interaction": 0.3, "idle": 0.25, "player_said": 0.8, "phone_call_ended": 0.6,
-    "custom": 0.6,
+    "custom": 0.6, "perception_described": 0.7,
+    "city_entered": 0.85, "district_reworked": 0.55, "district_crumbled": 0.75, "city_left": 0.4,
 }
 DEFAULT_SUMMARY = {
     "session_started": "The listener woke up in the Victorian bedroom.",
@@ -60,6 +61,11 @@ DEFAULT_SUMMARY = {
     "interaction": "The listener touched something.",
     "idle": "The listener has been standing quietly for a while.",
     "player_said": "The listener spoke.",
+    "perception_described": "The listener described what they see, and the bedroom now looks that way.",
+    "city_entered": "The listener was swallowed by the little city on the desk; its districts are their memories.",
+    "district_reworked": "While the listener looked away, one of the city's districts changed.",
+    "district_crumbled": "A district the listener stopped looking at crumbled away: they are forgetting that memory.",
+    "city_left": "The listener left the city of their memories.",
 }
 
 
@@ -194,6 +200,8 @@ class Director:
             tts.daily = self.budget
         self._lease_owner: str | None = None
         self._lease_seen = 0.0
+        # Milestone 7: the voice councils (council.py), by id.
+        self.councils: dict = {}
 
     # --- Lifecycle --------------------------------------------------------------------
     def _new_session_id(self) -> str:
@@ -287,6 +295,15 @@ class Director:
             self._on_world_event(data.get("event", {}))
         elif kind == "utterance":
             self._on_utterance(data.get("utterance", {}), m)
+        elif kind in ("contribution", "strike"):
+            # The Voice Council: the line is heard like any other, and the game
+            # gets the proposal itself as a "council" stream item.
+            self._on_utterance(data.get("utterance", {}), m)
+            payload = data.get(kind) if isinstance(data.get(kind), dict) else {}
+            self._push({"type": "council", "event": kind, "council_id": str(data.get("council_id", "")),
+                        kind: payload, "relay_id": m.id, "via": "dm" if m.to else (m.channel or "relay")})
+        elif kind == "strike_notice":
+            self.session.write("strike_notice", council_id=data.get("council_id", ""), sender=m.sender, to=m.to)
         elif m.sender in self._by_relay and m.text:
             # A line posted to the relay from outside (another tool, a human
             # typing as that agent): the game hears it too.
@@ -660,6 +677,11 @@ class Director:
             utt["audio"] = "none"
         self.session.write("utterance", utterance=utt)
         self._push({"type": "utterance", **utt})
+
+    # --- The Voice Council (Milestone 7) ----------------------------------------------
+    def convene_council(self, council_id: str, description: str) -> dict:
+        import council
+        return council.start(self, council_id, description)
 
     # --- Phone calls ------------------------------------------------------------------
     def _caller(self, agent: str = "") -> str:

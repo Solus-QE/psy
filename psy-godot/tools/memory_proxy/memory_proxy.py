@@ -27,6 +27,12 @@ Endpoints:
                       Short, capped chat completions for the voice director
                       (tools/voice_director). Model: VOICE_LLM_MODEL, default
                       MEMORY_LLM_MODEL. Never changes memory generation.
+    POST /v1/perception {"description": "...", "previous": {"families": {...}}?}
+                      -> {"ok": true, "reading": {"families", "phrases", "summary"}, "model": "..."}
+                      Reads a description of a perceptual experience ("the walls
+                      were breathing") as levels of the game's perception effects
+                      (the Perception Studio). Model: VOICE_LLM_MODEL, default
+                      MEMORY_LLM_MODEL. Mock mode uses data/perception_lexicon.json.
     GET  /health      -> {"ok": true, "mock": bool, "model": "...", "chat_model": "..."}
 
 Standard library only.
@@ -53,6 +59,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SCHEMA_PATH = ROOT / "schemas" / "memory_scene.schema.json"
 CATALOG_PATH = ROOT / "data" / "asset_catalog.json"
 EXAMPLES_DIR = ROOT / "data" / "memories" / "examples"
+LEXICON_PATH = ROOT / "data" / "perception_lexicon.json"
 
 
 _CATALOG_ALIASES: dict[str, str] = {
@@ -421,6 +428,7 @@ class Config:
     # Hosting: daily ceilings (0 = unlimited), counted in state_dir/usage.json.
     daily_memory_cap: int = 0
     daily_chat_cap: int = 0
+    daily_perception_cap: int = 0
     state_dir: str = ""
 
     @staticmethod
@@ -439,6 +447,7 @@ class Config:
             chat_rpm=int(os.environ.get("VOICE_CHAT_RPM", str(DEFAULT_CHAT_RPM)) or DEFAULT_CHAT_RPM),
             daily_memory_cap=int(os.environ.get("MEMORY_DAILY_CAP", "0") or 0),
             daily_chat_cap=int(os.environ.get("MEMORY_DAILY_CHAT_CAP", "0") or 0),
+            daily_perception_cap=int(os.environ.get("MEMORY_DAILY_PERCEPTION_CAP", "0") or 0),
             state_dir=os.environ.get("MEMORY_STATE_DIR", ""),
         )
 
@@ -593,10 +602,11 @@ def system_prompt(cfg: Config) -> str:
 
 
 def _call_json_chat(cfg: Config, messages: list[dict], max_tokens: int = 8000,
-                    temperature: float = 0.7) -> tuple[dict, str]:
+                    temperature: float = 0.7, model: str | None = None,
+                    schema: dict | None = None, schema_name: str = "memory_scene") -> tuple[dict, str]:
     """Ask the upstream LLM for one JSON object with response_format fallback and 1 syntax retry."""
     body: dict = {
-        "model": cfg.model,
+        "model": model or cfg.model,
         "messages": messages,
         "temperature": temperature,
         "max_tokens": max_tokens,
@@ -607,7 +617,8 @@ def _call_json_chat(cfg: Config, messages: list[dict], max_tokens: int = 8000,
     for i, mode in enumerate(chain):
         if mode == "json_schema":
             body["response_format"] = {"type": "json_schema",
-                                       "json_schema": {"name": "memory_scene", "strict": False, "schema": cfg.schema}}
+                                       "json_schema": {"name": schema_name, "strict": False,
+                                                       "schema": schema if schema is not None else cfg.schema}}
         elif mode == "json_object":
             body["response_format"] = {"type": "json_object"}
         else:
@@ -620,7 +631,7 @@ def _call_json_chat(cfg: Config, messages: list[dict], max_tokens: int = 8000,
             if not rejected or i == len(chain) - 1:
                 raise
             log.info("model rejected %s output; retrying with %s", mode, chain[i + 1])
-    model = str(resp.get("model") or cfg.model)
+    model = str(resp.get("model") or body["model"])
     content = _content(resp)
     spec, err = extract_json(content)
     if spec is None:
@@ -902,6 +913,244 @@ def mock_spec(description: str) -> tuple[dict, str]:
     return spec, f"mock:{name}"
 
 
+# --- Perception readings (/v1/perception) -------------------------------------------
+# The Perception Studio: a description of what someone saw or felt becomes a
+# level (0..1) for each of the game's perception effect families, plus the
+# phrases that drove them. The game re-validates (PerceptionReading.sanitize).
+
+PERCEPTION_FAMILIES = ("breathe", "color", "chroma", "pattern", "scale", "trails", "space", "city")
+MAX_PERCEPTION_DESCRIPTION = 1200
+MAX_PERCEPTION_PHRASES = 12
+MAX_PERCEPTION_PHRASE_CHARS = 80
+MAX_PERCEPTION_SUMMARY = 200
+_LEXICON: dict = {}
+
+
+def load_lexicon() -> dict:
+    global _LEXICON
+    if not _LEXICON:
+        try:
+            with open(LEXICON_PATH, encoding="utf-8") as f:
+                _LEXICON = json.load(f)
+        except (OSError, ValueError):
+            log.warning("perception lexicon missing or invalid: %s", LEXICON_PATH)
+            _LEXICON = {"families": {}}
+    return _LEXICON
+
+
+def perception_prompt() -> str:
+    fams = load_lexicon().get("families", {})
+    lines = [f'- "{f}" ({fams.get(f, {}).get("label", f)}): {fams.get(f, {}).get("explains", "")}'
+             for f in PERCEPTION_FAMILIES]
+    return (
+        "You translate a person's description of a perceptual experience into settings for a 3D room "
+        "that can show it. The room has these effects, each from 0 (off) to 1 (strongest):\n"
+        + "\n".join(lines) + "\n\n"
+        "Rules:\n"
+        "- Set only the effects the description supports; everything else is 0. Strength follows the "
+        "wording: \"slightly\" is low (0.2-0.4), plain statements are 0.5-0.75, \"very\"/\"completely\" "
+        "are 0.8-1. A negated effect (\"the walls weren't moving\") is 0.\n"
+        "- phrases: the exact words from the description (copied verbatim, at most 80 characters each) "
+        "that justify each effect, with the effect name and strength. Never invent words.\n"
+        "- summary: one plain sentence (at most 200 characters) saying what the room will show.\n"
+        "- If a previous reading is given, the description is a refinement (\"less colour, more "
+        "breathing\"): start from the previous levels and change only what it asks.\n"
+        "- You describe a visual experience; never diagnose or give medical advice.\n\n"
+        'Reply with one JSON object: {"families": {"breathe": 0.0, ...}, '
+        '"phrases": [{"text": "...", "family": "...", "strength": 0.0}], "summary": "..."}'
+    )
+
+
+PERCEPTION_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "families": {"type": "object",
+                     "properties": {f: {"type": "number", "minimum": 0, "maximum": 1} for f in PERCEPTION_FAMILIES}},
+        "phrases": {"type": "array", "maxItems": MAX_PERCEPTION_PHRASES, "items": {
+            "type": "object",
+            "properties": {"text": {"type": "string"}, "family": {"type": "string", "enum": list(PERCEPTION_FAMILIES)},
+                           "strength": {"type": "number"}},
+            "required": ["text", "family"]}},
+        "summary": {"type": "string"},
+    },
+    "required": ["families", "phrases", "summary"],
+}
+
+
+def _unit(v) -> float:
+    try:
+        x = float(v)
+    except (TypeError, ValueError):
+        return 0.0
+    if x != x:  # NaN
+        return 0.0
+    return min(1.0, max(0.0, x))
+
+
+def summarize_families(families: dict) -> str:
+    fams = load_lexicon().get("families", {})
+    ranked = sorted((f for f in families if families[f] >= 0.15), key=lambda f: -families[f])
+    if not ranked:
+        return "Nothing recognisable yet. Try describing what moved, changed size, colour or distance."
+    parts = []
+    for f in ranked[:3]:
+        v = families[f]
+        word = "strong" if v >= 0.75 else ("moderate" if v >= 0.4 else "faint")
+        parts.append(f'{str(fams.get(f, {}).get("label", f)).lower()} ({word})')
+    text = ", ".join(parts)
+    return text[:1].upper() + text[1:] + "."
+
+
+def sanitize_reading(raw, description: str) -> dict:
+    """Clamp levels, keep only known families, drop phrases not in the description."""
+    src = raw if isinstance(raw, dict) else {}
+    fams_in = src.get("families") if isinstance(src.get("families"), dict) else {}
+    families = {f: round(_unit(fams_in.get(f, 0.0)), 3) for f in PERCEPTION_FAMILIES}
+    lower = description.lower()
+    phrases, seen = [], set()
+    for p in src.get("phrases") or []:
+        if len(phrases) >= MAX_PERCEPTION_PHRASES:
+            break
+        if not isinstance(p, dict):
+            continue
+        text = str(p.get("text", "")).strip()[:MAX_PERCEPTION_PHRASE_CHARS]
+        fam = str(p.get("family", ""))
+        if not text or fam not in PERCEPTION_FAMILIES:
+            continue
+        start = lower.find(text.lower())
+        if start < 0 or (fam, start) in seen:
+            continue
+        seen.add((fam, start))
+        phrases.append({"text": description[start:start + len(text)], "family": fam,
+                        "strength": round(_unit(p.get("strength", families[fam])), 3), "start": start})
+    phrases.sort(key=lambda p: p["start"])
+    summary = " ".join(str(src.get("summary", "")).split())[:MAX_PERCEPTION_SUMMARY]
+    return {"families": families, "phrases": phrases, "summary": summary or summarize_families(families)}
+
+
+_WORD = re.compile(r"[a-z0-9][a-z0-9']*")
+
+
+_CLAUSE_BREAK = re.compile(r"[,.;:!?()\n]")
+
+
+def _tokens(text: str) -> list[tuple[str, int, int, bool]]:
+    """(word, start, end, clause break before it)."""
+    lower = text.lower().replace("\u2019", "'")
+    out, prev_end = [], 0
+    for m in _WORD.finditer(lower):
+        out.append((m.group(0).rstrip("'"), m.start(), m.end(), bool(_CLAUSE_BREAK.search(lower, prev_end, m.start()))))
+        prev_end = m.end()
+    return out
+
+
+def _window(words: list, i: int, size: int = 3) -> tuple[int, list[str]]:
+    """Up to `size` words before word i, stopping at a clause break."""
+    lo = i
+    while lo > 0 and i - lo < size and not words[lo][3]:
+        lo -= 1
+    return lo, [w[0] for w in words[lo:i]]
+
+
+def _read_modifiers(lex: dict, window: list[str]) -> dict:
+    """{kind: position in window} for each modifier kind found (rightmost occurrence)."""
+    found: dict = {}
+    for key in ("negations", "intensifiers", "diminishers", "increase", "decrease"):
+        for m in lex.get(key, []):
+            pieces = str(m).split()
+            for s0 in range(len(window) - len(pieces), -1, -1):
+                if window[s0:s0 + len(pieces)] == pieces:
+                    found[key] = max(found.get(key, -1), s0)
+                    break
+    return found
+
+
+def _match_at(words: list, i: int, pieces: list[str]) -> bool:
+    if i + len(pieces) > len(words):
+        return False
+    for k, p in enumerate(pieces):
+        w = words[i + k][0]
+        if p.endswith("*"):
+            if not w.startswith(p[:-1]):
+                return False
+        elif w != p:
+            return False
+    return True
+
+
+def mock_perception(description: str, previous: dict | None = None) -> tuple[dict, str]:
+    """Offline reading with data/perception_lexicon.json. The same rules as the
+    game's HeuristicPerceptionInterpreter, so both read a sentence the same way."""
+    lex = load_lexicon()
+    words = _tokens(description)
+    prev = (previous or {}).get("families") if isinstance((previous or {}).get("families"), dict) else {}
+    refining = bool(prev)
+    base = float(lex.get("base_strength", 0.7))
+    bonus = float(lex.get("repeat_bonus", 0.1))
+    f_int = float(lex.get("intensifier_factor", 1.3))
+    f_dim = float(lex.get("diminisher_factor", 0.5))
+    families = {f: _unit(prev.get(f, 0.0)) for f in PERCEPTION_FAMILIES}
+    phrases, hits, level, forced = [], {}, {}, {}
+    for f in PERCEPTION_FAMILIES:
+        for kw in lex.get("families", {}).get(f, {}).get("keywords", []):
+            pieces = str(kw).lower().split()
+            for i in range(len(words)):
+                if not _match_at(words, i, pieces):
+                    continue
+                lo, window = _window(words, i)
+                mods = _read_modifiers(lex, window)
+                first = lo + min(mods.values()) if mods else i
+                start, end = words[first][1], words[i + len(pieces) - 1][2]
+                change = ""  # the closest of more/less wins
+                if "increase" in mods or "decrease" in mods:
+                    change = "increase" if mods.get("increase", -1) > mods.get("decrease", -1) else "decrease"
+                if "negations" in mods:
+                    strength = 0.0
+                    forced.setdefault(f, ("negated", 0.0))
+                elif change == "decrease":
+                    strength = families[f] * 0.5 if refining else 0.25
+                    forced[f] = ("changed", strength)
+                elif change == "increase":
+                    strength = min(1.0, max(base, families[f] + 0.25)) if refining else 0.85
+                    forced[f] = ("changed", strength)
+                else:
+                    strength = base * (f_int if "intensifiers" in mods else 1.0) * (f_dim if "diminishers" in mods else 1.0)
+                    strength = min(1.0, max(0.0, strength))
+                    hits[f] = hits.get(f, 0) + 1
+                    level[f] = max(level.get(f, 0.0), strength)
+                phrases.append({"text": description[start:end], "family": f, "strength": round(strength, 2), "start": start})
+    for f, v in level.items():
+        v = min(1.0, max(0.0, v + bonus * (hits[f] - 1)))
+        families[f] = max(families[f], v) if refining else v
+    for f, (why, v) in forced.items():
+        if why == "negated" and f in level:
+            continue  # "not blurry, but doubled": the positive mention wins
+        families[f] = min(1.0, max(0.0, v))
+    families = {f: round(v, 2) for f, v in families.items()}
+    phrases.sort(key=lambda p: -len(p["text"]))
+    kept, covered = [], []
+    for p in phrases:
+        s0, e0 = p["start"], p["start"] + len(p["text"])
+        if any(c[2] == p["family"] and s0 < c[1] and e0 > c[0] for c in covered):
+            continue
+        covered.append((s0, e0, p["family"]))
+        kept.append(p)
+    return {"families": families, "phrases": kept, "summary": summarize_families(families)}, "mock:lexicon"
+
+
+def interpret_perception(cfg: Config, description: str, previous: dict | None = None) -> tuple[dict, str]:
+    user = "What they saw, in their own words:\n\n" + description
+    if previous and isinstance(previous.get("families"), dict):
+        prev = {f: _unit(previous["families"].get(f, 0.0)) for f in PERCEPTION_FAMILIES}
+        user = ("Previous reading (refine it): " + json.dumps(prev)
+                + ("\nPrevious description: " + str(previous.get("description", ""))[:600] if previous.get("description") else "")
+                + "\n\nThe refinement, in their own words:\n\n" + description)
+    messages = [{"role": "system", "content": perception_prompt()}, {"role": "user", "content": user}]
+    raw, model = _call_json_chat(cfg, messages, max_tokens=700, temperature=0.3, model=cfg.dialogue_model(),
+                                 schema=PERCEPTION_SCHEMA, schema_name="perception_reading")
+    return raw, model
+
+
 # --- Daily budget (hosting) ---------------------------------------------------------
 
 class DailyBudget:
@@ -1034,6 +1283,7 @@ class Handler(BaseHTTPRequestHandler):
     server_version = "psy-memory-proxy/1"
     cfg: Config  # set on the subclass created by make_server()
     chat_limiter: "RateLimiter"
+    perception_limiter: "RateLimiter"
     budget: "DailyBudget"
 
     def log_message(self, fmt: str, *args) -> None:  # never log bodies or headers
@@ -1073,6 +1323,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/v1/chat":
             self._chat()
             return
+        if path == "/v1/perception":
+            self._perception()
+            return
         if path != "/v1/memory":
             self._send(404, {"ok": False, "error": "not found"})
             return
@@ -1098,6 +1351,41 @@ class Handler(BaseHTTPRequestHandler):
             self._send(500, {"ok": False, "error": self.cfg.scrub(f"internal error: {type(e).__name__}")})
             return
         self._send(200, {"ok": True, "spec": spec, "model": model})
+
+    def _perception(self) -> None:
+        ok, req = self._read_json(MAX_REQUEST_BYTES)
+        if not ok:
+            return
+        description = req.get("description") if isinstance(req, dict) else None
+        if not isinstance(description, str) or not description.strip():
+            self._send(400, {"ok": False, "error": "'description' must be a non-empty string"})
+            return
+        description = description.strip()[:MAX_PERCEPTION_DESCRIPTION]
+        previous = req.get("previous")
+        if previous is not None and not isinstance(previous, dict):
+            self._send(400, {"ok": False, "error": "'previous' must be an object"})
+            return
+        if self.cfg.mock:
+            raw, model = mock_perception(description, previous)
+            self._send(200, {"ok": True, "reading": sanitize_reading(raw, description), "model": model})
+            return
+        if not self.perception_limiter.allow():
+            self._send(429, {"ok": False, "error": "perception rate limit reached; the game reads it offline"})
+            return
+        if not self.budget.allow("perception"):
+            self._send(429, {"ok": False, "error": "daily perception limit reached; the game reads it offline"})
+            return
+        try:
+            raw, model = interpret_perception(self.cfg, description, previous)
+        except ProxyError as e:
+            log.warning("perception failed: %s", self.cfg.scrub(e.message))
+            self._send(502, {"ok": False, "error": self.cfg.scrub(e.message)})
+            return
+        except Exception as e:  # noqa: BLE001
+            log.exception("unexpected perception error")
+            self._send(500, {"ok": False, "error": self.cfg.scrub(f"internal error: {type(e).__name__}")})
+            return
+        self._send(200, {"ok": True, "reading": sanitize_reading(raw, description), "model": model})
 
     def _chat(self) -> None:
         ok, req = self._read_json(MAX_CHAT_CHARS * 2 + 4096)
@@ -1137,8 +1425,10 @@ class Handler(BaseHTTPRequestHandler):
 
 def make_server(cfg: Config, host: str = "127.0.0.1", port: int = 8765) -> ThreadingHTTPServer:
     usage = Path(cfg.state_dir) / "usage.json" if cfg.state_dir else None
-    budget = DailyBudget(usage, {"memory": cfg.daily_memory_cap, "chat": cfg.daily_chat_cap})
-    handler = type("BoundHandler", (Handler,), {"cfg": cfg, "chat_limiter": RateLimiter(cfg.chat_rpm), "budget": budget})
+    budget = DailyBudget(usage, {"memory": cfg.daily_memory_cap, "chat": cfg.daily_chat_cap,
+                                 "perception": cfg.daily_perception_cap})
+    handler = type("BoundHandler", (Handler,), {"cfg": cfg, "chat_limiter": RateLimiter(cfg.chat_rpm),
+                                                "perception_limiter": RateLimiter(cfg.chat_rpm), "budget": budget})
     return ThreadingHTTPServer((host, port), handler)
 
 
@@ -1173,6 +1463,8 @@ def main(argv: list[str] | None = None) -> int:
              "mock" if cfg.mock else f"model {cfg.model} via {cfg.base_url}")
     log.info("voice chat on http://%s:%d/v1/chat  (model %s, %d/min)", args.host, args.port,
              cfg.dialogue_model(), cfg.chat_rpm)
+    log.info("perception readings on http://%s:%d/v1/perception  (model %s)", args.host, args.port,
+             "mock lexicon" if cfg.mock else cfg.dialogue_model())
     try:
         server.serve_forever()
     except KeyboardInterrupt:

@@ -146,6 +146,8 @@ static func rank(past: Array, touches: Dictionary) -> Array:
 		var title := str(r.data.get("title", ""))
 		var recency := pow(RECENCY_DECAY, age)
 		age += 1
+		# Milestone 8: a memory left to crumble in the Imagined City comes back less.
+		recency *= pow(0.5, int(r.data.get("crumbled", 0)))
 		for f: Variant in r.data.get("fragments", []):
 			if not f is Dictionary or not (f as Dictionary).has("type"):
 				continue

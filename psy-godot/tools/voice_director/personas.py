@@ -48,6 +48,9 @@ class Persona:
     phone: dict | None = None
     # Milestone 5: scripted lines that reference earlier playthroughs, by slot.
     history_lines: dict = field(default_factory=dict)
+    # Milestone 7: what this voice adds to a forming memory (council.py):
+    # {"style": str, "offers": [{"keywords", "object", "line"}], "strike_lines": [str]}
+    council: dict = field(default_factory=dict)
 
     @staticmethod
     def from_dict(d: dict) -> "Persona":
@@ -75,6 +78,7 @@ class Persona:
             history_lines={str(k): [str(x) for x in v if isinstance(x, str)]
                            for k, v in (d.get("history_lines") or {}).items() if isinstance(v, list)}
             if isinstance(d.get("history_lines"), dict) else {},
+            council=dict(d["council"]) if isinstance(d.get("council"), dict) else {},
         )
 
     def interest(self, kind: str) -> float:

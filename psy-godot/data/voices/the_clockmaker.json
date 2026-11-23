@@ -30,7 +30,13 @@
 		"entity_arrived": 0.6,
 		"interaction": 0.35,
 		"idle": 0.4,
-		"player_said": 0.3
+		"player_said": 0.3,
+		"perception_described": 0.5,
+		"memory_forming": 0.7,
+		"city_entered": 0.7,
+		"district_reworked": 0.5,
+		"district_crumbled": 0.6,
+		"city_left": 0.5
 	},
 	"delivery_default": "speak",
 	"tts": {
@@ -120,6 +126,30 @@
 		],
 		"player_said": [
 			"Noted. And dated."
+		],
+		"perception_described": [
+			"It was described, so now it is measured. Every word has been given a weight.",
+			"Everything is a little further than it was. You said so, and the room agreed."
+		],
+		"city_entered": [
+			"Every street here is one of your evenings. The tower keeps their time, not yours.",
+			{
+				"text": "You are inside the city now. Mind the tower. It is very nearly the hour.",
+				"to": "player"
+			}
+		],
+		"district_reworked": [
+			"Rearranged. Untidy. Someone has been in there with their hands.",
+			"The heights are wrong again. I measured them myself."
+		],
+		"district_crumbled": [
+			{
+				"text": "Forgotten. That one will not keep time for you again.",
+				"to": "player"
+			}
+		],
+		"city_left": [
+			"Back to your desk, then. The city will wait. It has nothing else to do."
 		]
 	},
 	"replies": [
@@ -157,6 +187,68 @@
 		],
 		"count": [
 			"{count} blinks, the last time. You are behind schedule."
+		]
+	},
+	"council": {
+		"style": "You keep time. What you leave measures, counts or corrects something.",
+		"offers": [
+			{
+				"object": {
+					"kind": "grandfather_clock",
+					"name": "a clock that keeps your time",
+					"message": "It runs three minutes slow. It has always run three minutes slow, for you."
+				},
+				"line": "I have put a clock in it. Someone has to keep the time in there, and it will not be you."
+			},
+			{
+				"object": {
+					"kind": "candle",
+					"name": "a measured candle",
+					"message": "Notched down its side, one notch for every hour you stayed away."
+				},
+				"line": "A candle, marked in hours. So you will know exactly how long you stayed."
+			},
+			{
+				"keywords": [
+					"station",
+					"platform",
+					"train",
+					"subway",
+					"office",
+					"school",
+					"hall",
+					"airport",
+					"bus"
+				],
+				"object": {
+					"kind": "sign_board",
+					"name": "a timetable",
+					"message": "Every departure on it has already left."
+				},
+				"line": "A timetable. Every train on it has already gone. I checked twice."
+			},
+			{
+				"keywords": [
+					"garden",
+					"courtyard",
+					"field",
+					"park",
+					"orchard",
+					"meadow",
+					"yard",
+					"lawn"
+				],
+				"object": {
+					"kind": "column",
+					"name": "a sundial pillar",
+					"message": "No sun reaches it. The shadow points at you regardless."
+				},
+				"line": "A sundial. It will not work without a sun, but it will try, which is more than you do."
+			}
+		],
+		"strike_lines": [
+			"Remove the {object}. It is untidy, and it is late.",
+			"No. The {object} goes. {owner} has no sense of order."
 		]
 	}
 }

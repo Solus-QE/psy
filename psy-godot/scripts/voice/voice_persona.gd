@@ -31,6 +31,9 @@ var relationships: Dictionary = {}
 ## recollection slot (memory, object, echo, said, own_line, arrived, left,
 ## count) with {title} {object} {said} {count} placeholders.
 var history_lines: Dictionary = {}
+## Milestone 7: what this voice adds to a forming memory (the Voice Council):
+## {"style", "offers": [{"keywords", "object", "line"}], "strike_lines": [...]}
+var council: Dictionary = {}
 
 
 static func from_dict(d: Dictionary) -> VoicePersona:
@@ -58,6 +61,7 @@ static func from_dict(d: Dictionary) -> VoicePersona:
 	p.phone = d.get("phone", {}) if d.get("phone") is Dictionary else {}
 	p.relationships = d.get("relationships", {}) if d.get("relationships") is Dictionary else {}
 	p.history_lines = d.get("history_lines", {}) if d.get("history_lines") is Dictionary else {}
+	p.council = d.get("council", {}) if d.get("council") is Dictionary else {}
 	var tts: Dictionary = d.get("tts", {}) if d.get("tts") is Dictionary else {}
 	p.tts_voice = str(tts.get("voice", ""))
 	return p

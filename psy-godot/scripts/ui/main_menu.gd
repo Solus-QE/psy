@@ -37,7 +37,7 @@ const AUDIO_EXTS := ["ogg", "mp3", "wav"]
 ## Container/codec formats Godot cannot decode directly; auto-extracted to .ogg via ffmpeg when present.
 const CONTAINER_EXTS := ["mp4", "m4a", "aac", "flac", "webm", "mov", "mkv", "opus"]
 const SKIP_FLAGS := ["--smoke-test", "--memory-test", "--voice-test", "--phone-test", "--perception-test",
-	"--narrative-test", "--skip-menu"]
+	"--narrative-test", "--council-test", "--city-test", "--skip-menu"]
 ## Resting eyelid closure: heavy eyes.
 const LID_REST := 0.1
 const NUMBER_WORDS := ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",

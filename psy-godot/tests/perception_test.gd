@@ -17,7 +17,8 @@ extends Node
 ##   8  blink to the plains: everything frozen, memory uniforms at zero
 ##   9  blink back: the same memory, exactly as it was, decay resumes
 ##   10 the entity keeps advancing; collapse restores the room <-> plains loop
-## plus the comfort settings (reduced motion, limit flashes) and a frame-rate
+## plus the comfort settings (reduced motion, limit flashes), the Perception
+## Studio (a described experience shown in the room, step 1b) and a frame-rate
 ## readout. Exits 0 on success, 1 on failure.
 
 const DESCRIPTION := "I remember a courtyard garden at dusk, drizzle on the stones, crates and barrels by a well, benches, a statue and lanterns along the path."
@@ -155,6 +156,8 @@ func _run() -> void:
 
 	print("-- 1. the Victorian room")
 	await _step_room()
+	print("-- 1b. the Perception Studio: a described experience")
+	await _step_described()
 	print("-- 2-3. the watch, staged distortions, the living city, sound")
 	await _step_watch_and_stages()
 	print("-- 4. the phone call")
@@ -176,7 +179,7 @@ func _run() -> void:
 
 
 func _finish() -> void:
-	for section in ["room", "stages", "phone", "enter", "deterioration", "merge", "blink_loop", "collapse", "comfort"]:
+	for section in ["room", "described", "stages", "phone", "enter", "deterioration", "merge", "blink_loop", "collapse", "comfort"]:
 		_check(_completed.has(section), "section '%s' ran to completion" % section)
 	print("       fps: %s" % str(_fps))
 	if _failures.is_empty():
@@ -208,6 +211,96 @@ func _step_room() -> void:
 	await _wait(0.4)
 	await _shot("room_before_watch")
 	_completed["room"] = true
+
+
+# --- 1b --------------------------------------------------------------------------------
+
+const DESCRIBED := "The walls were breathing and the far side of the room kept sliding away."
+
+
+func _step_described() -> void:
+	var studio: PerceptionStudio = _main.perception_studio
+	var legend: PerceptionLegend = _main.perception_legend
+	var voices: VoiceSystem = _main.get_node("Integrations/VoiceAgents")
+	studio.prefer_llm = false
+	var settings_before := {}
+	for k: String in PerceptionSettings.DEV_DEFAULTS:
+		settings_before[k] = PerceptionSettings.get_value(k)
+
+	# The offline reading.
+	var raw := HeuristicPerceptionInterpreter.read(DESCRIBED)
+	_check(float(raw.families.breathe) >= 0.5 and float(raw.families.space) >= 0.5 and float(raw.families.color) == 0.0,
+		"offline reading: breathing + distance, no colour (%s)" % str(raw.families))
+	var neg := HeuristicPerceptionInterpreter.read("The walls were not breathing at all")
+	_check(float(neg.families.breathe) == 0.0, "a negated effect stays off")
+	var refined := HeuristicPerceptionInterpreter.read("less colour, more breathing", {"families": {"color": 0.8, "breathe": 0.5, "space": 0.6}})
+	_check(is_equal_approx(float(refined.families.color), 0.4) and is_equal_approx(float(refined.families.breathe), 0.75)
+		and is_equal_approx(float(refined.families.space), 0.6), "a refinement changes only what it names (%s)" % str(refined.families))
+	var bad := PerceptionReading.sanitize({"families": {"breathe": 7, "nope": 1}, "phrases": [{"text": "invented words", "family": "breathe"}]}, DESCRIBED)
+	_check(float(bad.families.breathe) == 1.0 and not bad.families.has("nope") and (bad.phrases as Array).is_empty(),
+		"untrusted readings are clamped and invented phrases dropped")
+
+	# Shown in the room.
+	var events_before := voices.session_log.of_kind("event").size()
+	var r: Dictionary = await studio.describe(DESCRIBED)
+	_check(not r.is_empty() and str(r.source) == "offline reading", "the studio reads the description offline")
+	var marked := false
+	for p: Dictionary in r.get("phrases", []):
+		marked = marked or (p.family == "breathe" and str(p.text).contains("breathing"))
+	_check(marked, "the phrase 'breathing' is marked as the breathing effect")
+	await _wait_until(func() -> bool: return _director.override.blend >= 1.0, 8.0)
+	await _wait(1.6)
+	_check(_director.fx("breathe") > 0.5 and _director.fx("space") > 0.5, "the room shows it: breathe %.2f, space %.2f" % [_director.fx("breathe"), _director.fx("space")])
+	_check(_director.fx("color") < 0.05 and _director.fx("pattern") < 0.05, "and nothing that wasn't described")
+	_gcheck(&"psy_fx_breathe", func(v: float) -> bool: return v > 0.5, "psy_fx_breathe is published")
+	_check(GameState.perception_target == 0.0 and not GameState.watch_active, "the game's own state is untouched")
+	await _physics_frames(2)
+	_check(legend._root.visible, "the legend is on screen")
+	_check(PerceptionLegend.phrase_bbcode(DESCRIBED, r.phrases).contains("[u]breathing[/u]"), "the legend colours the words")
+	var told := false
+	for e: Dictionary in voices.session_log.of_kind("event").slice(events_before):
+		told = told or str(e.get("data", {}).get("kind", "")) == PerceptionStudio.EVENT_KIND
+	_check(told, "the voices are told what the listener described")
+	await _shot("described_breathing_room")
+
+	# Comfort still applies on top.
+	PerceptionSettings.set_value("reduced_motion", true)
+	await _wait(0.1)
+	_check(_director.fx("breathe") <= 0.3, "reduced motion damps a described effect too (%.2f)" % _director.fx("breathe"))
+	PerceptionSettings.set_value("reduced_motion", false)
+
+	# Compare: hold to see the room as it is.
+	studio.compare(true)
+	await _wait(0.9)
+	_check(_director.fx("breathe") < 0.05, "compare shows the room as it is (%.2f)" % _director.fx("breathe"))
+	studio.compare(false)
+	await _wait(0.9)
+	_check(_director.fx("breathe") > 0.5, "and back to what was described")
+
+	# Refine and adjust by hand.
+	var r2: Dictionary = await studio.describe("less breathing, more colour", true)
+	_check(bool(r2.get("refined", false)) and float(r2.families.breathe) < float(r.families.breathe) and float(r2.families.color) > 0.5,
+		"a refinement builds on the reading (%s)" % str(r2.families))
+	studio.set_family("pattern", 0.9)
+	await _wait(2.0)
+	_check(_director.fx("pattern") > 0.6 and bool(studio.reading.adjusted), "a slider changes one effect (pattern %.2f)" % _director.fx("pattern"))
+	_check(_director.pulse_limited(0.1) == false or _director.pulse_limited(0.1) == false, "tool pulses are rate limited")
+
+	# Clear: fade back; nothing was saved.
+	studio.clear()
+	await _wait_until(func() -> bool: return _director.override.blend <= 0.0, 6.0)
+	await _wait(0.2)
+	var all_zero := true
+	for f: String in PerceptionProfile.FAMILIES:
+		all_zero = all_zero and _director.fx(f) < 0.01
+	_check(all_zero, "clearing fades the room back to normal")
+	await _physics_frames(2)
+	_check(not legend._root.visible, "the legend is gone")
+	var same := true
+	for k: String in settings_before:
+		same = same and PerceptionSettings.get_value(k) == settings_before[k]
+	_check(same, "no perception setting was changed or saved")
+	_completed["described"] = true
 
 
 # --- 2 / 3 -----------------------------------------------------------------------------

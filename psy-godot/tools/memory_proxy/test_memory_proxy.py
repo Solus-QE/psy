@@ -409,5 +409,141 @@ class EnvFileTest(unittest.TestCase):
             self.assertEqual(mp.load_env_file(Path(d) / "missing", env), [])
 
 
+READING = {
+    "families": {"breathe": 0.8, "space": 1.7, "bogus": 1.0, "color": "0.3"},
+    "phrases": [
+        {"text": "walls were breathing", "family": "breathe", "strength": 0.8},
+        {"text": "far side", "family": "space", "strength": 0.9},
+        {"text": "words nobody wrote", "family": "pattern", "strength": 1.0},
+        {"text": "far side", "family": "not_a_family"},
+    ],
+    "summary": "The walls breathe and the room recedes.",
+}
+DESCRIPTION = "The walls were breathing and the far side of the room kept sliding away."
+
+
+class PerceptionProxyTest(unittest.TestCase):
+    """POST /v1/perception (the Perception Studio)."""
+
+    def setUp(self):
+        self.up = FakeUpstream()
+        self.cfg = mp.Config(base_url=self.up.url, api_key=SECRET, model="fake/model", timeout=5,
+                             schema=mp.load_schema(), chat_model="fake/voice")
+        self.proxy = mp.make_server(self.cfg, "127.0.0.1", 0)
+        threading.Thread(target=self.proxy.serve_forever, daemon=True).start()
+        self.url = f"http://127.0.0.1:{self.proxy.server_address[1]}"
+
+    def tearDown(self):
+        self.proxy.shutdown()
+        self.proxy.server_close()
+        self.up.close()
+
+    def post(self, payload, raw: bytes | None = None) -> tuple[int, dict, str]:
+        data = raw if raw is not None else json.dumps(payload).encode()
+        req = urllib.request.Request(self.url + "/v1/perception", data=data, method="POST",
+                                     headers={"Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=10) as r:
+                text = r.read().decode()
+                return r.status, json.loads(text), text
+        except urllib.error.HTTPError as e:
+            with e:
+                text = e.read().decode()
+            return e.code, json.loads(text), text
+
+    def test_reading_is_clamped_and_phrases_checked(self):
+        self.up.replies.append(self.up.chat(json.dumps(READING), model="fake/voice"))
+        status, body, text = self.post({"description": DESCRIPTION})
+        self.assertEqual(status, 200, body)
+        r = body["reading"]
+        self.assertEqual(set(r["families"]), set(mp.PERCEPTION_FAMILIES))
+        self.assertEqual(r["families"]["space"], 1.0)
+        self.assertEqual(r["families"]["color"], 0.3)
+        self.assertNotIn("bogus", r["families"])
+        texts = [(p["text"], p["family"]) for p in r["phrases"]]
+        self.assertEqual(texts, [("walls were breathing", "breathe"), ("far side", "space")])
+        self.assertEqual(r["phrases"][0]["start"], DESCRIPTION.find("walls"))
+        self.assertEqual(r["summary"], READING["summary"])
+        sent = self.up.requests[0]
+        self.assertEqual(sent["model"], "fake/voice")
+        self.assertLessEqual(sent["max_tokens"], 1000)
+        self.assertIn("breathe", sent["messages"][0]["content"])
+        self.assertIn(DESCRIPTION, sent["messages"][1]["content"])
+        self.assertNotIn(SECRET, text)
+
+    def test_json_schema_mode_sends_the_perception_schema(self):
+        self.cfg.response_format = "json_schema"
+        self.up.replies.append(self.up.chat(json.dumps(READING)))
+        self.assertEqual(self.post({"description": DESCRIPTION})[0], 200)
+        fmt = self.up.requests[0]["response_format"]["json_schema"]
+        self.assertEqual(fmt["name"], "perception_reading")
+        self.assertIn("families", fmt["schema"]["properties"])
+
+    def test_refinement_sends_the_previous_reading(self):
+        self.up.replies.append(self.up.chat(json.dumps(READING)))
+        prev = {"families": {"color": 0.8, "breathe": 0.4}, "description": "very colourful"}
+        self.assertEqual(self.post({"description": "less colour, more breathing", "previous": prev})[0], 200)
+        user = self.up.requests[0]["messages"][1]["content"]
+        self.assertIn("Previous reading", user)
+        self.assertIn('"color": 0.8', user)
+        self.assertEqual(self.post({"description": "x", "previous": [1]})[0], 400)
+
+    def test_fenced_and_corrected_json(self):
+        self.up.replies.append(self.up.chat("Sure:\n```json\n" + json.dumps(READING) + "\n```"))
+        self.assertEqual(self.post({"description": DESCRIPTION})[0], 200)
+        self.up.replies.append(self.up.chat("no json here"))
+        self.up.replies.append(self.up.chat(json.dumps(READING)))
+        self.assertEqual(self.post({"description": DESCRIPTION})[0], 200)
+        self.up.replies.append(self.up.chat("still nothing"))
+        self.up.replies.append(self.up.chat("nothing again"))
+        self.assertEqual(self.post({"description": DESCRIPTION})[0], 502)
+
+    def test_errors_never_leak_the_key(self):
+        self.up.replies.append((401, {"error": f"bad key {SECRET}"}))
+        status, body, text = self.post({"description": DESCRIPTION})
+        self.assertEqual(status, 502)
+        self.assertNotIn(SECRET, text)
+
+    def test_bad_requests_and_daily_cap(self):
+        self.assertEqual(self.post({"description": ""})[0], 400)
+        self.assertEqual(self.post(None, raw=b"{nope")[0], 400)
+        self.assertEqual(self.post({"description": "x" * (mp.MAX_REQUEST_BYTES + 10)})[0], 413)
+        self.assertEqual(len(self.up.requests), 0)
+        self.proxy.RequestHandlerClass.budget.caps["perception"] = 1
+        self.up.replies.append(self.up.chat(json.dumps(READING)))
+        self.assertEqual(self.post({"description": DESCRIPTION})[0], 200)
+        self.assertEqual(self.post({"description": DESCRIPTION})[0], 429)
+        self.assertEqual(len(self.up.requests), 1)
+
+    def test_mock_reads_with_the_shared_lexicon(self):
+        self.cfg.mock = True
+        status, body, _ = self.post({"description": DESCRIPTION})
+        self.assertEqual(status, 200)
+        self.assertEqual(body["model"], "mock:lexicon")
+        fams = body["reading"]["families"]
+        self.assertGreater(fams["breathe"], 0.5)
+        self.assertGreater(fams["space"], 0.5)
+        self.assertEqual(fams["color"], 0.0)
+        self.assertEqual(len(self.up.requests), 0)
+
+    def test_mock_modifiers(self):
+        r, _ = mp.mock_perception("Everything was very colourful but not blurry, and slightly doubled")
+        self.assertAlmostEqual(r["families"]["color"], 0.91)
+        self.assertAlmostEqual(r["families"]["chroma"], 0.35)  # the positive mention beats "not blurry"
+        self.assertEqual(mp.mock_perception("the walls were not breathing")[0]["families"]["breathe"], 0.0)
+        r, _ = mp.mock_perception("less colour, more breathing", {"families": {"color": 0.8, "breathe": 0.5, "space": 0.6}})
+        self.assertAlmostEqual(r["families"]["color"], 0.4)
+        self.assertAlmostEqual(r["families"]["breathe"], 0.75)
+        self.assertAlmostEqual(r["families"]["space"], 0.6)  # not mentioned: kept
+
+    def test_sanitize_reading_helper(self):
+        r = mp.sanitize_reading({"families": {"breathe": float("nan"), "scale": -2}, "phrases": "nope"}, "x")
+        self.assertEqual(r["families"]["breathe"], 0.0)
+        self.assertEqual(r["families"]["scale"], 0.0)
+        self.assertEqual(r["phrases"], [])
+        self.assertTrue(r["summary"].startswith("Nothing recognisable"))
+        self.assertLessEqual(len(mp.sanitize_reading({"summary": "y" * 999}, "x")["summary"]), mp.MAX_PERCEPTION_SUMMARY)
+
+
 if __name__ == "__main__":
     unittest.main()

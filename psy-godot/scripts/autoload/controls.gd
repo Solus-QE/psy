@@ -15,6 +15,7 @@ const KEY_BINDINGS := {
 	&"watch": [KEY_Q],
 	&"pause": [KEY_ESCAPE],
 	&"restart": [KEY_R],
+	&"perception_compare": [KEY_TAB],
 	&"toggle_debug": [KEY_F3],
 	&"debug_activate_watch": [KEY_F4],
 	&"debug_force_ending": [KEY_F8],

@@ -8,8 +8,10 @@ extends VoiceAgentRegistry
 ##         ─▶ VoiceStage (3D placement, buses, overlap) ─▶ VoiceSubtitles
 ##   phone ─▶ InGameTelephonyBridge ─▶ PhoneMemoryHandoff ─▶ MemorySystem (M2)
 ##
-## The voices only speak: they never move the player, change physics or touch
-## GameState. If the director is not running (or stops), the offline backend
+## The voices never move the player, change physics or touch GameState. Since
+## Milestone 7 they may *propose* additions to a forming memory (the Voice
+## Council: start_council / council_result); the game validates every proposal
+## (CouncilMerger, MemorySpecValidator) before anything is built. If the director is not running (or stops), the offline backend
 ## takes over and the director is re-probed every `probe_interval` seconds.
 ## Keeps the VoiceAgentRegistry API (register / get_agent / agents / relay).
 
@@ -17,6 +19,8 @@ signal utterance_received(u: VoiceUtterance)
 signal utterance_started(u: VoiceUtterance, length: float)
 signal utterance_finished(u: VoiceUtterance)
 signal backend_changed(backend_name: String)
+## The Voice Council: a contribution, strike or "done" arrived (VoiceBackend.council_event).
+signal council_event(item: Dictionary)
 
 const CONFIG_PATH := "res://config/voice_config.tres"
 const ENV_URL := "PSY_VOICE_DIRECTOR_URL"
@@ -34,6 +38,7 @@ var offline: OfflineVoiceBackend
 var director: DirectorVoiceBackend
 var bridge: VoiceEventBridge
 var session_log := VoiceSessionLog.new()
+var council := VoiceCouncil.new()
 var muted: Dictionary = {}
 ## "", "smoke", "memory" or "voice"
 var test_mode: String = ""
@@ -74,6 +79,8 @@ func _ready() -> void:
 			test_mode = "phone"
 		elif arg == "--narrative-test":
 			test_mode = "narrative"
+		elif arg == "--council-test":
+			test_mode = "council"
 		elif arg.begins_with("--restart-e2e"):
 			test_mode = "e2e"
 		elif arg.begins_with("--voice-url="):
@@ -136,6 +143,10 @@ func _setup_backend(b: VoiceBackend) -> void:
 				(" - " + str(info.get("end_reason"))) if info.has("end_reason") else ""], info))
 	b.error_reported.connect(func(source: String, message: String) -> void:
 		session_log.add("error", "[%s/%s] %s" % [b.backend_name(), source, message], {"source": source}))
+	b.council_event.connect(func(item: Dictionary) -> void:
+		council.on_item(item)
+		session_log.add("council", "%s %s" % [item.get("event", ""), item.get("council_id", "")], item)
+		council_event.emit(item))
 
 
 func _use(b: VoiceBackend) -> void:
@@ -266,6 +277,51 @@ func silence(seconds: float) -> void:
 
 func address_player(agent: StringName, prompt: String = "") -> void:
 	backend.address(agent, prompt)
+
+
+## A voice reacts to the listener touching something it added to a memory.
+## Offline it says its own line again; the director writes a new one.
+func author_reaction(agent: StringName, label: String, line: String) -> void:
+	if not personas.has(agent) or not config.enabled:
+		return
+	if backend == offline:
+		backend.say(agent, line)
+	else:
+		backend.address(agent, "The listener just touched the %s you left in their memory. You said then: \"%s\". Speak to them about it." % [
+			label.left(48), line.left(160)])
+
+
+# --- The Voice Council (Milestone 7) ------------------------------------------------------
+
+## The voices start adding to a memory that is forming. Returns the council id
+## at once (the voices answer over the next seconds); "" if the voices are off.
+func start_council(description: String) -> String:
+	if not config.enabled or backend == null or description.strip_edges() == "":
+		return ""
+	var id := council.new_id()
+	council.open(id)
+	session_log.add("council", "Council %s convened" % id, {"council_id": id})
+	_send_council(id, description.strip_edges().left(1200))
+	return id
+
+
+func _send_council(id: String, description: String) -> void:
+	var b := backend
+	var r: Dictionary = await b.convene_council(id, description)
+	if not bool(r.get("ok", false)) and b != offline:
+		session_log.add("error", "Council via the director failed (%s); the offline voices take it" % str(r.get("error", "")))
+		offline.convene_council(id, description)
+
+
+## Coroutine: waits until the council is done or `timeout` seconds have passed,
+## then returns {"done", "contributions" (accepted), "struck"}.
+func council_result(id: String, timeout: float) -> Dictionary:
+	if id == "":
+		return {"done": true, "contributions": [], "struck": []}
+	var deadline := Time.get_ticks_msec() / 1000.0 + maxf(0.0, timeout)
+	while not council.is_done(id) and Time.get_ticks_msec() / 1000.0 < deadline and is_inside_tree():
+		await get_tree().process_frame
+	return {"done": council.is_done(id), "contributions": council.accepted(id), "struck": council.struck(id)}
 
 
 func set_muted(agent: StringName, on: bool) -> void:

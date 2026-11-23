@@ -163,6 +163,8 @@ func _handle(item: Dictionary) -> void:
 			error_reported.emit(str(item.get("source", "director")), str(item.get("message", "")))
 		"phone":
 			phone_event.emit(item)
+		"council":
+			council_event.emit(item)
 
 
 ## Counts a failure; returns true (and emits lost) once the limit is reached.
@@ -210,6 +212,17 @@ func silence(seconds: float) -> void:
 
 func address(agent: StringName, prompt: String = "") -> void:
 	await _post("/v1/address", {"agent": String(agent), "prompt": prompt})
+
+
+func say(agent: StringName, text: String) -> void:
+	await _post("/v1/address", {"agent": String(agent), "prompt": text})
+
+
+func convene_council(council_id: String, description: String) -> Dictionary:
+	var r := await request(HTTPClient.METHOD_POST, "/v1/council", {"council_id": council_id, "description": description.left(1200)}, 10.0)
+	if not r.ok:
+		return {"ok": false, "error": r.error}
+	return {"ok": true, "error": "", "members": r.data.get("members", [])}
 
 
 func call_start(agent: StringName = &"") -> Dictionary:

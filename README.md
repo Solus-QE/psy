@@ -13,6 +13,10 @@ Everything is procedural: no 3D models, textures or audio files ship with the ga
 | 3A | Autonomous AI voices over AgentRelay, text-to-speech, 3D voice audio, a provisional in-game phone call that feeds memory generation |
 | 3B | The Operator can call your **real phone**, through a spare phone paired with the computer over Bluetooth. You agree to each call. What you say becomes the memory behind the painting. A simulated phone lets you try it without one. |
 | 4 | Reality comes apart. The bedroom's distortions arrive in stages: breathing walls, shifting size and distance, kaleidoscopic patterns, trails, a city that is alive. Memories decay through named stages while your bedroom re-forms inside them, piece by piece, until the two places overlap. Positional breathing, whispers, slipping clocks and soundscape transitions. Visual comfort options, with flash limiting on by default. |
+| 5 | Every launch starts over, but not everything is forgotten: the voices remember earlier nights, objects from earlier memories turn up in new ones, and later the bedroom changes too. |
+| 6 | **The Perception Studio.** Describe what you saw or felt, and the bedroom shows it, with each of your words marked by the effect it drove, so someone else can understand the experience. Hold Tab to compare with the room as it is. |
+| 7 | **The Voice Council.** While a memory forms, each voice adds its own reading of it over AgentRelay (an object and a line), and one may strike another's. Their additions are built, marked in the voice's colour, and answer when touched. |
+| 8 | **The Imagined City.** The toy city on the desk swallows you. Its districts are your past memories, ranked by how much they mattered. Attention is the only control: what you watch holds still; what you don't, the voices rework; what you neglect crumbles and comes back less often. |
 
 ---
 
@@ -54,7 +58,7 @@ That is the whole game, offline. Everything below is about the optional AI servi
 
 ```
 Godot game  (holds no API keys)
- ├─▶ memory proxy    :8765   turns descriptions into memories, and writes the voices' lines (OpenRouter)
+ ├─▶ memory proxy    :8765   turns descriptions into memories, reads described perceptions, and writes the voices' lines (OpenRouter)
  └─▶ voice director  :8766   runs the voices: who speaks, what they say, how they sound
         ├─▶ memory proxy                 what the voices say
         ├─▶ Relaycast engine :8787       how the voices message each other     (optional)
@@ -311,6 +315,9 @@ Then start the director with `--relay relaycast`, or set `VOICE_RELAY_MODE=relay
 | Q | raise/lower the wristwatch; **E while raised winds it** |
 | Left mouse | blink |
 | E / X while the phone rings | answer / let it ring |
+| G | the Lucid Memory studio: **Imagine a place** (a description becomes a memory) or **Show what you saw** (the Perception Studio) |
+| Hold Tab | while a described perception is shown: compare with the room as it is |
+| E on the desk city | after the watch, once a memory exists: **Lean closer** (the Imagined City); the clock tower's door leads back |
 | Esc | pause menu: resume, restart, quit, **audio settings**, **visual comfort**, **forget everything** |
 | F3 · F4 · F6 · F7 · F8 · F9 · F10 | dev builds: debug overlay · wind the watch instantly · memory generator · voice panel · force the ending · perception tuning · narrative memory |
 
@@ -322,6 +329,10 @@ Then start the director with `--relay relaycast`, or set `VOICE_RELAY_MODE=relay
 - **F7** shows which voice is speaking, the service status (relay, LLM, TTS, budgets) and errors. It can trigger events, make a voice speak to you, mute voices, and test the phone and memory pipeline.
 - **Downloaded copies** (from secret.cesure.xyz, invite-only) reach the AI voices through your computer: Esc → **Connect to the voices** signs the game in via the browser. The game never holds an API key. Setup and day-to-day: [`docs/HOSTING.md`](psy-godot/docs/HOSTING.md).
 - **Every launch starts over, but not everything is forgotten.** The voices remember earlier nights, objects from earlier memories turn up in new ones, and later the bedroom changes too. All of this is stored locally (`memories.json` in the Godot user folder). **Esc → Forget everything that happened here...** erases it. **F10** shows the history, the progression stage and the room traces, and lets you simulate later stages. See [`docs/NARRATIVE_SYSTEM.md`](psy-godot/docs/NARRATIVE_SYSTEM.md).
+
+- **The Perception Studio** (G → Show what you saw): presets, Refine (*"less colour, more breathing"*), a slider per effect, Back to normal. It reads your words with the memory proxy's model when it runs, otherwise offline with a keyword table. Comfort settings still apply. See [`docs/PERCEPTION_STUDIO.md`](psy-godot/docs/PERCEPTION_STUDIO.md).
+- **The Voice Council** runs whenever a description becomes a memory (phone or G). It works offline too, with each voice's scripted offers. See [`docs/VOICE_COUNCIL.md`](psy-godot/docs/VOICE_COUNCIL.md).
+- **The Imagined City**: see [`docs/IMAGINED_CITY.md`](psy-godot/docs/IMAGINED_CITY.md).
 
 More detail: [`psy-godot/docs/ARCHITECTURE.md`](psy-godot/docs/ARCHITECTURE.md), [`docs/MEMORY_SYSTEM.md`](psy-godot/docs/MEMORY_SYSTEM.md), [`docs/VOICE_SYSTEM.md`](psy-godot/docs/VOICE_SYSTEM.md), [`docs/PERCEPTION_SYSTEM.md`](psy-godot/docs/PERCEPTION_SYSTEM.md).
 
@@ -347,7 +358,8 @@ The game's voice tunables are in `psy-godot/config/voice_config.tres`, which you
 | `VOICE_LLM_MODEL` | `MEMORY_LLM_MODEL` | voice dialogue |
 | `MEMORY_LLM_BASE_URL` | `https://openrouter.ai/api/v1` | any OpenAI-compatible API |
 | `MEMORY_LLM_RESPONSE_FORMAT` | `json_object` | `json_schema` / `none` |
-| `MEMORY_LLM_TIMEOUT`, `VOICE_CHAT_RPM` | 120, 40 | |
+| `MEMORY_LLM_TIMEOUT`, `VOICE_CHAT_RPM` | 120, 40 | `VOICE_CHAT_RPM` also limits perception readings |
+| `MEMORY_DAILY_PERCEPTION_CAP` | 0 (unlimited) | Perception Studio readings per day (`POST /v1/perception`); beyond it the game reads offline |
 
 **Voice director** (`tools/voice_director/.env`; see `.env.example` for all options)
 
@@ -406,6 +418,9 @@ godot --headless --path . -- --voice-test     # Milestone 3A: watch → voices �
 godot --headless --path . -- --phone-test     # Milestone 3B: phone call → blackout → memory
 godot --headless --path . -- --perception-test  # Milestone 4: staged distortions → call → memory decays → room merges → blink loop
 godot --headless --path . -- --narrative-test   # Milestone 5: history, recovery, migration, contamination, room traces, recall, erase
+godot --headless --path . -- --perception-test  # also Milestone 6: the Perception Studio (step 1b)
+godot --headless --path . -- --council-test     # Milestone 7: the Voice Council (add --voice-url=... for a running director)
+godot --headless --path . -- --city-test        # Milestone 8: the Imagined City
 tests/restart_e2e.sh                            # Milestone 5: the game is really restarted between phases (mock director, no cost)
 tests/run_all.sh baseline                       # every suite above + Python, summary in tests/results/<label>/
 ```

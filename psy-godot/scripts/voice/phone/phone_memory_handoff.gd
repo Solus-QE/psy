@@ -1,9 +1,9 @@
 class_name PhoneMemoryHandoff
 extends Node
-## What the player described on the phone becomes a memory: the transcript
-## goes through the existing Milestone 2 pipeline unchanged:
+## What the player described on the phone becomes a memory (MemoryFormation):
+##   the voices add to it (the Voice Council, Milestone 7) while
 ##   MemoryGenerator (LLM proxy if it answers, else the offline heuristic)
-##   -> MemorySystem.load_spec (validation, build, painting armed).
+##   composes it -> MemorySystem.load_spec (validation, build, painting armed).
 ## If the player is inside a memory, the hand-off waits until they leave.
 
 signal started(description: String)
@@ -12,6 +12,10 @@ signal completed(ok: bool, info: Dictionary)
 @export var memory_system: MemorySystem
 ## Tests can force the offline generator.
 var prefer_llm: bool = true
+## The voices add to the memory (Milestone 7). Off: the Milestone 2 pipeline exactly.
+var council_enabled: bool = true
+## Found as ../VoiceAgents when not set.
+var voice_system: VoiceSystem
 var busy: bool = false
 var last_result: Dictionary = {}
 var _queued: String = ""
@@ -49,36 +53,7 @@ func _process(_delta: float) -> void:
 func _generate_and_load(text: String, origin: Dictionary = {}) -> Dictionary:
 	if memory_system == null:
 		return {"ok": false, "error": "no memory system"}
-	var gens: Array[MemoryGenerator] = []
-	if prefer_llm and await _proxy_alive():
-		gens.append(LlmMemoryGenerator.new())
-	gens.append(HeuristicMemoryGenerator.new())
-	var errors := PackedStringArray()
-	for gen in gens:
-		var r: Dictionary = await gen.generate(text, self)
-		if not r.ok:
-			errors.append("%s: %s" % [gen.name(), r.error])
-			continue
-		var o := origin.duplicate()
-		o["source"] = str(r.source)
-		var res := memory_system.load_spec(r.raw, o)
-		if res.ok:
-			return {"ok": true, "source": r.source, "title": memory_system.current.spec.title() if memory_system.current else "",
-				"world_id": String(memory_system.current.world_id) if memory_system.current else "", "errors": errors,
-				"description": text}
-		errors.append("%s: %s" % [gen.name(), "; ".join(res.errors.slice(0, 3))])
-	return {"ok": false, "error": " | ".join(errors), "errors": errors, "description": text}
-
-
-func _proxy_alive() -> bool:
-	var url := LlmMemoryGenerator.default_url()
-	var health := url.substr(0, url.find("/v1/")) + "/health" if url.find("/v1/") != -1 else url
-	var http := HTTPRequest.new()
-	http.timeout = 2.5
-	add_child(http)
-	if http.request(health, ServiceEndpoints.auth_headers()) != OK:
-		http.queue_free()
-		return false
-	var reply: Array = await http.request_completed
-	http.queue_free()
-	return reply[0] == HTTPRequest.RESULT_SUCCESS and reply[1] == 200
+	if voice_system == null:
+		voice_system = get_node_or_null("../VoiceAgents") as VoiceSystem
+	return await MemoryFormation.form(self, memory_system, text, origin, prefer_llm,
+		voice_system if council_enabled else null)

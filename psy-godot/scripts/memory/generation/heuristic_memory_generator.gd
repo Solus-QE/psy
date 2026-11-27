@@ -65,6 +65,12 @@ const COLOR_HEX := {
 	"black": "#1c1e24", "obsidian": "#181820", "dark": "#262830", "neon": "#ff54a4",
 }
 
+const SPOKEN_COUNTS := {
+	"single": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
+	"six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
+}
+const SIGN_PREFIX := "(?i)\\b(?:sign|marquee|plaque|notice)\\s+(?:(?:that|which)\\s+)?(?:says|reads|reading)\\s*:?\\s*"
+
 static var _regex_cache: Dictionary = {}
 
 
@@ -81,7 +87,7 @@ func generate(description: String, host: Node) -> Dictionary:
 static func build_spec(description: String) -> Dictionary:
 	var clean_desc := description.strip_edges()
 	var text := " " + clean_desc.to_lower().replace(",", " ").replace(".", " ").replace(";", " ") + " "
-	var quoted_text := _extract_quoted(clean_desc)
+	var quoted_text := _extract_sign_text(clean_desc)
 	var color_map := _extract_colors(clean_desc.to_lower())
 
 	var ruined := _has(text, ["abandoned", "ruin", "ruined", "collapsed", "broken", "crumbling", "derelict",
@@ -111,6 +117,7 @@ static func build_spec(description: String) -> Dictionary:
 		arch_spec["source_description"] = clean_desc.left(1200)
 		arch_spec["seed"] = 0
 		_enrich_archetype(arch_spec, text, color_map, quoted_text, underwater, flooded)
+		preserve_prompt_details(arch_spec, clean_desc)
 		return arch_spec
 
 	# 2. Check legacy sacred interior/shore landmarks vs bespoke Schema-v2 multi-zone environments.
@@ -383,7 +390,158 @@ static func build_spec(description: String) -> Dictionary:
 	}
 	if not prefabs.is_empty():
 		spec["prefabs"] = prefabs
+	preserve_prompt_details(spec, clean_desc)
 	return spec
+
+
+## Keep unambiguous details from the player's words when a template or model omits them.
+## The scene still goes through MemorySpecValidator before it is built.
+static func preserve_prompt_details(spec: Dictionary, description: String) -> void:
+	if not spec.get("layout") is Dictionary or not spec.get("objects") is Array:
+		return
+	var layout: Dictionary = spec.layout
+	var objects: Array = spec.objects
+	var zones: Array = layout.get("zones", []) if layout.get("zones") is Array else []
+	var zone: Dictionary = zones[0] if zones.size() == 1 and zones[0] is Dictionary else {}
+	var text := description.to_lower()
+	var corridor := str(layout.get("kind", "")).to_lower() in ["corridor", "hallway", "passage"]
+	var far_door := corridor and zones.size() <= 1 and _regex(
+		"\\bdoor\\s+(?:is\\s+)?at\\s+(?:the\\s+)?(?:far\\s+)?end\\b").search(text) != null
+	for definition: Array in OBJECTS:
+		var kind: String = definition[1]
+		var keywords: Array = definition[0].duplicate()
+		var kind_name := kind.replace("_", " ")
+		if not kind_name in keywords:
+			keywords.append(kind_name)
+		var details := _explicit_attributes(text, keywords)
+		var move_to_end := kind == "door" and far_door
+		if details.is_empty() and not move_to_end:
+			continue
+		var matching := _matching_entries(objects, kind, keywords)
+		if matching.size() > 1:
+			continue
+		if matching.is_empty() and (objects.size() >= MemorySchema.MAX_OBJECT_ENTRIES or zones.size() > 1):
+			continue
+		var entry: Dictionary
+		if matching.is_empty():
+			entry = {"kind": kind, "placement": "scatter", "count": 1, "zone": zone.get("id", ""),
+				"behaviors": definition[4].duplicate(), "interaction": {"type": definition[5]}}
+			objects.append(entry)
+		else:
+			entry = matching[0]
+		if details.has("color"):
+			entry["color"] = details.color
+		if details.has("count"):
+			entry["count"] = details.count
+		if move_to_end and str(entry.get("anchor", "floor")) == "floor":
+			var size: Variant = zone.get("size") if not zone.is_empty() else layout.get("size")
+			var depth := float(MemorySchema.default_size("corridor")[2])
+			if size is Array and size.size() == 3 and (size[2] is float or size[2] is int):
+				depth = clampf(float(size[2]), 2.5 if not zone.is_empty() else 6.0, 120.0)
+			entry["placement"] = "explicit"
+			entry["position"] = [0.0, 0.0, -depth * 0.5 + 0.9]
+			if not zone.is_empty():
+				entry["zone"] = zone.get("id", "")
+	if corridor and zones.size() <= 1:
+		var wall_color := _regex("\\b(" + "|".join(COLOR_HEX.keys())
+			+ ")\\s+(?:hallway|corridor|passage|walls?)\\b").search(text)
+		if wall_color:
+			if not zone.is_empty():
+				zone["wall_color"] = COLOR_HEX[wall_color.get_string(1)]
+			else:
+				if not spec.get("architecture") is Dictionary:
+					spec["architecture"] = {}
+				spec.architecture["wall_color"] = COLOR_HEX[wall_color.get_string(1)]
+	_preserve_sign(spec, layout, objects, description)
+
+
+static func _explicit_attributes(text: String, keywords: Array) -> Dictionary:
+	var pattern := "\\b(?:(" + "|".join(SPOKEN_COUNTS.keys()) + "|[1-9][0-9]?)\\s+)?(?:("
+	pattern += "|".join(COLOR_HEX.keys()) + ")\\s+)?(?:" + "|".join(keywords) + ")(?:es|s)?\\b"
+	var details := {}
+	for hit: RegExMatch in _regex(pattern).search_all(text):
+		var count_text := hit.get_string(1)
+		var color := str(COLOR_HEX.get(hit.get_string(2), ""))
+		var count := int(SPOKEN_COUNTS.get(count_text, count_text.to_int()))
+		if color == "" and count == 0:
+			continue
+		if not details.is_empty():
+			return {}
+		if color != "":
+			details["color"] = color
+		if count > 0:
+			details["count"] = mini(count, MemorySchema.MAX_PER_ENTRY)
+	return details
+
+
+static func _matching_entries(objects: Array, kind: String, keywords: Array) -> Array[Dictionary]:
+	var matching: Array[Dictionary] = []
+	var asset := MemoryAssetCatalog.upgrade_id_for_kind(kind, {})
+	for item: Variant in objects:
+		if not item is Dictionary:
+			continue
+		var entry: Dictionary = item
+		var entry_kind := str(entry.get("kind", ""))
+		if entry_kind == kind:
+			matching.append(entry)
+		elif entry_kind == "asset" and asset != "" and MemoryAssetCatalog.resolve_id(str(entry.get("asset", ""))) == asset:
+			matching.append(entry)
+		elif entry_kind == "custom" and _has(str(entry.get("name", "")).to_lower(), keywords):
+			matching.append(entry)
+	return matching
+
+
+static func _preserve_sign(spec: Dictionary, layout: Dictionary, objects: Array, description: String) -> void:
+	if not _has(description.to_lower(), ["sign", "marquee", "plaque", "notice"]):
+		return
+	var label := _extract_sign_text(description)
+	if label == "":
+		return
+	var prefabs: Array = spec.get("prefabs", []) if spec.get("prefabs") is Array else []
+	var placed_ids: Dictionary = {}
+	for entry: Variant in objects:
+		if entry is Dictionary and entry.get("kind") == "custom":
+			placed_ids[str(entry.get("prefab", ""))] = true
+	var signs: Array[Dictionary] = []
+	var prefab_ids: Dictionary = {}
+	for prefab: Variant in prefabs:
+		if not prefab is Dictionary:
+			continue
+		var id := str(prefab.get("id", ""))
+		prefab_ids[id] = true
+		if not placed_ids.has(id) or not prefab.get("parts") is Array:
+			continue
+		for part: Variant in prefab.parts:
+			if part is Dictionary and part.get("shape") == "sign_text":
+				if str(part.get("text", "")).strip_edges() == label:
+					return
+				signs.append(part)
+	if signs.size() == 1:
+		signs[0]["text"] = label
+		return
+	if prefabs.size() >= MemorySchema.MAX_PREFABS or objects.size() >= MemorySchema.MAX_OBJECT_ENTRIES:
+		return
+	var id := "requested_sign"
+	while prefab_ids.has(id):
+		id += "_"
+	var prefab := HeuristicPropKits._build_custom_sign(id, "#e7c78b", label, description)
+	var entry := {"kind": "custom", "prefab": id, "name": label, "count": 1, "placement": "center"}
+	var zones: Variant = layout.get("zones", [])
+	var on_wall := MemorySchema.is_interior(str(layout.get("kind", "")))
+	if zones is Array and not zones.is_empty() and zones[0] is Dictionary:
+		entry["zone"] = zones[0].get("id", "")
+		on_wall = not bool(zones[0].get("open_sky", false))
+	if on_wall:
+		entry.merge({"anchor": "wall", "wall": "north", "y_offset": 1.65})
+	else:
+		prefab.parts[0]["pos"] = [0.0, 1.55, 0.0]
+		prefab.parts.append(HeuristicPropKits.p("box", [-0.85, 0.73, 0.04], [0.10, 1.46, 0.10], "wood"))
+		prefab.parts.append(HeuristicPropKits.p("box", [0.85, 0.73, 0.04], [0.10, 1.46, 0.10], "wood"))
+		prefab["height"] = 1.9
+		prefab["footprint"] = 1.25
+	prefabs.append(prefab)
+	spec["prefabs"] = prefabs
+	objects.append(entry)
 
 
 static func _enrich_archetype(spec: Dictionary, text: String, color_map: Dictionary,
@@ -481,13 +639,16 @@ static func _detect_mood(text: String, ruined: bool) -> Dictionary:
 	return {"mood": "uneasy", "explicit": ""}
 
 
-static func _extract_quoted(raw: String) -> String:
-	for sep: String in ["\"", "'"]:
-		var i0 := raw.find(sep)
-		if i0 >= 0:
-			var i1 := raw.find(sep, i0 + 1)
-			if i1 > i0 + 1:
-				return raw.substr(i0 + 1, i1 - i0 - 1).strip_edges().left(48)
+static func _extract_sign_text(raw: String) -> String:
+	const QUOTED := "\"([^\"\\r\\n]+)\"|“([^”\\r\\n]+)”|(?<!\\w)'([^'\\r\\n]+)'(?!\\w)"
+	const SPOKEN := "([^,.!?;\\r\\n]+)"
+	for pattern: String in [SIGN_PREFIX + "(?:" + QUOTED + ")", SIGN_PREFIX + SPOKEN, QUOTED]:
+		var found := _regex(pattern).search(raw)
+		if found:
+			for group in range(1, found.get_group_count() + 1):
+				var label := found.get_string(group).strip_edges()
+				if label != "":
+					return label.left(48)
 	return ""
 
 
@@ -525,13 +686,15 @@ static func clear_cache() -> void:
 	_regex_cache.clear()
 
 
+static func _regex(pattern: String) -> RegEx:
+	if not _regex_cache.has(pattern):
+		_regex_cache[pattern] = RegEx.create_from_string(pattern)
+	return _regex_cache[pattern]
+
+
 ## Whole-word match allowing simple inflections (rain, rains, raining, rained).
 static func _has(text: String, words: Array) -> bool:
 	for w: String in words:
-		if not _regex_cache.has(w):
-			var re := RegEx.new()
-			re.compile("\\b" + w.strip_edges() + "(s|es|ing|ed)?\\b")
-			_regex_cache[w] = re
-		if (_regex_cache[w] as RegEx).search(text) != null:
+		if _regex("\\b" + w.strip_edges() + "(s|es|ing|ed)?\\b").search(text) != null:
 			return true
 	return false

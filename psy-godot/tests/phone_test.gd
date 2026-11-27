@@ -14,6 +14,7 @@ extends Node
 ## Exits 0 on success, 1 on failure.
 
 const ANSWER := "A lighthouse on black rocks at night. Fog rolls in off the sea, the lamp turns without any light, and gulls circle the tower but never land."
+const SPOKEN_ANSWER := "A railway platform in the rain with a bench and a sign that says LAST RAIN."
 const NUMBER := "+1 555 010 0777"
 
 var _main: Node
@@ -101,6 +102,8 @@ func _offline_tests() -> void:
 	var req: Dictionary = await _vs.backend.phone_request("+15550100777")
 	_check(not bool(req.get("ok", true)), "the offline backend cannot place calls")
 
+	await _opening_call()
+
 	print("[PhoneTest] let it ring")
 	_check(_phone.ring(), "the phone rings")
 	await _wait(0.3)
@@ -123,6 +126,58 @@ func _offline_tests() -> void:
 	await _mock_call_to_memory()
 
 
+func _opening_call() -> void:
+	print("[PhoneTest] opening call and first visit through the painting")
+	_check(_phone.dial_from_room(), "the handset works before winding the watch")
+	_check(_phone.state == InGameTelephonyBridge.State.WAITING_FOR_PLAYER and _phone.ui.input.editable,
+		"the first call accepts a description immediately")
+	_phone.hang_up()
+	_check(_idle_and_free() and not _ms.has_memory(), "hanging up the opening call returns control")
+
+	var blinks: BlinkController = _main.blink_controller
+	var saved_test_mode := _vs.test_mode
+	_vs.test_mode = ""
+	GameState.activate_watch()
+	blinks.request_blink()
+	await blinks.blink_finished
+	await _wait(1.0)
+	_check(GameState.current_world == GameState.WORLD_PLAINS and not _phone.is_busy(),
+		"the bedroom telephone stays quiet in the prairie")
+	blinks.request_blink()
+	await blinks.blink_finished
+	await _wait_until(func() -> bool: return _phone.state == InGameTelephonyBridge.State.RINGING, 3.0)
+	_vs.test_mode = saved_test_mode
+	_check(GameState.current_world == GameState.WORLD_ROOM and _phone.state == InGameTelephonyBridge.State.RINGING,
+		"the telephone rings on the first return to the bedroom")
+	_phone.answer()
+
+	var prefer_llm := _handoff.prefer_llm
+	_handoff.prefer_llm = false
+	_phone.submit_text('A rain-soaked train platform at midnight with a red bench and a sign that reads "LAST TRAIN".')
+	_handoff.prefer_llm = prefer_llm
+	_check(_idle_and_free() and _phone.ui.mode == PhoneCallUI.Mode.HIDDEN,
+		"submitting the first description immediately frees the player")
+	await _wait_until(_ms.has_memory, 8.0)
+	if not _check(_ms.has_memory() and _ms.is_portal_armed(), "the first description arms the painting"):
+		return
+	var world := _ms.current
+	_check(world.opening_memory and _ms.current_authored.is_empty(), "the first memory has room to speak for itself")
+	var spawn := world.spawn_transform
+	var found_detail := world.objects_of_kind("bench").any(func(bench: MemoryObject) -> bool:
+		var offset := bench.position - spawn.origin
+		return offset.length() < 7.0 and offset.dot(-spawn.basis.z) > 0.0)
+	_check(found_detail, "a prompt detail is visible from near the entrance")
+	_check(_ms.enter(true), "the opening memory is enterable through the painting")
+	_check(not _main.hud._memory_badge.visible, "the first visit begins without the objective badge")
+	var frame := world.entry_frame.get_node("Interactable") as MemoryInteractable
+	_check(frame.get_prompt() == "Return through the painting", "the entry painting offers a way back")
+	frame.interact(_player)
+	await _wait_until(func() -> bool: return GameState.current_world == GameState.WORLD_ROOM \
+		and not blinks.busy and not _ms.has_memory(), 10.0)
+	_check(GameState.current_world == GameState.WORLD_ROOM and not _ms.has_memory(),
+		"the painting returns the player to the bedroom")
+
+
 func _mock_call_to_memory() -> void:
 	var room := GameState.current_world
 	var blackouts := _phone.blackout_count
@@ -134,6 +189,15 @@ func _mock_call_to_memory() -> void:
 	_phone.submit_text(ANSWER)
 	await _wait_until(func() -> bool: return _main.blink_overlay.closure > 0.9, 30.0)
 	_check(_main.blink_overlay.closure > 0.9, "the eyes close after the call (blackout)")
+	var lucid: LucidImagineOverlay = _main.lucid_overlay
+	var imagine_key := InputEventKey.new()
+	imagine_key.keycode = KEY_G
+	imagine_key.pressed = true
+	if not _handoff.prefer_llm:
+		_check(_main.imagine_unlocked(), "the first memory unlocks Studio during the blackout")
+		get_viewport().push_input(imagine_key)
+		_check(not lucid.is_open(), "G waits for the phone blackout to release the controls")
+		lucid.close()
 	await _wait_until(func() -> bool: return _memory_results.size() > before and _idle_and_free(), 60.0)
 	_check(_memory_results.size() == before + 1 and bool(_memory_results[-1][0]), "the description became a memory")
 	_check(_phone.blackout_count == blackouts + 1, "one blackout")
@@ -141,6 +205,10 @@ func _mock_call_to_memory() -> void:
 	_check(GameState.current_world == room, "still in the same world (no blink was resolved)")
 	_check(_ms.has_memory() and _ms.is_portal_armed() and not _ms.is_inside(),
 		"the memory waits behind the painting (not entered)")
+	get_viewport().push_input(imagine_key)
+	_check(lucid.is_open(), "G opens Studio after the blackout")
+	lucid.close()
+	_check(_player.movement_enabled, "closing Studio leaves the player free")
 
 
 # --- Director + simulated telephone ------------------------------------------------------
@@ -151,13 +219,12 @@ func _director_tests() -> void:
 		return
 	await _phone.refresh_remote_caps()
 	_check(bool(_phone.remote_caps.get("ready", false)), "the director offers real telephone calls (%s)" % _phone.remote_caps.get("reason", ""))
-	_check(bool(_phone.remote_caps.get("simulated", false)), "it is the simulator (no real call is placed)")
+	if not _check(bool(_phone.remote_caps.get("simulated", false)), "it is the simulator (no real call is placed)"):
+		return
 	_check(not JSON.stringify(_phone.remote_caps).contains("TWILIO"), "no credentials in what the game receives")
 
 	print("[PhoneTest] consent screen: decline")
-	_check(_phone.ring(), "the phone rings")
-	await _wait(0.4)
-	_phone.answer()
+	_check(_phone.dial_from_room(), "the first bedroom call offers the real phone")
 	await _wait_until(func() -> bool: return _phone.state == InGameTelephonyBridge.State.CONSENT, 10.0)
 	_check(_phone.ui.mode == PhoneCallUI.Mode.CONSENT, "answering opens the consent screen")
 	_check(_phone.ui.number_input.text == "", "the number field starts empty (nothing remembered)")
@@ -166,8 +233,15 @@ func _director_tests() -> void:
 	await _wait_until(_idle_and_free, 5.0)
 	_check(_idle_and_free(), "Not now: no call, the player is free")
 
+	_check(_phone.dial_from_room(), "the first call can be picked up again")
+	await _wait_until(func() -> bool: return _phone.state == InGameTelephonyBridge.State.CONSENT, 10.0)
+	_phone.answer_here()
+	_check(_phone.state == InGameTelephonyBridge.State.WAITING_FOR_PLAYER and _phone.ui.input.editable,
+		"Answer here offers the brief typed opening")
+	_phone.hang_up()
+
 	print("[PhoneTest] consent: invalid number, then the real-phone call -> memory")
-	await _ring_to_consent()
+	await _ring_to_consent(true)
 	_phone.ui.number_input.text = "12345"
 	await _phone._on_consent_number("12345")
 	_check(_phone.state == InGameTelephonyBridge.State.CONSENT and _phone._pending_request.is_empty(),
@@ -186,15 +260,28 @@ func _director_tests() -> void:
 		"only a masked number comes back")
 	await _wait_until(func() -> bool: return _phone.remote.state == "listening", 30.0)
 	_check(_phone.remote.state == "listening", "the caller spoke and is listening")
-	_phone._sim_say(ANSWER)
+	_phone._sim_say(SPOKEN_ANSWER)
+	await _wait_until(func() -> bool: return _phone.state == InGameTelephonyBridge.State.REVIEW, 30.0)
+	if not _check(_phone.ui.mode == PhoneCallUI.Mode.REVIEW, "the real call offers a transcript review"):
+		return
+	_check(_phone.ui.transcript_edit.text.contains("LAST RAIN") and delivered.is_empty() and not _ms.has_memory(),
+		"the unconfirmed transcript does not start a memory")
+	_phone.ui.transcript_edit.text = _phone.ui.transcript_edit.text.replace("LAST RAIN", "LAST TRAIN")
+	_phone.ui._use_transcript.pressed.emit()
 	await _wait_until(func() -> bool: return delivered.size() > 0, 30.0)
-	_check(delivered.size() == 1 and str(delivered[0][0]).contains("lighthouse"), "the spoken description reached the game")
+	_check(delivered.size() == 1 and str(delivered[0][0]).contains("LAST TRAIN"), "the corrected description reached the game")
+	_check(_idle_and_free() and _phone.ui.mode == PhoneCallUI.Mode.HIDDEN,
+		"finishing the first real call restores control while the painting forms")
 	for st in ["dialing", "ringing", "answered", "speaking", "listening", "completed"]:
 		_check(st in _states, "call state seen: %s" % st)
 	await _wait_until(func() -> bool: return _memory_results.size() > before and _idle_and_free(), 60.0)
 	_check(_memory_results.size() == before + 1 and bool(_memory_results[-1][0]),
 		"it became a validated memory (%s)" % str(_memory_results[-1][1].get("error", "")) if _memory_results.size() > before else "it became a memory")
-	_check(_phone.blackout_count == blackouts + 1, "blackout after the call")
+	_check(_phone.blackout_count == blackouts and _ms.current != null and _ms.current.opening_memory,
+		"the first speech-driven memory uses the quiet arrival")
+	if not _handoff.prefer_llm and _ms.current:
+		_check(JSON.stringify(_ms.current.spec.data.get("prefabs", [])).contains("LAST TRAIN"),
+			"offline generation preserves spoken sign text without quotation marks")
 	_check(GameState.current_world == room and _ms.is_portal_armed() and not _ms.is_inside(),
 		"back in the bedroom; the memory waits behind the painting")
 	var consumed: Array = MemoryStore.recall("voice/system", InGameTelephonyBridge.CONSUMED_KEY, [])
@@ -205,6 +292,19 @@ func _director_tests() -> void:
 	_check(bool(snap.get("delivered", false)), "the director knows the result was taken (ack)")
 	await _wait(1.0)
 	_check(_memory_results.size() == before + 1, "exactly one memory")
+
+	print("[PhoneTest] discard a completed call at review")
+	before = _memory_results.size()
+	await _ring_to_consent()
+	r = await _phone.consent_and_call(NUMBER)
+	_check(bool(r.get("ok", false)), "call placed for discard check")
+	await _wait_until(func() -> bool: return _phone.remote.state == "listening", 30.0)
+	_phone._sim_say(SPOKEN_ANSWER)
+	await _wait_until(func() -> bool: return _phone.state == InGameTelephonyBridge.State.REVIEW, 30.0)
+	_check(_phone.state == InGameTelephonyBridge.State.REVIEW, "the later call also offers review")
+	_phone.hang_up()
+	_check(_idle_and_free() and _memory_results.size() == before and delivered.size() == 1,
+		"discard releases the player without generating a memory")
 
 	print("[PhoneTest] a dropped line: no memory, no crash, the player can leave")
 	_phone.sim_scenario = "drop_mid_call"
@@ -245,9 +345,9 @@ func _director_tests() -> void:
 	_check(_phone.remote.state == "canceled" and _idle_and_free(), "canceled; the player is free")
 
 
-func _ring_to_consent() -> void:
+func _ring_to_consent(opening: bool = false) -> void:
 	await _wait_until(func() -> bool: return _phone.state == InGameTelephonyBridge.State.IDLE, 10.0)
-	_phone.ring()
+	_phone.ring(&"", opening)
 	await _wait(0.3)
 	_phone.answer()
 	await _wait_until(func() -> bool: return _phone.state == InGameTelephonyBridge.State.CONSENT, 10.0)

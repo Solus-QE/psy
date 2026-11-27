@@ -20,7 +20,8 @@ const COUNCIL_MAX := 30.0
 ## Coroutine. -> {ok, source, title, world_id, errors, description, council: {done, contributions, struck}}
 ## `on_status` (optional) gets short progress texts.
 static func form(host: Node, memory_system: MemorySystem, text: String, origin: Dictionary = {},
-		prefer_llm: bool = true, voice_system: VoiceSystem = null, on_status: Callable = Callable()) -> Dictionary:
+		prefer_llm: bool = true, voice_system: VoiceSystem = null, on_status: Callable = Callable(),
+		llm_timeout: float = 0.0) -> Dictionary:
 	if memory_system == null or host == null or not host.is_inside_tree():
 		return {"ok": false, "error": "no memory system", "errors": PackedStringArray(), "description": text}
 	var council_id := ""
@@ -28,7 +29,12 @@ static func form(host: Node, memory_system: MemorySystem, text: String, origin: 
 	if voice_system != null and bool(origin.get("council_enabled", true)):
 		council_id = voice_system.start_council(text)
 	var gens: Array[MemoryGenerator] = []
-	if prefer_llm and await proxy_alive(host):
+	if prefer_llm and llm_timeout > 0.0:
+		# Try the generation endpoint directly so the first memory has one HTTP deadline.
+		var llm := LlmMemoryGenerator.new()
+		llm.timeout_seconds = llm_timeout
+		gens.append(llm)
+	elif prefer_llm and await proxy_alive(host):
 		gens.append(LlmMemoryGenerator.new())
 	gens.append(HeuristicMemoryGenerator.new())
 	var errors := PackedStringArray()
@@ -41,6 +47,8 @@ static func form(host: Node, memory_system: MemorySystem, text: String, origin: 
 		if not r.ok:
 			errors.append("%s: %s" % [gen.name(), r.error])
 			continue
+		if gen is LlmMemoryGenerator and r.raw is Dictionary:
+			HeuristicMemoryGenerator.preserve_prompt_details(r.raw, text)
 		if council_id != "" and not asked_council:
 			asked_council = true
 			if on_status.is_valid() and not voice_system.council.is_done(council_id):
@@ -51,6 +59,7 @@ static func form(host: Node, memory_system: MemorySystem, text: String, origin: 
 		o.erase("council_enabled")
 		o["source"] = str(r.source)
 		o["council"] = council
+		o["check_room_routes"] = true
 		var res := memory_system.load_spec(r.raw, o)
 		if res.ok:
 			return {"ok": true, "source": r.source, "title": memory_system.current.spec.title() if memory_system.current else "",

@@ -16,7 +16,7 @@ const INTERACT_EXTENTS := {
 
 
 static func build(spec: MemorySpec, id: StringName, profile: MemoryInstabilityProfile = null,
-		blueprint: RoomBlueprint = null) -> MemoryWorld:
+		blueprint: RoomBlueprint = null, opening_description: String = "") -> MemoryWorld:
 	if spec == null:
 		push_error("MemoryWorldBuilder: no specification.")
 		return null
@@ -25,6 +25,7 @@ static func build(spec: MemorySpec, id: StringName, profile: MemoryInstabilityPr
 	world.name = "Memory_%s" % id
 	world.world_id = id
 	world.spec = spec
+	world.opening_memory = not opening_description.is_empty()
 	world.room_blueprint = blueprint
 	var ctx := MemoryBuildContext.new(spec)
 	ctx.world = world
@@ -43,7 +44,7 @@ static func build(spec: MemorySpec, id: StringName, profile: MemoryInstabilityPr
 	world.spawn_transform = Transform3D(Basis(Vector3.UP, yaw), Vector3(s.x, spawn_y, s.y))
 	_build_entry_frame(ctx)
 	MemoryLightingBuilder.build_lights(ctx)
-	_build_objects(ctx)
+	_build_objects(ctx, opening_description)
 	MemoryWeatherBuilder.build(ctx)
 	_build_instability(ctx, profile)
 
@@ -108,7 +109,7 @@ static func _build_entry_frame(ctx: MemoryBuildContext) -> void:
 	ctx.reserve(o.position.x, o.position.z, 0.9)
 
 
-static func _build_objects(ctx: MemoryBuildContext) -> void:
+static func _build_objects(ctx: MemoryBuildContext, opening_description: String) -> void:
 	var root := ProcGeo.node(ctx.world, "Objects")
 	var entries: Array = ctx.d.objects
 	var counts: Dictionary = ctx.manifest.object_counts
@@ -121,6 +122,11 @@ static func _build_objects(ctx: MemoryBuildContext) -> void:
 		if str((entries[i] as Dictionary).get("anchor", "floor")) in ["on_object", "around_object", "hanging"]:
 			pass_indices.append(i)
 
+	var detail_index := _opening_detail_index(ctx, entries, opening_description)
+	if detail_index >= 0:
+		pass_indices.erase(detail_index)
+		pass_indices.push_front(detail_index)
+
 	for i in pass_indices:
 		var e: Dictionary = entries[i]
 		var kind: String = e.kind
@@ -128,7 +134,17 @@ static func _build_objects(ctx: MemoryBuildContext) -> void:
 			ctx.note("objects[%d]: no builder for '%s'" % [i, kind])
 			continue
 		var footprint: float = MemoryObjectLibrary.entry_footprint(e, ctx)
-		var spots := MemoryPlacement.resolve_spots(e, ctx, footprint)
+		var spots: Array[Dictionary] = []
+		if i == detail_index:
+			var spot := MemoryPlacement.opening_spot(e, ctx, footprint)
+			if not spot.is_empty():
+				spots.append(spot)
+		if spots.is_empty():
+			spots = MemoryPlacement.resolve_spots(e, ctx, footprint)
+		elif int(e.count) > 1:
+			var entry := e.duplicate()
+			entry.count = int(e.count) - 1
+			spots.append_array(MemoryPlacement.resolve_spots(entry, ctx, footprint))
 		var obj_id := str(e.get("id", ""))
 		for j in spots.size():
 			var spot: Dictionary = spots[j]
@@ -183,6 +199,31 @@ static func _build_objects(ctx: MemoryBuildContext) -> void:
 			if kind == "custom":
 				ctx.count("custom_objects")
 			ctx.count("objects_total")
+
+
+## Reserve room for one object named in the description, when the layout allows it.
+static func _opening_detail_index(ctx: MemoryBuildContext, entries: Array, description: String) -> int:
+	if description.is_empty():
+		return -1
+	var words := RegEx.create_from_string("[\\p{L}\\p{N}]+")
+	var normalized := " " + " ".join(words.search_all(description.to_lower()).map(
+		func(m: RegExMatch) -> String: return m.get_string())) + " "
+	var spawn := ctx.spawn_position_xz()
+	var spawn_zone := str(ctx.zone_at(spawn.x, spawn.y).get("id", ""))
+	var best := -1
+	var best_length := 0
+	for i in entries.size():
+		var e: Dictionary = entries[i]
+		if e.anchor != "floor" or e.placement == "explicit" or (e.zone != "" and e.zone != spawn_zone):
+			continue
+		if not MemoryObjectLibrary.has_kind(e.kind) or MemoryObjectLibrary.entry_footprint(e, ctx) > 1.25:
+			continue
+		for label: String in [str(e.name), str(e.kind).replace("_", " ")]:
+			var name := label.to_lower().strip_edges()
+			if name.length() > best_length and normalized.contains(" " + name + " "):
+				best_length = name.length()
+				best = i
+	return best
 
 
 static func _decorate_memory_core(ctx: MemoryBuildContext, o: MemoryObject) -> void:

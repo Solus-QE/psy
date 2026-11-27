@@ -191,7 +191,8 @@ Plan ONE cohesive JSON blueprint with:
 - "time_of_day": dawn, day, dusk, night, or void
 - "weather": none, rain, drizzle, storm, snow, ash, dust, or leaves
 - "required_elements": concise JSON array listing EVERY specific noun, colour, material, \
-quoted text/signage, and weather/lighting detail mentioned in the user's prompt so nothing is omitted
+exact counts, positions/relationships, quoted or spoken sign text, and weather/lighting details \
+from the player's prompt. Preserve those details before adding any scenery.
 - "narrative_core": the single deeply personal focal object ("memory_core") anchored \
 far from spawn or in the final chamber, plus a short poignant inscription/note
 - "zones": 1 to 5 non-overlapping connected rooms/areas with exact "id", "name", \
@@ -216,6 +217,12 @@ Spatial Plan) into ONE JSON object following the JSON Schema below (prefer `sche
 with connected `layout.zones`, curated 3D `.glb` assets from the Asset Catalog, and intentional vignettes). \
 Output ONLY raw JSON: no prose, no markdown fences.
 
+Player Details:
+- Treat explicit objects, counts, colors, placement relationships, weather, and sign wording as requirements.
+- Use architecture.wall_color for an explicit interior wall hue, or layout.zones[].wall_color for one area.
+- Place sign_text in a prefab that appears in objects. Use the wording the player supplied, including when spoken.
+- Keep a clear route from spawn to the requested focal details. Add atmosphere around those details.
+
 Coordinate & Orientation Rules (CRITICAL):
 - Godot convention: -Z is FRONT / away from player spawn at south looking north; +Y is UP; yaw `0` faces -Z, `90` faces -X (west), `180` faces +Z (south), `-90` faces +X (east).
 - `sign_text` and `art_canvas` parts natively face -Z cleanly (NEVER rotate `[0, 180, 0]` to face front!).
@@ -229,7 +236,8 @@ Architecture & Zones (schema_version 2):
 layout.zones. Each zone needs: id, name, center [x, y, z], size [w, h, d], floor_material, \
 wall_material, ceiling_material, roof_kind (none|flat|vaulted|gabled|broken|skylight|open), \
 open_sky (true for outdoor/street zones!), windows_per_wall, grass_density, water_patch, and \
-reciprocal portals on flush touching walls (gap <= 1.0m) with doorway/arch/open styles.
+reciprocal portals on same-height floors with walls at most 0.5m apart and at least 1.85m \
+of overlapping wall. Every zone must be reachable from the entrance by doorway, arch, or open passage.
 - Keep doorway sightlines unobstructed: do NOT place beds, counters, or large furniture flush against a wall that contains a portal (`along_walls` on non-portal walls or `center`).
 - Keep layout.size large enough to encompass all zones. Outdoor single scenes can also use \
 layout.kind = field/courtyard/shore (shoreline z=-0.075*D, +z land, -z water, pier along x=0.125*W).
@@ -680,6 +688,25 @@ def _plan_spatial_layout(cfg: Config, description: str) -> dict | None:
         return None
 
 
+def _can_share_doorway(a: dict, b: dict, wall: str) -> bool:
+    """Match the built zone slabs and the player's minimum doorway clearance."""
+    if wall not in ("north", "south", "west", "east"):
+        return False
+    try:
+        ac = [float(v) for v in (a.get("center") or [0, 0, 0])]
+        bc = [float(v) for v in (b.get("center") or [0, 0, 0])]
+        ah = [float(v) / 2 for v in (a.get("size") or [10, 4, 10])]
+        bh = [float(v) / 2 for v in (b.get("size") or [10, 4, 10])]
+        axis = 2 if wall in ("north", "south") else 0
+        span = 2 - axis
+        direction = -1 if wall in ("north", "west") else 1
+        gap = direction * (bc[axis] - ac[axis]) - ah[axis] - bh[axis]
+        overlap = min(ac[span] + ah[span], bc[span] + bh[span]) - max(ac[span] - ah[span], bc[span] - bh[span])
+        return -0.05 <= gap <= 0.5 and overlap >= 1.85 and abs(ac[1] - bc[1]) <= 0.01
+    except (IndexError, TypeError, ValueError):
+        return False
+
+
 def audit_spec_v2(spec: dict, plan: dict | None = None) -> list[str]:
     """Inspect a generated spec for structural, portal-adjacency, or Stage-1 fidelity gaps."""
     issues: list[str] = []
@@ -704,13 +731,10 @@ def audit_spec_v2(spec: dict, plan: dict | None = None) -> list[str]:
             else:
                 zone_ids.add(zid)
                 zone_by_id[zid] = z
-        opp = {"north": "south", "south": "north", "east": "west", "west": "east"}
         for z in zones:
             if not isinstance(z, dict):
                 continue
             zid = str(z.get("id", "")).strip()
-            zc = z.get("center") or [0.0, 0.0, 0.0]
-            zs = z.get("size") or [10.0, 4.0, 10.0]
             for p in z.get("portals", []) if isinstance(z.get("portals"), list) else []:
                 if not isinstance(p, dict):
                     continue
@@ -719,24 +743,25 @@ def audit_spec_v2(spec: dict, plan: dict | None = None) -> list[str]:
                 if not to_z or to_z not in zone_ids or to_z == zid:
                     issues.append(f"zone '{zid}' portal points to invalid to_zone '{to_z}'")
                     continue
-                tz = zone_by_id[to_z]
-                tc = tz.get("center") or [0.0, 0.0, 0.0]
-                ts = tz.get("size") or [10.0, 4.0, 10.0]
-                rev = opp.get(wall, "south")
-                try:
-                    if wall in ("north", "south"):
-                        p_edge = float(zc[2]) + (-float(zs[2]) * 0.5 if wall == "north" else float(zs[2]) * 0.5)
-                        t_edge = float(tc[2]) + (float(ts[2]) * 0.5 if rev == "south" else -float(ts[2]) * 0.5)
-                    else:
-                        p_edge = float(zc[0]) + (-float(zs[0]) * 0.5 if wall == "west" else float(zs[0]) * 0.5)
-                        t_edge = float(tc[0]) + (float(ts[0]) * 0.5 if rev == "west" else -float(ts[0]) * 0.5)
-                    if abs(p_edge - t_edge) > 1.6:
-                        issues.append(
-                            f"portal from '{zid}' ({wall} edge={p_edge:.1f}) to '{to_z}' ({rev} edge={t_edge:.1f}) "
-                            f"has a {abs(p_edge - t_edge):.1f}m gap; adjust zone center/size so shared walls touch within 1.6m"
-                        )
-                except (IndexError, TypeError, ValueError):
-                    pass
+                if p.get("style") != "window" and not _can_share_doorway(z, zone_by_id[to_z], wall):
+                    issues.append(f"portal from '{zid}' ({wall}) to '{to_z}' has a gap, a floor step, or insufficient shared wall")
+
+        if zone_by_id:
+            entry = next(iter(zone_by_id))
+            reached = {entry}
+            pending = [entry]
+            while pending:
+                room = pending.pop()
+                for other, zone in zone_by_id.items():
+                    if other not in reached and any(
+                        _can_share_doorway(zone_by_id[room], zone, wall)
+                        for wall in ("north", "south", "west", "east")
+                    ):
+                        reached.add(other)
+                        pending.append(other)
+            missing = [zid for zid in zone_by_id if zid not in reached]
+            if missing:
+                issues.append(f"zones {missing} are disconnected from the entrance '{entry}'; align floors and join rooms along a shared wall")
 
     prefab_ids: set[str] = set()
     thin_prefabs: list[str] = []
@@ -888,11 +913,18 @@ def generate_spec(cfg: Config, description: str) -> tuple[dict, str]:
                 {"role": "assistant", "content": json.dumps(spec, separators=(",", ":"))[:28000]},
                 {"role": "user", "content": "Fix these exact issues in your scene JSON and return ONLY the complete repaired JSON object:\n- " + "\n- ".join(issues[:10])},
             ]
-            repaired, rep_model = _call_json_chat(cfg, repair_messages, max_tokens=8000, temperature=0.35)
-            if len(json.dumps(repaired)) > MAX_SPEC_BYTES:
-                raise ProxyError(502, "model returned an oversized specification")
-            spec = repaired
-            model = rep_model
+            try:
+                repaired, rep_model = _call_json_chat(cfg, repair_messages, max_tokens=8000, temperature=0.35)
+                if len(json.dumps(repaired)) > MAX_SPEC_BYTES:
+                    raise ProxyError(502, "model returned an oversized specification")
+                repaired_issues = audit_spec_v2(repaired, plan)
+            except (ProxyError, TypeError, ValueError) as error:
+                log.info("Stage 2 repair failed; keeping the original scene (%s)", error)
+            else:
+                if len(repaired_issues) < len(issues):
+                    spec, model = repaired, rep_model
+                else:
+                    log.info("Stage 2 repair did not reduce audit findings; keeping the original scene")
 
     spec = _sanitize_spec_v2(spec, description)
     return spec, model

@@ -8,6 +8,26 @@ extends RefCounted
 const MARGIN := 1.2
 
 
+## One safe spot in the initial view, within the same zone as the player.
+static func opening_spot(entry: Dictionary, ctx: MemoryBuildContext, footprint: float) -> Dictionary:
+	var spawn := ctx.spawn_position_xz()
+	var zone := str(ctx.zone_at(spawn.x, spawn.y).get("id", ""))
+	var basis := ctx.world.spawn_transform.basis
+	var forward := Vector2(-basis.z.x, -basis.z.z)
+	var right := Vector2(basis.x.x, basis.x.z)
+	for depth: float in [3.6, 4.8, 6.0]:
+		for side: float in [-1.7, 1.7, 0.0]:
+			var p := spawn + forward * depth + right * side
+			if not ctx.is_inside(p.x, p.y, footprint + 0.25, zone) or not ctx.is_land(p.x, p.y):
+				continue
+			if not _is_portal_clear(ctx, zone, p.x, p.y, footprint) or not ctx.is_free(p.x, p.y, footprint):
+				continue
+			ctx.reserve(p.x, p.y, footprint)
+			return {"x": p.x, "y": 0.0, "z": p.y, "yaw": _face(p, spawn),
+				"has_y": false, "zone_id": zone if entry.zone == "" else str(entry.zone)}
+	return {}
+
+
 ## Returns Array[Dictionary]: {x, y, z, yaw, has_y, zone_id} for each placed instance.
 ## Keeps exact legacy placement behaviour when zone == "" and anchor == "floor".
 static func resolve_spots(entry: Dictionary, ctx: MemoryBuildContext, footprint: float) -> Array[Dictionary]:
@@ -47,10 +67,13 @@ static func _resolve_in_zone(entry: Dictionary, ctx: MemoryBuildContext, footpri
 				var off := Vector2(0, 0) if k == 0 else Vector2(cos(TAU * k / maxf(1, n - 1)), sin(TAU * k / maxf(1, n - 1))) * (footprint * 1.4)
 				var px := clampf(cx + off.x, zc.x - hz.x + 0.3, zc.x + hz.x - 0.3)
 				var pz := clampf(cz + off.y, zc.z - hz.y + 0.3, zc.z + hz.y - 0.3)
+				if not _is_portal_clear(ctx, zid, px, pz, footprint):
+					continue
 				ctx.reserve(px, pz, footprint * 0.85)
 				out.append(Vector3(px, pz, 0.0))
 		"center":
-			if ctx.is_free(zc.x, zc.z, footprint) and ctx.is_inside(zc.x, zc.z, footprint * 0.5, zid):
+			if ctx.is_free(zc.x, zc.z, footprint) and ctx.is_inside(zc.x, zc.z, footprint * 0.5, zid) \
+					and _is_portal_clear(ctx, zid, zc.x, zc.z, footprint):
 				ctx.reserve(zc.x, zc.z, footprint)
 				out.append(Vector3(zc.x, zc.z, PI))
 			for ring in range(1, 5):
@@ -62,7 +85,8 @@ static func _resolve_in_zone(entry: Dictionary, ctx: MemoryBuildContext, footpri
 					var a := TAU * i / (6.0 * ring)
 					var px := zc.x + cos(a) * footprint * 2.1 * ring
 					var pz := zc.z + sin(a) * footprint * 2.1 * ring
-					if ctx.is_inside(px, pz, footprint * 0.5, zid) and ctx.is_free(px, pz, footprint):
+					if ctx.is_inside(px, pz, footprint * 0.5, zid) and ctx.is_free(px, pz, footprint) \
+							and _is_portal_clear(ctx, zid, px, pz, footprint):
 						ctx.reserve(px, pz, footprint)
 						out.append(Vector3(px, pz, _face(Vector2(px, pz), Vector2(zc.x, zc.z))))
 		"along_walls":
@@ -99,7 +123,8 @@ static func _resolve_in_zone(entry: Dictionary, ctx: MemoryBuildContext, footpri
 				var a := TAU * float(i) / maxf(1, n)
 				var px := zc.x + cos(a) * r_ring
 				var pz := zc.z + sin(a) * r_ring
-				if ctx.is_inside(px, pz, footprint * 0.4, zid) and ctx.is_free(px, pz, footprint * 0.85):
+				if ctx.is_inside(px, pz, footprint * 0.4, zid) and ctx.is_free(px, pz, footprint * 0.85) \
+						and _is_portal_clear(ctx, zid, px, pz, footprint):
 					ctx.reserve(px, pz, footprint * 0.85)
 					out.append(Vector3(px, pz, _face(Vector2(px, pz), Vector2(zc.x, zc.z))))
 		"rows":
@@ -117,7 +142,8 @@ static func _resolve_in_zone(entry: Dictionary, ctx: MemoryBuildContext, footpri
 					var px := zc.x + (float(c_i) - (cols - 1) * 0.5) * x_step
 					var pz := zc.z - hz.y * 0.55 + float(r_i) * z_step
 					var ryaw := ((-PI * 0.5) if c_i == 0 else (PI * 0.5)) if face_aisle else 0.0
-					if ctx.is_inside(px, pz, footprint * 0.4, zid) and ctx.is_free(px, pz, footprint * 0.8):
+					if ctx.is_inside(px, pz, footprint * 0.4, zid) and ctx.is_free(px, pz, footprint * 0.8) \
+							and _is_portal_clear(ctx, zid, px, pz, footprint):
 						ctx.reserve(px, pz, footprint * 0.8)
 						out.append(Vector3(px, pz, ryaw))
 					idx += 1
@@ -134,7 +160,7 @@ static func _resolve_in_zone(entry: Dictionary, ctx: MemoryBuildContext, footpri
 				var pz := zc.z + ctx.rng.randf_range(-rz, rz)
 				if attempt < 32 and (Vector2(px, pz).distance_to(spawn_xz) < 2.6 or (absf(px - spawn_xz.x) < 1.55 and pz < spawn_xz.y and pz > spawn_xz.y - 6.5)):
 					continue
-				if attempt < 36 and not _is_portal_clear(ctx, zid, px, pz, footprint * 0.65):
+				if not _is_portal_clear(ctx, zid, px, pz, footprint):
 					continue
 				if ctx.is_free(px, pz, footprint if attempt < 32 else footprint * 0.65):
 					ctx.reserve(px, pz, footprint)

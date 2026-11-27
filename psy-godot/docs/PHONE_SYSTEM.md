@@ -1,6 +1,6 @@
 # Real telephone calls (Milestone 3B)
 
-When the in-game telephone rings, the Operator can call the player's **real phone** instead. The player answers, describes an imagined place out loud, and hangs up. The screen goes black, the description becomes a memory, and the player wakes in the bedroom with the painting leading into it.
+When the in-game telephone rings, the Operator can call the player's **real phone**, including on the first call. The player answers and describes an imagined place out loud. After the first call they can explore the bedroom while the description becomes a memory behind the painting.
 
 In 3B the call is placed by **a spare phone paired with the computer over Bluetooth**. This has been confirmed on live calls. A Twilio version also exists but is **not part of 3B** and has never been tried on a live call. It is described in the [appendix](#appendix-twilio-not-part-of-3b).
 
@@ -12,16 +12,17 @@ Everything here is optional and opt-in. Without it, the phone call happens insid
 
 ## What the player sees
 
-1. **The phone rings.** Same trigger as the in-game call: once per session, after 3 world shifts with the watch wound, when no memory is loaded and the figure is not almost there. F7 → Phone → Ring also works.
+1. **The phone rings.** It rings on the first return from the prairie if the player hasn't formed a memory. The player can pick up the bedroom handset earlier. F7 → Phone → Ring also works.
 2. **They answer (E).** If the director has a phone ready, a **consent screen** opens:
    - It explains what happens: one call, now, at most 3 minutes. The number is not saved. Their phone plan's normal charges for incoming calls may apply. They can cancel at any time.
    - They type their number (with `+` and country code) and tick *This is my own phone, and I agree to receive this one call now*.
    - **Call my phone** asks once more: **Call +1••••••0100 now?** → **Yes, call me** or **Back**.
    - **Answer here instead** switches to the in-game call. **Not now** (or Esc) closes the screen, which also closes itself after 120 s.
-3. **The call.** Their phone rings. The Operator's first line is prepared while it rings, so she speaks as soon as they pick up. She asks for an imagined place, or a half-remembered one. They answer naturally. She reacts, unsettlingly, to one detail they gave (a short answer gets one follow-up question), then closes in character and hangs up.
+3. **The call.** Their phone rings. The Operator's short spoken prompt is prepared while it rings. She asks for a place and one detail they would recognize. A short answer gets one follow-up question. She directs them to the bedroom painting and hangs up.
 4. **On screen** a call panel shows the status (*Dialling… / Your phone is ringing / On the line: listening / the caller is speaking*), captions for both sides, and **Cancel call** / **Hang up** (Esc). The player can't move during the call, but the game isn't paused.
-5. **Blackout.** If the call ended with a description, the eyes close (*The receiver goes dead in your hand. Everything goes dark.*). They stay shut for about 3 s (close, a short hold, open); they don't wait for the memory. They open in the bedroom: *Somewhere in the bedroom, paint is still wet.* If the memory isn't ready yet, the game says *Beyond the canvas, shapes are gathering...* and it forms behind the painting a little later: with an LLM build that can take a minute or more, and the voices also add to it first (the Voice Council, [`VOICE_COUNCIL.md`](VOICE_COUNCIL.md)). No blink is counted, so the world doesn't shift and the figure doesn't move. The painting then leads into the new memory.
-6. **If something goes wrong** (no answer, busy, a dropped line, the director stopping), the panel says what happened and offers **Answer here instead** or **Close**. Nothing is generated and nothing crashes.
+5. **Check the transcript.** After the call, correct any words the game misheard, then choose **Make memory**. **Discard** closes the review without generating a memory.
+6. **The painting.** Confirming the first description returns control immediately. Its model request has up to 25 seconds to build the place before the game uses its local generator. A chime signals that the painting is ready. Later calls keep the brief blackout and let the [Voice Council](VOICE_COUNCIL.md) add to the memory.
+7. **If something goes wrong** (no answer, busy, a dropped line, the director stopping), the panel says what happened and offers **Answer here instead** or **Close**.
 
 ---
 
@@ -60,7 +61,7 @@ completed ─▶ transcript ─▶ memory generator ─▶ blackout ─▶ paint
 
 ## The conversation
 
-- **Same character.** The phone dialogue is the same Operator as the in-game call (`Director.call_start`, `call_reply`, `call_end`): the same persona file, the same LLM path (the memory proxy's `/v1/chat`), recent game events, session context and safety rules. On a real line her prompt also tells her she is on a crackling telephone, to keep sentences short, never to ask for real details about the listener, and to react to one specific thing they said.
+- **The Operator.** Real-phone invitations, follow-ups and closing lines are short scripts voiced by the same Operator. The game sends the player's description to the scene generator and the voices' event system.
 - **Same voice.** Gemini voices her lines with the persona's own voice and style (Erinome).
 - **Silence.** After 20 s of silence she asks once whether the listener is still there. After 40 s she closes with what she has, or says goodbye with no memory. She also closes in character 15 s before the call's time limit.
 - **The other voices.** While the line is open, the other voices stay quiet. Each answer is posted to AgentRelay (`#psy-world`, as a `player_said` event), and the Operator's lines go to `#psy-voices` under her own token. A `phone_call_ended` event follows the call, and the other voices react afterwards.

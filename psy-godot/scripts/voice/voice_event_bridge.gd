@@ -157,6 +157,10 @@ func _on_echo(world: MemoryWorld, object: MemoryObject, echo: Dictionary) -> voi
 
 func _on_memory_loaded(world: MemoryWorld) -> void:
 	_instability_band = 0
+	if world.instability and not world.instability.level_changed.is_connected(_on_instability):
+		world.instability.level_changed.connect(_on_instability.bind(world))
+	if world.opening_memory:
+		return
 	# What it holds, so the voices can talk about it now rather than only once
 	# the listener steps inside (Milestone 7), and what they added themselves.
 	var summary: Dictionary = world.semantic_summary() if world.has_method("semantic_summary") else {}
@@ -176,8 +180,6 @@ func _on_memory_loaded(world: MemoryWorld) -> void:
 		detail += " The voices added: %s." % ", ".join(added)
 	_send("memory_formed", detail.left(300), {"title": world.spec.title(), "mood": mood,
 		"notable_objects": ", ".join(objs).left(200), "added": ", ".join(added).left(200)})
-	if world.instability and not world.instability.level_changed.is_connected(_on_instability):
-		world.instability.level_changed.connect(_on_instability.bind(world))
 
 
 ## The listener touched something a voice added: that voice answers.
@@ -189,6 +191,14 @@ func _on_author_used(_world: MemoryWorld, _object: MemoryObject, author: Diction
 
 
 func _on_memory_entered(world: MemoryWorld) -> void:
+	if world.opening_memory:
+		note_activity()
+		system.silence(MemoryWorld.OPENING_QUIET_SECONDS)
+		if system.subtitles:
+			system.subtitles.clear()
+		await get_tree().create_timer(MemoryWorld.OPENING_QUIET_SECONDS, false).timeout
+		if not is_instance_valid(world) or GameState.current_world != world.world_id:
+			return
 	var summary: Dictionary = world.semantic_summary() if world.has_method("semantic_summary") else {}
 	var mood := str(summary.get("mood", world.spec.data.get("mood", "")))
 	var zone_names: Array[String] = []

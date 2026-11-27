@@ -218,6 +218,7 @@ static func root() -> Dictionary:
 		"open_sky": f_bool(false, "True for courtyards/porches/terraces open to the sky."),
 		"floor_material": f_enum(MATERIALS, "default", "Zone floor material.", "material"),
 		"wall_material": f_enum(MATERIALS, "default", "Zone wall material.", "material"),
+		"wall_color": f_color("", "Optional zone wall color #rrggbb. Overrides the overall wall color."),
 		"ceiling_material": f_enum(MATERIALS, "default", "Zone ceiling/roof material.", "material"),
 		"roof_kind": f_enum(ROOFS, "flat", "Roof style: flat, vaulted, gabled, broken, skylight, open."),
 		"windows_per_wall": f_int(0, 4, 1, "Decorative windows placed on outer walls that lack portals."),
@@ -274,6 +275,7 @@ static func root() -> Dictionary:
 		"architecture": f_obj({
 			"style": f_enum(STYLES, "gothic", "Architectural style."),
 			"wall_material": f_enum(MATERIALS, "default", "Walls.", "material"),
+			"wall_color": f_color("", "Optional interior wall color #rrggbb."),
 			"floor_material": f_enum(MATERIALS, "default", "Interior floor.", "material"),
 			"roof": f_obj({
 				"kind": f_enum(ROOFS, "flat", "Roof shape. broken is a vaulted roof with holes."),

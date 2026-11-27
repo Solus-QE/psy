@@ -49,9 +49,9 @@ extends Resource
 
 @export_group("Phone call")
 @export var auto_call_enabled: bool = true
-## World-shifting blinks before the phone may ring (once per session).
-@export var auto_call_after_shifts: int = 3
-@export var auto_call_delay: float = 6.0
+## Two shifts take the player to the prairie and back to the bedroom.
+@export var auto_call_after_shifts: int = 2
+@export var auto_call_delay: float = 0.75
 @export var ring_timeout: float = 25.0
 
 @export_group("Real telephone (Milestone 3B)")

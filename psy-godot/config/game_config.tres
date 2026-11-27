@@ -21,4 +21,4 @@ perception_creep_per_second = 0.0015
 perception_creep_max = 0.25
 storm_per_blink = 0.08
 storm_per_second_in_plains = 0.004
-debug_overlay_visible = true
+debug_overlay_visible = false

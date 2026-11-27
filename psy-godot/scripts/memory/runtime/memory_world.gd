@@ -5,7 +5,10 @@ extends GameWorld
 ## plains. Keeps its state (objects, instability, the player's position via
 ## WorldManager) while the player is elsewhere.
 
+const OPENING_QUIET_SECONDS := 8.0
+
 var spec: MemorySpec
+var opening_memory: bool = false
 ## What was actually built (counts per kind, lights, colliders...). Used by
 ## tests and the dev panel to check the world against its specification.
 var manifest: Dictionary = {}
@@ -28,6 +31,7 @@ var room_blueprint: RoomBlueprint
 var _ctx: MemoryBuildContext
 var _active_objects: Array[MemoryObject] = []
 var _fall_limit: float = -15.0
+var _opening_grace: float = OPENING_QUIET_SECONDS
 
 
 func _init() -> void:
@@ -86,7 +90,14 @@ func constrain_player(p: Player) -> void:
 		p.teleport(spawn_transform.origin)
 
 
+func is_opening_quiet() -> bool:
+	return opening_memory and _opening_grace > 0.0
+
+
 func _process(delta: float) -> void:
+	if is_opening_quiet():
+		_opening_grace -= delta
+		return
 	for o in _active_objects:
 		for b in o.behaviors:
 			b.tick(o, delta, self)

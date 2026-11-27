@@ -126,6 +126,10 @@ func _run() -> void:
 	_test_fuzz()
 	print("-- offline generator")
 	_test_heuristic()
+	print("-- prompt fidelity")
+	_test_prompt_fidelity()
+	print("-- connected rooms")
+	await _test_connected_rooms()
 	print("-- LLM client")
 	await _test_llm_client()
 	_ms.profile_override = _slow_profile()
@@ -142,7 +146,8 @@ func _run() -> void:
 	await _test_compositional_v2()
 	print("-- ending lockout")
 	await _test_ending_lockout()
-	var sections := ["validator", "schema_file", "fuzz", "heuristic", "llm_client", "explore_" + EXAMPLES[0], "explore_" + EXAMPLES[1],
+	var sections := ["validator", "schema_file", "fuzz", "heuristic", "prompt_fidelity", "connected_rooms",
+		"llm_client", "explore_" + EXAMPLES[0], "explore_" + EXAMPLES[1],
 		"heuristic_world", "compositional_v2", "dev_panel", "blink_loop", "ending"]
 	for sec: String in sections:
 		_check(_completed.has(sec), "section '%s' ran to completion" % sec)
@@ -339,6 +344,106 @@ func _test_heuristic() -> void:
 		var coral_pf: Array = coral.spec.get("prefabs", []).map(func(x: Dictionary) -> String: return str(x.get("id", "")))
 		_check(coral.spec.layout.kind == "hall" and "jellyfish" in coral_pf and "treasure_chest" in coral_pf,
 				"sunken cathedral blends hall architecture with jellyfish and treasure chest prefabs")
+
+
+func _test_prompt_fidelity() -> void:
+	var description := "A red door at the end of a long blue hallway, with a single green candle."
+	var result := MemorySpecValidator.validate(HeuristicMemoryGenerator.build_spec(description))
+	if not _check(result.ok, "the detailed hallway validates"):
+		return
+	var world := MemoryWorldBuilder.build(MemorySpec.from_result(result), &"prompt_details")
+	var door := world.objects_of_kind("door")
+	var candles := world.objects_of_kind("candle")
+	_check(door.size() == 1 and door[0].position.z < -world.bounds_half.y * 0.85, "the door is at the far end")
+	_check(candles.size() == 1, "the built hallway contains exactly one candle")
+	var wall_material := MemoryMaterials.get_mat("brick", "brick", "#2b5e9e")
+	var door_material := MemoryMaterials.get_mat("default", MemoryObjectLibrary.DEFAULT_MATERIAL.get("door", "stone"), "#b82c28")
+	var wax_material := MemoryMaterials.get_mat("wax", "wax", "#2e6c3a")
+	_check(_uses_material(world.get_node("Layout"), wall_material), "the built walls use the requested blue")
+	_check(not door.is_empty() and _uses_material(door[0], door_material), "the built door uses the requested red")
+	_check(not candles.is_empty() and _uses_material(candles[0], wax_material), "the candle wax uses the requested green")
+	world.free()
+
+	var draft := {
+		"schema_version": 2, "layout": {"kind": "corridor"},
+		"objects": [{"kind": "door", "placement": "center", "color": "#ffffff"},
+			{"kind": "custom", "prefab": "station_label", "anchor": "wall", "wall": "west", "y_offset": 1.6}],
+		"prefabs": [{"id": "station_label", "parts": [
+			{"shape": "sign_text", "size": [1.8, 0.35, 0.06], "text": "DEPARTURE"}]}],
+	}
+	HeuristicMemoryGenerator.preserve_prompt_details(draft, description + " A sign says LAST TRAIN.")
+	var revised := MemorySpecValidator.validate(draft)
+	if not _check(revised.ok, "the corrected model draft validates"):
+		return
+	world = MemoryWorldBuilder.build(MemorySpec.from_result(revised), &"corrected_draft")
+	var labels := world.find_children("*", "Label3D", true, false)
+	_check(labels.any(func(label: Node) -> bool: return (label as Label3D).text == "LAST TRAIN"),
+			"spoken sign wording appears on the 3D sign")
+	_check(world.objects_of_kind("candle").size() == 1 and revised.spec.architecture.wall_color == "#2b5e9e",
+			"an omitted candle and wall color are recovered in the model draft")
+	world.free()
+	_completed["prompt_fidelity"] = true
+
+
+func _uses_material(node: Node, material: Material) -> bool:
+	return node.find_children("*", "MeshInstance3D", true, false).any(
+		func(mesh: Node) -> bool: return (mesh as MeshInstance3D).material_override == material)
+
+
+func _test_connected_rooms() -> void:
+	var spec := {
+		"schema_version": 2, "title": "Foyer, Hall and Gallery",
+		"spawn": {"position": [30.0, 0.0, 30.0]},
+		"layout": {"kind": "room", "zones": [
+			{"id": "foyer", "center": [0.0, 0.0, 4.0], "size": [8.0, 4.0, 8.0],
+				"portals": [{"to_zone": "hall", "wall": "north", "offset": 4.0, "width": 2.0}]},
+			{"id": "hall", "center": [2.0, 0.0, -3.8], "size": [8.0, 4.0, 7.2],
+				"portals": [{"to_zone": "foyer", "wall": "south", "offset": -2.0, "width": 1.0}]},
+			{"id": "gallery", "center": [10.2, 0.0, -3.8], "size": [8.0, 4.0, 7.2]},
+		]},
+		"objects": [{"kind": "sofa", "zone": "hall", "placement": "explicit", "position": [0.65, 0.0, 3.5]}],
+	}
+	var origin := {"check_room_routes": true}
+	var result := _ms.load_spec(spec, origin)
+	if not _check(result.ok, "connected rooms build despite an omitted doorway and mismatched offsets"):
+		return
+	var world := _ms.current
+	var normalized: Array = result.spec.layout.zones
+	var north: Dictionary = normalized[0].portals[0]
+	var reverse: Dictionary = normalized[1].portals[0]
+	_check(is_equal_approx(float(north.offset), float(reverse.offset) + 2.0)
+			and normalized[2].portals.size() == 1, "both sides share each doorway's center and the turn connects")
+	_check(world.spawn_transform.origin.z > 0.0 and result.spec.spawn.position.is_empty(),
+			"the off-map spawn returns to the entrance room")
+	var disconnected := spec.duplicate(true)
+	disconnected.layout.zones[2].center = [20.0, 0.0, 16.0]
+	var rejected := _ms.load_spec(disconnected, origin)
+	_check(not rejected.ok and _ms.current == world, "a disconnected candidate leaves the last playable memory intact")
+
+	if not _check(_ms.enter(true), "enter the three-room fixture"):
+		return
+	_player.teleport(Vector3(float(north.offset), 0.05, 1.8))
+	await _physics_frames(3)
+	_look_at(Vector3(float(north.offset), _player.get_eye_position().y, -4.0))
+	Input.action_press(&"move_forward")
+	await _wait(1.75)
+	Input.action_release(&"move_forward")
+	await _physics_frames(2)
+	_check(_player.global_position.z < -1.0 and _player.is_on_floor(),
+			"the player walks across the aligned threshold (%s)" % str(_player.global_position))
+	_player.teleport(Vector3(4.6, 0.05, -3.8))
+	await _physics_frames(3)
+	_look_at(Vector3(10.0, _player.get_eye_position().y, -3.8))
+	Input.action_press(&"move_forward")
+	await _wait(1.75)
+	Input.action_release(&"move_forward")
+	await _physics_frames(2)
+	_check(_player.global_position.x > 6.5 and _player.is_on_floor(), "the player walks through the inferred doorway after the turn")
+	_ms.leave()
+	await _await_transition()
+	while not _bc.can_blink():
+		await get_tree().process_frame
+	_completed["connected_rooms"] = true
 
 
 ## The game-side LLM client must fail gracefully without a proxy. With

@@ -2,6 +2,9 @@ class_name Hud
 extends CanvasLayer
 ## Crosshair, interaction prompt, narration subtitles and control hints.
 
+## Seconds into the night before the watch hint (if the watch is still unwound).
+const WATCH_HINT_DELAY := 16.0
+
 var _prompt: Label
 var _narration: Label
 var _hint: Label
@@ -105,14 +108,28 @@ func show_hint(text: String, duration: float = 8.0, delay: float = 0.0) -> void:
 func _on_phase_changed(phase: GameState.Phase) -> void:
 	match phase:
 		GameState.Phase.NORMAL:
-			var g_hint := "  ·  G imagine" if GameState.lucid_imagine_mode else ""
-			show_hint("WASD move  ·  Mouse look  ·  E interact  ·  Q check your watch%s  ·  Esc pause" % g_hint, 10.0, 0.5)
+			# One thing at a time: moving first, the watch once the room has had a moment.
+			if GameState.lucid_imagine_mode:
+				show_hint("WASD move  ·  Mouse look  ·  E interact  ·  G imagine", 10.0, 0.5)
+			else:
+				show_hint("WASD move  ·  Mouse look  ·  E interact", 7.0, 0.5)
+				_hint_watch_later()
 		GameState.Phase.ALTERED:
 			show_hint("Left mouse: blink", 10.0, 5.0)
 		GameState.Phase.ENDING:
 			_crosshair.visible = false
+			if _hint_tween:
+				_hint_tween.kill()
 			_hint.modulate.a = 0.0
 	refresh_memory_badge()
+
+
+## The watch hint, if the player hasn't found it on their own.
+func _hint_watch_later() -> void:
+	await get_tree().create_timer(WATCH_HINT_DELAY, false).timeout
+	if GameState.phase == GameState.Phase.NORMAL and GameState.current_world == GameState.WORLD_ROOM \
+			and not GameState.watch_active:
+		show_hint("Q  check your watch", 8.0)
 
 
 func refresh_memory_badge() -> void:
@@ -120,6 +137,13 @@ func refresh_memory_badge() -> void:
 		return
 	var ms := get_tree().root.find_child("MemorySystem", true, false) as MemorySystem
 	if ms and ms.is_inside() and ms.current:
+		if ms.current.opening_memory:
+			if _hint_tween:
+				_hint_tween.kill()
+			_hint.modulate.a = 0.0
+			if not ms.current.core_recovered:
+				_memory_badge.visible = false
+				return
 		var title := ms.current.spec.title() if ms.current.spec else "Memory"
 		var core_line := ""
 		if ms.current.core_recovered:
@@ -142,7 +166,7 @@ func refresh_memory_badge() -> void:
 		_memory_badge.visible = true
 	elif GameState.lucid_imagine_mode and not GameState.is_ending():
 		_memory_badge.add_theme_color_override(&"font_color", Color(0.82, 0.76, 0.66))
-		_memory_badge.text = "Lucid Memory Studio  ·  [G] Imagine"
+		_memory_badge.text = "Studio  ·  [G] imagine a place"
 		_memory_badge.visible = true
 	else:
 		_memory_badge.visible = false

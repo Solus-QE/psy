@@ -1,5 +1,4 @@
 # psy
-
 A first-person psychological horror game made in Godot 4.7. You wake in a Victorian bedroom. Wind your wristwatch and every blink tears you between the bedroom and a stormy Midwestern prairie, where something in the grass comes closer each time you close your eyes.
 
 Voices that only you can hear talk to each other, react to what you do, and sometimes ring you on a telephone. Each one is an AI agent. When the phone rings you describe an imagined place, and that description becomes a memory you can walk into.

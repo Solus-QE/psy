@@ -5,9 +5,9 @@ extends Node
 ## Before the title screen wakes into the bedroom, a three-part opening plays:
 ##   1. Headphones prelude — animated stereo headphone emblem with left/right
 ##      acoustic ripples and real 3D stereo-panned ticks and whispers.
-##   2. ce|sure studio ident — the vertical caesura bar '|' slashes down,
-##      'ce' and 'sure' cleave out from either side of the cut in the studio's
-##      typeface, pull into sharp focus, and suffer a brief time-slip shear.
+##   2. Studio ident (studio_ident: ce|sure or Ricky 2) — for ce|sure the
+##      vertical bar '|' slashes down first; the words cleave out from either
+##      side, pull into sharp focus, and burn away into embers.
 ##   3. The psy overture — a brass wristwatch dial winds backward in the dark;
 ##      three rapid eyelid blinks flash to the stormy prairie as the figure in
 ##      the grass jumps from the horizon -> mid-field -> right in front of your
@@ -22,7 +22,13 @@ extends Node
 const SCENE := "res://scenes/main_menu.tscn"
 const GAME_SCENE := "res://scenes/main.tscn"
 const ROOM_SCENE := preload("res://scenes/worlds/victorian_room.tscn")
-const CESURE_LOGO := preload("res://assets/ui/cesure_logo.png")
+## Studio idents for the opening: the logo, where its words split (UV span of the bar
+## or gap between them) and whether the '|' bar slashes down between them.
+## Pick one with studio_ident.
+const STUDIO_IDENTS := {
+	"cesure": {"logo": preload("res://assets/ui/cesure_logo.png"), "bar": Vector2(0.345, 0.367), "show_bar": true},
+	"ricky2": {"logo": preload("res://assets/ui/ricky2_logo.png"), "bar": Vector2(0.7275, 0.7471), "show_bar": false},
+}
 const CESURE_SHADER := preload("res://shaders/ui/cesure_logo.gdshader")
 const OVERTURE_SHADER := preload("res://shaders/ui/intro_overture.gdshader")
 const VEIL_SHADER := preload("res://shaders/ui/menu_veil.gdshader")
@@ -47,6 +53,8 @@ enum State { INTRO, MENU, SETTINGS, LEAVING }
 
 @export var title_text: String = "PSY"
 @export var tagline: String = "every blink brings it closer"
+## Which studio ident opens the game (a key of STUDIO_IDENTS). Set back to "cesure" to restore it.
+@export var studio_ident: String = "ricky2"
 ## Overrides MUSIC_PATHS when set (drag any imported audio file here).
 @export var music: AudioStream
 @export_range(-40.0, 6.0, 0.5) var music_volume_db: float = -3.0
@@ -85,6 +93,7 @@ var _hp_box: VBoxContainer
 var _hp_emblem: HeadphonesEmblem
 var _cesure_holder: Control
 var _cesure_mat: ShaderMaterial
+var _ident_has_bar: bool = true
 var _overture_rect: ColorRect
 var _overture_mat: ShaderMaterial
 
@@ -280,7 +289,12 @@ func _build_pre_sequence() -> void:
 	cs_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_cesure_mat = ShaderMaterial.new()
 	_cesure_mat.shader = CESURE_SHADER
-	_cesure_mat.set_shader_parameter(&"logo_tex", CESURE_LOGO)
+	var ident: Dictionary = STUDIO_IDENTS.get(studio_ident, STUDIO_IDENTS["cesure"])
+	_cesure_mat.set_shader_parameter(&"logo_tex", ident["logo"])
+	_cesure_mat.set_shader_parameter(&"bar_x0", ident["bar"].x)
+	_cesure_mat.set_shader_parameter(&"bar_x1", ident["bar"].y)
+	_cesure_mat.set_shader_parameter(&"show_bar", ident["show_bar"])
+	_ident_has_bar = ident["show_bar"]
 	_cesure_mat.set_shader_parameter(&"bar_slash", 0.0)
 	_cesure_mat.set_shader_parameter(&"cleave", 0.0)
 	_cesure_mat.set_shader_parameter(&"blur_amount", 1.0)
@@ -357,7 +371,7 @@ func _build_ui() -> void:
 	_column.add_child(_tagline)
 
 	_column.add_child(_spacer(56))
-	for entry: Array in [["Wake", _on_wake], ["Imagine", _on_imagine], ["Settings", _open_settings], ["Quit", _on_quit]]:
+	for entry: Array in [["Wake", _on_wake], ["Studio", _on_imagine], ["Settings", _open_settings], ["Quit", _on_quit]]:
 		var item := MenuItem.new(entry[0], 32)
 		item.chosen.connect(entry[1])
 		item.button.focus_entered.connect(_on_item_focus)
@@ -637,8 +651,9 @@ func _cue_whisper_sweep() -> void:
 
 
 func _cue_cesure_slash() -> void:
-	_hover_sfx.pitch_scale = 0.78
-	_hover_sfx.play()
+	if _ident_has_bar:
+		_hover_sfx.pitch_scale = 0.78
+		_hover_sfx.play()
 	_sfx_drone.volume_db = -20.0
 	_sfx_drone.play()
 

@@ -51,7 +51,7 @@ var _seen_order: Array[String] = []
 var _probe_left: float = 0.0
 var _probing: bool = false
 var _phone_callbacks: Dictionary = {} # utterance id -> Callable
-var _auto_check: float = 0.0
+var _auto_room_time: float = 0.0
 ## The narrative context last sent to the voices (F10 panel, tests).
 var last_narrative: Dictionary = {}
 var _offered_session: String = ""
@@ -422,6 +422,8 @@ func _on_utterance(u: VoiceUtterance, from: VoiceBackend) -> void:
 	_record_line(u)
 	if muted.has(u.agent) or stage == null:
 		return
+	if memory_system and memory_system.is_inside() and memory_system.current.is_opening_quiet():
+		return
 	var entry := stage.enqueue(u, personas[u.agent])
 	_load_audio(entry, from)
 
@@ -480,28 +482,29 @@ func _process(delta: float) -> void:
 		if _probe_left <= 0.0:
 			_probe_left = config.probe_interval
 			connect_director()
-	_auto_check -= delta
-	if _auto_check <= 0.0:
-		_auto_check = 1.0
-		_check_auto_call()
+	_check_auto_call(delta)
 
 
 func auto_call_ready() -> bool:
 	return config.auto_call_enabled and test_mode == "" and not auto_call_done and telephony != null \
 			and not telephony.is_busy() and GameState.phase == GameState.Phase.ALTERED \
+			and GameState.current_world == GameState.WORLD_ROOM and not GameState.lucid_imagine_mode \
+			and player != null and player.movement_enabled \
+			and (telephony.blink_controller == null or not telephony.blink_controller.busy) \
 			and GameState.world_shift_count >= config.auto_call_after_shifts \
-			and memory_system != null and not memory_system.has_memory() \
+			and memory_system != null and not memory_system.has_formed_memory \
+			and (telephony.handoff == null or not telephony.handoff.busy) \
 			and GameState.entity_proximity() < 0.85 and not get_tree().paused
 
 
-func _check_auto_call() -> void:
+func _check_auto_call(delta: float) -> void:
 	if not auto_call_ready():
+		_auto_room_time = 0.0
 		return
-	auto_call_done = true
-	await get_tree().create_timer(config.auto_call_delay).timeout
-	if GameState.phase == GameState.Phase.ALTERED and not memory_system.has_memory() and not telephony.is_busy():
+	_auto_room_time += delta
+	if _auto_room_time >= config.auto_call_delay and telephony.ring(&"", true):
+		auto_call_done = true
 		session_log.add("call", "The phone rings (auto, after %d world shifts)" % GameState.world_shift_count)
-		telephony.ring()
 
 
 func status() -> Dictionary:

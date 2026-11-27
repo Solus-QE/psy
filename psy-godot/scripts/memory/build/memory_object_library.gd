@@ -193,7 +193,7 @@ static func build(kind: String, o: MemoryObject, ctx: MemoryBuildContext, entry:
 		"altar": _altar(k, mat)
 		"column": _column(k, mat)
 		"broken_pillar": _broken_pillar(k, mat)
-		"candle": _candle(k, mat)
+		"candle": _candle(k, mat, str(entry.get("color", "")))
 		"candelabra": _candelabra(k, mat)
 		"chandelier": _chandelier(k, mat)
 		"lantern": _lantern(k, mat)
@@ -333,11 +333,12 @@ static func _broken_pillar(k: _Kit, mat: Material) -> void:
 	k.collide_box(Vector3(1.9, 0.8, 0.8), Vector3(0.9, 0.4, 0.5))
 
 
-static func _candle(k: _Kit, mat: Material) -> void:
+static func _candle(k: _Kit, mat: Material, tint: String) -> void:
 	k.cyl(0.18, 0.04, Vector3(0, 0.02, 0), mat)
 	k.cyl(0.025, 1.1, Vector3(0, 0.57, 0), mat)
 	k.cyl(0.08, 0.04, Vector3(0, 1.13, 0), mat)
-	k.cyl(0.045, 0.25, Vector3(0, 1.27, 0), MatLib.get_mat(&"wax"))
+	var wax := MemoryMaterials.get_mat("wax", "wax", tint) if MemorySpec.has_col(tint) else MatLib.get_mat(&"wax")
+	k.cyl(0.045, 0.25, Vector3(0, 1.27, 0), wax)
 	k.flame(Vector3(0, 1.43, 0), 1.3)
 	k.light_at(Vector3(0, 1.5, 0))
 	k.ctx.collider_cylinder(k.o, 0.15 * k.s, 1.4 * k.s, Vector3(0, 0.7 * k.s, 0))

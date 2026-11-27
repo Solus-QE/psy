@@ -315,7 +315,7 @@ Then start the director with `--relay relaycast`, or set `VOICE_RELAY_MODE=relay
 | Q | raise/lower the wristwatch; **E while raised winds it** |
 | Left mouse | blink |
 | E / X while the phone rings | answer / let it ring |
-| G | the Lucid Memory studio: **Imagine a place** (a description becomes a memory) or **Show what you saw** (the Perception Studio) |
+| G | Open Studio after the first memory forms in the story. Choose **Imagine a place** or **Show what you saw**. |
 | Hold Tab | while a described perception is shown: compare with the room as it is |
 | E on the desk city | after the watch, once a memory exists: **Lean closer** (the Imagined City); the clock tower's door leads back |
 | Esc | pause menu: resume, restart, quit, **audio settings**, **visual comfort**, **forget everything** |
@@ -324,7 +324,7 @@ Then start the director with `--relay relaycast`, or set `VOICE_RELAY_MODE=relay
 - **Audio settings** (Esc): Master, Ambience & effects, Voices, Telephone, plus "lower ambience while voices speak". Saved to the Godot user folder (`settings.cfg`).
 - **Visual comfort** (Esc): effect intensity (0–150 %), reduced motion, reduced distortion, and limit flashes. Limit flashes is **on by default**: lightning, the ending and decaying memories never change brightness faster than about 3 times a second.
 - **F9** tunes perception live: force a perception level, per-effect weights, memory decay speed, transition duration, jump a memory to any deterioration stage, force the room merge.
-- **The phone** rings once per session, a few seconds after you have wound the watch and blinked between worlds three times, provided no memory is loaded. Answer it, describe a place, and walk into it through the landscape painting.
+- **The phone** rings on your first return to the bedroom from the prairie, if you haven't made a memory. You can also pick up the handset earlier. Describe a place, wait for the chime, then step through the landscape painting. The painting inside the first memory leads back to the bedroom.
 - **F6** generates a memory from a description you type.
 - **F7** shows which voice is speaking, the service status (relay, LLM, TTS, budgets) and errors. It can trigger events, make a voice speak to you, mute voices, and test the phone and memory pipeline.
 - **Downloaded copies** (from secret.cesure.xyz, invite-only) reach the AI voices through your computer: Esc → **Connect to the voices** signs the game in via the browser. The game never holds an API key. Setup and day-to-day: [`docs/HOSTING.md`](psy-godot/docs/HOSTING.md).

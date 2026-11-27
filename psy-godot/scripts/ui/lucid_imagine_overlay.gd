@@ -1,7 +1,7 @@
 class_name LucidImagineOverlay
 extends CanvasLayer
-## Interactive Imagination-to-3D composer ("Lucid Memory" mode from main menu,
-## or opened anytime in Story/Lucid mode via [G] outside ending/calls).
+## Interactive Imagination-to-3D composer (Studio mode from the main menu,
+## or [G] in the story after the first memory forms).
 ##
 ## Sends natural-language prompts through the two-stage AI Spatial Architect
 ## (when the proxy is running) with automatic Compositional v2 offline fallback,
@@ -50,6 +50,7 @@ var _auto_enter: CheckBox
 var _generate_btn: Button
 var _close_btn: Button
 var _busy: bool = false
+var _close_count: int = 0
 var _proxy_ok: bool = false
 var _held_player: bool = false
 var _prev_move: bool = true
@@ -94,7 +95,7 @@ func _build_ui() -> void:
 	_place_view = center
 
 	_panel = PanelContainer.new()
-	_panel.custom_minimum_size = Vector2(760, 0)
+	_panel.custom_minimum_size = Vector2(640, 0)
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.06, 0.062, 0.075, 0.96)
 	style.border_color = Color(0.76, 0.56, 0.34, 0.72)
@@ -108,31 +109,22 @@ func _build_ui() -> void:
 	vbox.add_theme_constant_override(&"separation", 14)
 	_panel.add_child(vbox)
 
-	var title := UiStyle.label("LUCID MEMORY  ·  IMAGINATION STUDIO", 24, UiStyle.BONE)
+	var title := UiStyle.label("IMAGINE A PLACE", 24, UiStyle.BONE)
 	vbox.add_child(title)
-
-	var sub := UiStyle.label("Describe any place, architectural layout, signage, lighting, or personal object. The engine materializes an explorable 3D memory around it.", 15, Color(0.74, 0.71, 0.65))
-	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	vbox.add_child(sub)
-
-	_engine_lbl = UiStyle.label("Checking Spatial Architect proxy...", 14, UiStyle.EMBER)
-	vbox.add_child(_engine_lbl)
 
 	_prompt_edit = TextEdit.new()
 	_prompt_edit.custom_minimum_size = Vector2(0, 118)
 	_prompt_edit.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
-	_prompt_edit.placeholder_text = "e.g. A rain-soaked 1950s highway diner with an espresso bar, red leather booths, checkerboard floor, and a buzzing OPEN ALL NIGHT sign..."
+	_prompt_edit.placeholder_text = "A place, with one detail that matters"
 	_prompt_edit.gui_input.connect(_on_edit_gui_input)
 	vbox.add_child(_prompt_edit)
 
-	var preset_hdr := UiStyle.label("Quick Prompts (click to fill):", 13, Color(0.68, 0.65, 0.6))
-	vbox.add_child(preset_hdr)
-
+	var options := _disclosure(vbox, "Examples and options")
 	var grid := GridContainer.new()
 	grid.columns = 3
 	grid.add_theme_constant_override(&"h_separation", 8)
 	grid.add_theme_constant_override(&"v_separation", 8)
-	vbox.add_child(grid)
+	options.add_child(grid)
 	for entry: Array in PRESETS:
 		var btn := Button.new()
 		btn.text = str(entry[0])
@@ -144,9 +136,10 @@ func _build_ui() -> void:
 		grid.add_child(btn)
 
 	_auto_enter = CheckBox.new()
-	_auto_enter.text = "Step straight inside the painting once manifested"
-	_auto_enter.button_pressed = true
-	vbox.add_child(_auto_enter)
+	_auto_enter.text = "Step inside as soon as it's ready"
+	options.add_child(_auto_enter)
+	_engine_lbl = UiStyle.label("", 14, UiStyle.EMBER)
+	options.add_child(_engine_lbl)
 
 	_status_lbl = UiStyle.label("", 15, Color(0.84, 0.80, 0.72))
 	_status_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -165,7 +158,7 @@ func _build_ui() -> void:
 	actions.add_child(_close_btn)
 
 	_generate_btn = Button.new()
-	_generate_btn.text = "Visualize in 3D"
+	_generate_btn.text = "Bring it to life"
 	_generate_btn.custom_minimum_size = Vector2(210, 42)
 	_generate_btn.pressed.connect(_on_visualize_pressed)
 	actions.add_child(_generate_btn)
@@ -173,6 +166,21 @@ func _build_ui() -> void:
 	_build_perception_view()
 	_build_tabs()
 	_set_mode(mode)
+
+
+func _disclosure(parent: VBoxContainer, label: String) -> VBoxContainer:
+	var toggle := Button.new()
+	toggle.text = "▸ " + label
+	toggle.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	toggle.toggle_mode = true
+	parent.add_child(toggle)
+	var content := VBoxContainer.new()
+	content.hide()
+	parent.add_child(content)
+	toggle.toggled.connect(func(opened: bool) -> void:
+		toggle.text = ("▾ " if opened else "▸ ") + label
+		content.visible = opened)
+	return content
 
 
 func _build_tabs() -> void:
@@ -244,7 +252,7 @@ func _build_perception_view() -> void:
 	grid.columns = 3
 	grid.add_theme_constant_override(&"h_separation", 6)
 	grid.add_theme_constant_override(&"v_separation", 6)
-	v.add_child(grid)
+	_disclosure(v, "Examples").add_child(grid)
 	for entry: Array in PERCEPTION_PRESETS:
 		var b := Button.new()
 		b.text = str(entry[0])
@@ -277,20 +285,20 @@ func _build_perception_view() -> void:
 			studio.clear())
 	row.add_child(_perc_clear_btn)
 
+	var options := _disclosure(v, "Adjust effects")
 	_perc_close_after = CheckBox.new()
 	_perc_close_after.text = "Close the studio to look around"
 	_perc_close_after.button_pressed = true
-	v.add_child(_perc_close_after)
+	options.add_child(_perc_close_after)
 
 	_perc_status = UiStyle.label("", 14, Color(0.84, 0.80, 0.72))
 	_perc_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(_perc_status)
 
-	v.add_child(UiStyle.label("Adjust by hand", 14, UiStyle.BONE_DIM))
 	var sg := GridContainer.new()
 	sg.columns = 2
 	sg.add_theme_constant_override(&"h_separation", 10)
-	v.add_child(sg)
+	options.add_child(sg)
 	for f: String in PerceptionFamilies.all():
 		var l := UiStyle.label(PerceptionFamilies.label(f), 13, PerceptionFamilies.color(f))
 		l.tooltip_text = PerceptionFamilies.explains(f)
@@ -342,6 +350,8 @@ func _sync_perception() -> void:
 	if _perc_view == null:
 		return
 	var has := studio != null and not studio.reading.is_empty()
+	_perc_refine_btn.visible = has
+	_perc_clear_btn.visible = has
 	_perc_refine_btn.disabled = not has or (studio != null and studio.busy)
 	_perc_show_btn.disabled = studio == null or studio.busy
 	_perc_clear_btn.disabled = not has
@@ -351,12 +361,9 @@ func _sync_perception() -> void:
 		sl.editable = has
 		sl.value = float(studio.reading.families.get(f, 0.0)) if has else 0.0
 	_syncing = false
-	var where := ""
-	if GameState.current_world != GameState.WORLD_ROOM:
-		where = "Outside the bedroom only colour, fringes and trails can show. "
 	if _perc_engine:
-		_perc_engine.text = where + ("Reading: AI (memory proxy), offline keywords as fallback." if _proxy_ok \
-			else "Reading: offline keywords (run tools/memory_proxy/memory_proxy.py for the AI reading).")
+		_perc_engine.visible = GameState.current_world != GameState.WORLD_ROOM
+		_perc_engine.text = "Outside the bedroom only colour, fringes and trails can show."
 
 
 func _on_perc_edit_gui_input(event: InputEvent) -> void:
@@ -413,6 +420,7 @@ func open(prefill: String = "") -> void:
 func close() -> void:
 	if _root == null or not _root.visible:
 		return
+	_close_count += 1
 	_root.visible = false
 	_hold_player(false)
 
@@ -468,10 +476,10 @@ func _set_engine_status(proxy_alive: bool) -> void:
 	if _engine_lbl == null:
 		return
 	if proxy_alive:
-		_engine_lbl.text = "Spatial Architect AI: Connected (2-Stage Planner + Compositional v2 Builder)"
+		_engine_lbl.text = "The AI is listening: it will fill in what you leave out."
 		_engine_lbl.add_theme_color_override(&"font_color", Color(0.55, 0.9, 0.65))
 	else:
-		_engine_lbl.text = "Spatial Architect: Instant Procedural v2 Mode (run tools/memory_proxy/memory_proxy.py for LLM mode)"
+		_engine_lbl.text = "Offline: the place is built from the words you use."
 		_engine_lbl.add_theme_color_override(&"font_color", UiStyle.EMBER)
 	_sync_perception()
 
@@ -485,8 +493,9 @@ func _on_visualize_pressed() -> void:
 		_prompt_edit.text = desc
 
 	_busy = true
+	var close_count := _close_count
 	_generate_btn.disabled = true
-	_status_lbl.text = "Composing architecture, prefabs, and spatial layout..."
+	_status_lbl.text = "Imagining it..."
 
 	if memory_system.is_inside():
 		memory_system.leave()
@@ -500,43 +509,45 @@ func _on_visualize_pressed() -> void:
 		_status_lbl.text = t
 	var r: Dictionary = await MemoryFormation.form(self, memory_system, desc,
 		{"medium": "lucid_studio"}, _proxy_ok, voices, status)
-	var ok: bool = bool(r.get("ok", false)) and memory_system.current != null
-	var info := {}
+	var world := memory_system.current
+	if not bool(r.get("ok", false)) or world == null:
+		_busy = false
+		_generate_btn.disabled = false
+		_status_lbl.text = "Could not shape a scene from that prompt yet. Try adding a room, objects, or lighting."
+		manifested.emit(false, {})
+		return
+
+	var world_id := world.world_id
+	var info := {
+		"source": str(r.source),
+		"title": world.spec.title() if world.spec else "Memory",
+		"zones": (world.spec.data.layout.get("zones", []) as Array).size() if world.spec else 0,
+		"prefabs": (world.spec.data.get("prefabs", []) as Array).size() if world.spec else 0,
+		"objects": int(world.manifest.get("objects_total", 0)),
+		"authored": (r.get("authored", []) as Array).size(),
+	}
 	var llm_err := ""
 	for e: String in r.get("errors", PackedStringArray()):
 		if e.begins_with("LLM"):
 			llm_err = e
-	if ok:
-		var w := memory_system.current
-		var m := w.manifest
-		info = {
-			"source": str(r.source),
-			"title": w.spec.title() if w.spec else "Memory",
-			"zones": (w.spec.data.layout.get("zones", []) as Array).size() if w.spec else 0,
-			"prefabs": (w.spec.data.get("prefabs", []) as Array).size() if w.spec else 0,
-			"objects": int(m.get("objects_total", 0)),
-			"authored": (r.get("authored", []) as Array).size(),
-		}
 
-	_busy = false
-	_generate_btn.disabled = false
-	if not ok:
-		_status_lbl.text = "Could not shape a scene from that prompt yet. Try adding a room, objects, or lighting."
-		manifested.emit(false, info)
-		return
-
-	var note := " [fallback: %s]" % llm_err.left(54) if llm_err != "" else ""
-	var voices_note := ", %d added by the voices" % int(info.authored) if int(info.authored) > 0 else ""
-	_status_lbl.text = "Manifested \"%s\" — %d zone(s), %d bespoke prefab(s), %d objects%s (%s)%s." % [
-		info.title, maxi(1, int(info.zones)), int(info.prefabs), int(info.objects), voices_note, info.source, note
-	]
+	# The build details are for the console (and the demo), not the player.
+	print("[Studio] \"%s\": %d zone(s), %d prefab(s), %d objects, %d by the voices, source %s%s" % [
+		info.title, maxi(1, int(info.zones)), int(info.prefabs), int(info.objects), int(info.authored), info.source,
+		" (fallback: %s)" % llm_err if llm_err != "" else ""])
+	var voices_note := " The voices added %d thing%s of their own." % [int(info.authored), "" if int(info.authored) == 1 else "s"] \
+			if int(info.authored) > 0 else ""
+	_status_lbl.text = "\"%s\" is ready.%s" % [info.title, voices_note]
 	manifested.emit(true, info)
 	var step_in := _auto_enter.button_pressed
 	await get_tree().create_timer(0.35, true).timeout
-	close()
-	if step_in:
-		if GameState.phase == GameState.Phase.AWAKENING:
-			GameState.finish_waking()
-		memory_system.enter(true)
-	else:
+	_busy = false
+	_generate_btn.disabled = false
+	if memory_system.current == null or memory_system.current.world_id != world_id:
+		return
+	if is_open() and _close_count == close_count:
+		close()
+		if step_in and memory_system.enter(true):
+			return
+	if not GameState.is_ending():
 		GameState.narrate("\"%s\" waits behind the landscape painting." % info.title, 4.0)

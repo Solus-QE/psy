@@ -53,6 +53,7 @@ const DEFS := {
 	"moss": [Color(0.12, 0.18, 0.07), 0.95, 0.0, 0.45, 3.0, 4, 1.0, Color(0.2, 0.26, 0.1)],
 	"fabric": [Color(0.32, 0.05, 0.06), 0.95, 0.0, 0.3, 14.0, 0, 1.0, Color(0, 0, 0)],
 	"bone": [Color(0.72, 0.68, 0.58), 0.6, 0.0, 0.25, 6.0, 0, 1.0, Color(0, 0, 0)],
+	"wax": [Color(0.85, 0.8, 0.65), 0.5, 0.0, 0.1, 1.0, 0, 1.0, Color(0, 0, 0)],
 	"glass_dark": [Color(0.04, 0.05, 0.06), 0.03, 0.7, 0.05, 2.0, 0, 1.0, Color(0, 0, 0)],
 	"gold": [Color(0.8, 0.6, 0.28), 0.25, 1.0, 0.1, 6.0, 0, 1.0, Color(0, 0, 0)],
 }
@@ -70,6 +71,8 @@ static var _cache: Dictionary = {}
 ## `tint` is an optional "#rrggbb" that multiplies the albedo.
 static func get_mat(name: String, fallback: String = "stone", tint: String = "") -> Material:
 	var n := fallback if (name == "default" or name == "") else name
+	if n == "victorian_wallpaper" and MemorySpec.has_col(tint):
+		n = "plaster"
 	if VICTORIAN.has(n):
 		return MatLib.get_mat(VICTORIAN[n])
 	if not DEFS.has(n):

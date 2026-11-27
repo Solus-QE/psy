@@ -8,7 +8,7 @@ Open it with **G** → **Show what you saw** (the second tab of the Lucid Memory
 |---|---|
 | **Show me** | A new reading of what you typed |
 | **Refine** | Changes the current reading: *"less colour, more breathing"* changes only what it names |
-| **Adjust by hand** | One slider per effect |
+| **Adjust effects** | Expand to find one slider per effect |
 | **Hold Tab** | Compare: the room as it really is, while held |
 | **Back to normal** | Fades the room back over 3 s |
 

@@ -308,6 +308,20 @@ class ProxyTest(unittest.TestCase):
         self.assertEqual(body["spec"]["title"], "Fixed Archive")
         self.assertEqual(mp.audit_spec_v2(body["spec"]), [])
 
+    def test_v2_worse_repair_keeps_the_original_scene(self):
+        self.cfg.two_stage = True
+        original = {
+            "schema_version": 2, "title": "Archive", "layout": {"kind": "room"},
+            "objects": [{"kind": "table", "name": "the red desk"}],
+        }
+        self.up.replies += [
+            self.up.chat("{}"), self.up.chat(json.dumps(original)), self.up.chat('{"title": "Broken repair"}'),
+        ]
+        status, body, _ = self.post({"description": "An archive with a red desk"})
+        self.assertEqual(status, 200)
+        self.assertEqual(len(self.up.requests), 3)
+        self.assertEqual(body["spec"]["objects"][0]["name"], "the red desk")
+
     def test_v2_audit_catches_portal_gap_and_unplaced_stage1_prefab(self):
         plan = {
             "title": "Mountain Train",
@@ -330,6 +344,7 @@ class ProxyTest(unittest.TestCase):
         issues = mp.audit_spec_v2(gapped, plan)
         joined = " | ".join(issues)
         self.assertIn("gap", joined)
+        self.assertIn("disconnected from the entrance", joined)
         self.assertIn("lonely_box", joined)
         self.assertIn("only have 1 simple part", joined)
         self.assertIn("Stage-1 planned 3 custom prefabs", joined)
@@ -338,6 +353,16 @@ class ProxyTest(unittest.TestCase):
             for obj in ex.get("objects", []):
                 if obj.get("kind") == "asset":
                     self.assertIn(obj["asset"], mp.CATALOG_BY_ID)
+
+    def test_v2_audit_checks_geometry_even_without_declared_portals(self):
+        a = {"id": "foyer", "center": [0, 0, 0], "size": [8, 4, 8]}
+        b = {"id": "hall", "center": [8.2, 0, 2], "size": [8, 4, 8]}
+        spec = {"layout": {"kind": "room", "zones": [a, b]}, "objects": [{"kind": "bench"}]}
+        self.assertEqual(mp.audit_spec_v2(spec), [])
+        b["center"] = [8.2, 0.4, 2]
+        self.assertTrue(any("disconnected" in issue for issue in mp.audit_spec_v2(spec)))
+        b["center"] = [8.2, 0, 7.5]
+        self.assertTrue(any("disconnected" in issue for issue in mp.audit_spec_v2(spec)))
 
     def test_catalog_palette_injected_into_prompts(self):
         self.assertGreaterEqual(len(mp.CATALOG_BY_ID), 200)

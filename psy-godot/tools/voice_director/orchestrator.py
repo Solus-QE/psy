@@ -40,6 +40,14 @@ from memory_proxy import DailyBudget  # noqa: E402
 
 log = logging.getLogger("voice_director")
 
+REAL_PHONE_LINES = {
+    "opening": "Operator. Picture a place and describe it to me. Tell me one thing I'd see there.",
+    "follow_up": "I have the place. What's one detail you'd recognize if you saw it again?",
+    "closing": "Check what I wrote down. Then find the painting in the bedroom.",
+    "silence": "Still there? Tell me what you see in that place.",
+    "goodbye": "The line's gone quiet. Pick up the handset in the bedroom if you want to try again.",
+}
+
 KIND_RE = re.compile(r"^[a-z][a-z0-9_]{1,31}$")
 IMPORTANCE = {
     "session_started": 0.5, "watch_activated": 1.0, "world_shift": 0.4, "memory_formed": 0.8,
@@ -693,11 +701,14 @@ class Director:
         return max(self.personas, key=lambda pid: self.personas[pid].interest("phone_call"))
 
     def _phone_line(self, call: CallSession, stage: str, player_text: str = "") -> dict:
-        req = TurnRequest(speaker=self.personas[call.agent], roster=self.personas, events=self.session.recent_events(6),
-                          topic={"kind": "phone_call", "summary": "A telephone call to the listener."},
-                          phone=stage, player_text=player_text, session_context=self.session_context,
-                          persistent=self.workers[call.agent].persistent, max_words=60, medium=call.medium)
-        line = self.generate_line(req)
+        if call.medium == "telephone":
+            line = {"text": REAL_PHONE_LINES[stage], "delivery": "speak", "source": "phone script"}
+        else:
+            req = TurnRequest(speaker=self.personas[call.agent], roster=self.personas, events=self.session.recent_events(6),
+                              topic={"kind": "phone_call", "summary": "A telephone call to the listener."},
+                              phone=stage, player_text=player_text, session_context=self.session_context,
+                              persistent=self.workers[call.agent].persistent, max_words=60)
+            line = self.generate_line(req)
         line["to"] = "player"
         utt = self._make_utterance(call.agent, line, None, "phone", tier="flash")
         utt["call_id"] = call.id

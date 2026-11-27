@@ -28,6 +28,7 @@ const GROUP := &"memory_system"
 const PORTAL_GROUP := &"memory_portal"
 const EXAMPLES_DIR := "res://data/memories/examples"
 const PORTAL_PROMPT := "Step into the painting"
+const ZoneRoutes := preload("res://scripts/memory/build/memory_zone_routes.gd")
 
 @export var world_manager: WorldManager
 @export var blink_controller: BlinkController
@@ -35,6 +36,7 @@ const PORTAL_PROMPT := "Step into the painting"
 ## Optional instability profile used for newly built memories (tests, tuning).
 var profile_override: MemoryInstabilityProfile
 var current: MemoryWorld
+var has_formed_memory: bool = false
 var last_result: MemoryValidationResult
 var _counter: int = 0
 var _portals: Dictionary = {} # Interactable -> [prompt, message, altered_message]
@@ -78,12 +80,18 @@ func load_spec(raw: Variant, origin: Dictionary = {}) -> MemoryValidationResult:
 	if res.ok and GameState.is_ending():
 		res.ok = false
 		res.error("No memory can form now.")
+	if res.ok and bool(origin.get("check_room_routes", false)):
+		var route_error := ZoneRoutes.prepare(res.spec)
+		if route_error != "":
+			res.ok = false
+			res.error(route_error)
 	if not res.ok:
 		memory_load_failed.emit(res)
 		return res
 	var base: Dictionary = res.spec
+	var opening := bool(origin.get("opening", false))
 	var plan := {"spec": base, "injected": [], "reason": "disabled"}
-	if contamination_enabled and str(origin.get("reconstruct", "")) == "":
+	if contamination_enabled and not opening and str(origin.get("reconstruct", "")) == "":
 		plan = MemoryStore.plan_contamination(base, force_contamination)
 		force_contamination = false
 	last_contamination = plan
@@ -101,7 +109,8 @@ func load_spec(raw: Variant, origin: Dictionary = {}) -> MemoryValidationResult:
 	_counter += 1
 	var id := StringName("memory_%d" % _counter)
 	var room := world_manager.get_world(GameState.WORLD_ROOM) if world_manager else null
-	var world := MemoryWorldBuilder.build(spec, id, profile_override, RoomBlueprint.capture(room))
+	var world := MemoryWorldBuilder.build(spec, id, profile_override, RoomBlueprint.capture(room),
+		str(origin.get("opening_description", "")))
 	if world == null:
 		res.ok = false
 		res.error("The scene builder could not construct this memory.")
@@ -109,6 +118,7 @@ func load_spec(raw: Variant, origin: Dictionary = {}) -> MemoryValidationResult:
 		return res
 	_discard_current("replaced")
 	current = world
+	has_formed_memory = true
 	current_injected = plan.injected
 	current_authored = authored
 	current_struck = struck
@@ -125,6 +135,8 @@ func load_spec(raw: Variant, origin: Dictionary = {}) -> MemoryValidationResult:
 			return {"agent": str(s.get("agent", "")), "target_agent": str(s.get("target_agent", "")), "object": str(s.get("object", ""))})}
 	var record_origin := origin.duplicate()
 	record_origin.erase("council")
+	record_origin.erase("opening_description")
+	record_origin.erase("check_room_routes")
 	current_record_id = MemoryStore.record_memory_formed(base, spec.to_dict(), plan.injected, record_origin, String(id), extra)
 	MemoryStore.record_event("memory_loaded", {"id": String(id), "title": spec.title()})
 	memory_loaded.emit(world)
@@ -240,8 +252,19 @@ func echo_objects(world: MemoryWorld = null) -> Array[MemoryObject]:
 
 func _watch_interactions(world: MemoryWorld) -> void:
 	for it in world.interactables():
+		if world.opening_memory and it.target == world.entry_frame:
+			it.prompt = "Return through the painting"
+			it.message = ""
+			it.altered_message = ""
+			it.interacted.connect(_on_opening_return)
+			continue
 		if it.target != null and not it.interacted.is_connected(_on_object_used):
 			it.interacted.connect(_on_object_used.bind(world, it))
+
+
+func _on_opening_return(_by: Node) -> void:
+	if is_inside():
+		leave()
 
 
 func _on_object_used(_by: Node, world: MemoryWorld, it: MemoryInteractable) -> void:
@@ -311,7 +334,8 @@ func _do_enter() -> void:
 	MemoryStore.record_event("memory_entered", {"id": String(current.world_id), "title": current.spec.title()})
 	MemoryStore.narrative("memory_entered", {"memory_record": current_record_id, "title": current.spec.title()})
 	memory_entered.emit(current)
-	GameState.narrate(current.spec.title(), 3.0)
+	if not current.opening_memory:
+		GameState.narrate(current.spec.title(), 3.0)
 	if not current_authored.is_empty() and not _announced.has(current.world_id):
 		_announced[current.world_id] = true
 		var text := council_summary(current_authored, current_struck)

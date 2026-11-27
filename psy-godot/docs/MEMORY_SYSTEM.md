@@ -2,6 +2,10 @@
 
 A description of an imagined memory becomes a validated JSON scene specification. That specification is built procedurally into a navigable `GameWorld`. The player steps into it through the landscape painting, and it slowly comes apart the longer they stay.
 
+The phone and Studio preserve supported details explicitly named by the player. Before validation, both generation paths apply direct object colors and counts, corridor wall colors, doors at the corridor's end, and exact sign wording from typed or spoken descriptions. The builder uses those values for placement and materials.
+
+When a generated memory has several zones, the game aligns door openings on both sides, connects adjacent rooms where a doorway is missing, and keeps loose props away from the thresholds. It rejects layouts with no walkable route to every room so generation can fall back before the painting opens.
+
 ```
 text ─▶ MemoryGenerator ──────────────▶ raw JSON (untrusted)
          ├ HeuristicMemoryGenerator     (offline keywords)

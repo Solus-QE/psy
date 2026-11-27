@@ -12,10 +12,8 @@ extends TelephonyBridge
 ##                actual phone. The director runs the conversation; this node
 ##                follows it through RemotePhoneLine. Nothing is stored.
 ##
-## Either way the description goes through one hand-off, exactly once
-## (PhoneMemoryHandoff -> MemoryGenerator -> MemorySystem.load_spec), while the
-## player's eyes close in a blackout; they open again in the bedroom with the
-## painting armed. The memory is entered later, through the painting.
+## The first bedroom call offers the real phone when it is ready, with a brief
+## typed exchange as the in-game option. All descriptions go through PhoneMemoryHandoff.
 
 signal ringing(agent: StringName)
 signal answered
@@ -29,9 +27,10 @@ signal remote_state(state: String, detail: String)
 signal delivered(transcript: String, ref: String)
 signal blackout_finished
 
-enum State { IDLE, RINGING, CONNECTING, WAITING_FOR_PLAYER, CALLER_SPEAKING, CLOSING, CONSENT, REMOTE }
+enum State { IDLE, RINGING, CONNECTING, WAITING_FOR_PLAYER, CALLER_SPEAKING, CLOSING, CONSENT, REMOTE, REVIEW }
 
 const CONSUMED_KEY := "consumed_phone_results"
+const OPENING_QUESTION := "What place can you picture?"
 
 @export var voice_system: VoiceSystem
 @export var ui: PhoneCallUI
@@ -55,6 +54,8 @@ var last_remote_state: String = ""
 var last_consent_error: String = ""
 var _ring: AudioStreamPlayer
 var _hiss: AudioStreamPlayer
+var _opening_voice: AudioStreamPlayer
+var _opening_call: bool = false
 var _ring_started: int = 0
 var _consent_started: int = 0
 var _done_after_line: bool = false
@@ -62,6 +63,7 @@ var _held: bool = false
 var _prev_move: bool = true
 var _prev_look: bool = true
 var _pending_request: Dictionary = {}
+var _review_result_id: String = ""
 var _delivered_refs: Dictionary = {}
 var _caps_pending: bool = false
 
@@ -77,6 +79,9 @@ func _ready() -> void:
 	_hiss.bus = VoiceBuses.PHONE
 	_hiss.volume_db = -14.0
 	add_child(_hiss)
+	_opening_voice = AudioStreamPlayer.new()
+	_opening_voice.bus = VoiceBuses.PHONE
+	add_child(_opening_voice)
 	var text_input := TextPhoneInput.new()
 	text_input.ui = ui
 	add_child(text_input)
@@ -106,6 +111,7 @@ func _ready() -> void:
 		ui.consent_back.connect(func() -> void: _pending_request = {})
 		ui.consent_declined.connect(decline_real_call)
 		ui.answer_here.connect(answer_here)
+		ui.transcript_confirmed.connect(_confirm_transcript)
 		ui.submitted.connect(func(text: String) -> void:
 			if state == State.REMOTE and remote.simulated:
 				_sim_say(text))
@@ -133,16 +139,20 @@ func place_call(_number: String, p_agent: VoiceAgent = null) -> bool:
 	return ring(p_agent.agent_id if p_agent else &"")
 
 
-func ring(p_agent: StringName = &"") -> bool:
+func ring(p_agent: StringName = &"", opening: bool = false) -> bool:
 	if state != State.IDLE or voice_system == null or GameState.is_ending():
 		return false
+	if opening and handoff and handoff.busy:
+		return false
+	_opening_call = opening and handoff != null and handoff.memory_system != null \
+			and not handoff.memory_system.has_formed_memory
 	agent = p_agent if p_agent != &"" else voice_system.caller_id()
 	state = State.RINGING
 	_ring_started = Time.get_ticks_msec()
 	_ring.play()
 	var persona: VoicePersona = voice_system.personas.get(agent)
 	if ui:
-		ui.show_ringing(persona.display_name if persona else "Unknown caller")
+		ui.show_ringing(persona.display_name if persona else "Unknown caller", _opening_call)
 	MemoryStore.record_event("phone_ringing", {"agent": String(agent)})
 	ringing.emit(agent)
 	refresh_remote_caps()
@@ -163,7 +173,8 @@ func refresh_remote_caps() -> void:
 func _process(_delta: float) -> void:
 	if state == State.RINGING:
 		var limit := voice_system.config.ring_timeout if voice_system and voice_system.config else 25.0
-		if (Time.get_ticks_msec() - _ring_started) / 1000.0 > limit:
+		if (_opening_call and GameState.current_world != GameState.WORLD_ROOM) \
+				or (Time.get_ticks_msec() - _ring_started) / 1000.0 > limit:
 			_ring.stop()
 			_reset()
 			missed.emit()
@@ -179,9 +190,10 @@ func answer() -> void:
 	_ring.stop()
 	if _caps_pending:
 		state = State.CONNECTING
-		while _caps_pending:
+		while _caps_pending and state == State.CONNECTING:
 			await get_tree().process_frame
-		state = State.RINGING
+		if state != State.CONNECTING:
+			return
 	if real_phone_ready():
 		state = State.CONSENT
 		_consent_started = Time.get_ticks_msec()
@@ -195,7 +207,33 @@ func answer() -> void:
 		answered.emit()
 		return
 	answered.emit()
-	_answer_in_game()
+	_answer_here()
+
+
+func _answer_opening_call() -> void:
+	state = State.WAITING_FOR_PLAYER
+	call_id = "opening-%s-%d" % [MemoryStore.playthrough_id, Time.get_ticks_msec()]
+	_set_player_free(false)
+	var persona: VoicePersona = voice_system.personas.get(agent)
+	if ui:
+		ui.show_opening_call(OPENING_QUESTION)
+	input_source.start()
+	if voice_system.config.enabled and not voice_system.muted.has(agent):
+		_opening_voice.stream = VoiceSynth.generate(OPENING_QUESTION, persona.synth if persona else {})
+		_opening_voice.play()
+	call_started.emit("in-game")
+
+
+func _finish_opening_call(text: String = "") -> void:
+	var ref := call_id
+	input_source.stop()
+	_opening_voice.stop()
+	if ui:
+		ui.hide_all()
+	_reset()
+	_set_player_free(true)
+	call_ended.emit(text)
+	_deliver(text, ref, false, true)
 
 
 ## The in-game call (Milestone 3A; also what "Answer here instead" does).
@@ -233,11 +271,16 @@ func ignore() -> void:
 
 
 func hang_up() -> void:
+	if state == State.WAITING_FOR_PLAYER and _opening_call:
+		_finish_opening_call()
+		return
 	match state:
 		State.IDLE, State.RINGING:
 			return
 		State.CONSENT:
 			decline_real_call()
+		State.REVIEW:
+			_finish_transcript_review("")
 		State.REMOTE:
 			if remote.is_active():
 				if ui:
@@ -271,7 +314,14 @@ func answer_here() -> void:
 	_pending_request = {}
 	if ui:
 		ui.hide_all()
-	_answer_in_game()
+	_answer_here()
+
+
+func _answer_here() -> void:
+	if _opening_call:
+		_answer_opening_call()
+	else:
+		_answer_in_game()
 
 
 func _on_consent_number(number: String) -> void:
@@ -356,15 +406,12 @@ func _on_remote_finished(st: String, detail: String, transcript: String, result_
 	if state != State.REMOTE:
 		return
 	if st == "completed" and transcript.strip_edges() != "":
+		state = State.REVIEW
+		_review_result_id = result_id
 		if ui:
-			ui.set_status("The caller hung up.")
-		await get_tree().create_timer(0.8, true).timeout
-		_close_remote(false)
-		var ref := "%s/%s" % [remote.phone_call_id, result_id]
-		var ok := _deliver(transcript, ref, true)
-		remote.ack(result_id) # tell the director it has been taken, whatever the outcome
-		if not ok:
-			_set_player_free(true)
+			ui.show_transcript_review(transcript)
+		else:
+			_finish_transcript_review(transcript)
 		return
 	call_ended.emit("")
 	if st == "canceled":
@@ -375,6 +422,25 @@ func _on_remote_finished(st: String, detail: String, transcript: String, result_
 		why += " (%s)" % detail.left(100)
 	if ui:
 		ui.show_remote_failed(why + "\nYou can take the call here instead.")
+
+
+func _confirm_transcript(text: String) -> void:
+	if not text.strip_edges().is_empty():
+		_finish_transcript_review(text)
+
+
+func _finish_transcript_review(text: String) -> void:
+	if state != State.REVIEW:
+		return
+	var opening := _opening_call
+	var result_id := _review_result_id
+	var ref := "%s/%s" % [remote.phone_call_id, result_id]
+	_close_remote(opening or text.is_empty())
+	if text.is_empty():
+		call_ended.emit("")
+	elif not _deliver(text, ref, true, opening) and not opening:
+		_set_player_free(true)
+	remote.ack(result_id)
 
 
 func _close_remote(free_player: bool = true) -> void:
@@ -425,6 +491,12 @@ func _on_caller_line_done() -> void:
 func _on_player_text(text: String) -> void:
 	if state != State.WAITING_FOR_PLAYER:
 		return
+	if _opening_call:
+		var description := text.strip_edges()
+		if description != "":
+			transcript_received.emit(description, true)
+			_finish_opening_call(description)
+		return
 	input_source.stop()
 	transcript_parts.append(text)
 	transcript_received.emit(text, true)
@@ -467,7 +539,7 @@ func _finish(deliver: bool) -> void:
 ## The one way a description becomes a memory. `ref` identifies the call; a ref
 ## that has been delivered before (this run, or a real-phone result already
 ## consumed in an earlier run) is ignored. Returns true if it was handed over.
-func _deliver(transcript: String, ref: String, from_real_phone: bool) -> bool:
+func _deliver(transcript: String, ref: String, from_real_phone: bool, opening: bool = false) -> bool:
 	var text := transcript.strip_edges()
 	if text == "":
 		return false
@@ -494,8 +566,9 @@ func _deliver(transcript: String, ref: String, from_real_phone: bool) -> bool:
 	voice_system.remember_answer(text)
 	delivered.emit(text, ref)
 	if handoff:
-		handoff.submit(text, {"ref": ref, "description_record": record_id, "medium": medium})
-	_blackout(from_real_phone)
+		handoff.submit(text, {"ref": ref, "description_record": record_id, "medium": medium, "opening": opening})
+	if not opening:
+		_blackout(from_real_phone)
 	return true
 
 
@@ -532,7 +605,11 @@ func dial_from_room() -> bool:
 		return true
 	if state != State.IDLE or voice_system == null or GameState.is_ending():
 		return false
-	if ring():
+	var opening := not GameState.lucid_imagine_mode and handoff != null \
+		and handoff.memory_system != null and not handoff.memory_system.has_formed_memory
+	if opening and (GameState.phase == GameState.Phase.AWAKENING or (player != null and not player.movement_enabled)):
+		return false
+	if ring(&"", opening):
 		answer()
 		return true
 	return false
@@ -541,6 +618,8 @@ func dial_from_room() -> bool:
 func _reset() -> void:
 	state = State.IDLE
 	call_id = ""
+	_opening_call = false
+	_review_result_id = ""
 	if ui and ui.mode == PhoneCallUI.Mode.RINGING:
 		ui.hide_all()
 
@@ -565,6 +644,7 @@ func _set_player_free(free: bool) -> void:
 
 
 func _on_memory_result(ok: bool, info: Dictionary) -> void:
+	var opening := bool(info.get("opening", false))
 	if ok:
 		var chime := AudioStreamPlayer.new()
 		chime.stream = ProcAudio.get_stream(&"tick")
@@ -574,8 +654,12 @@ func _on_memory_result(ok: bool, info: Dictionary) -> void:
 		add_child(chime)
 		chime.play()
 		var title := str(info.get("title", "")).strip_edges()
-		if title != "":
+		if opening:
+			GameState.narrate("The paint is still wet.", 3.0)
+		elif title != "":
 			GameState.narrate("Somewhere in the bedroom, wet paint settles into \"%s\"." % title, 4.5)
 		else:
 			GameState.narrate("Somewhere in the bedroom, paint is still wet.", 4.0)
+	elif opening and not GameState.is_ending():
+		GameState.narrate("The line went quiet. Try the handset again.", 4.0)
 	memory_result.emit(ok, info)

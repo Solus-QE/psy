@@ -240,6 +240,9 @@ class SimCallTest(unittest.TestCase):
         items = phone_items(d)
         self.assertTrue(any(i.get("line") for i in items), "caller lines are on the stream")
         self.assertTrue(any(i.get("player_text") for i in items), "the player's words are on the stream")
+        lines = {item["line"]["stage"]: item["line"]["text"] for item in items if item.get("line")}
+        self.assertLessEqual(len(lines["opening"].split()), 20)
+        self.assertIn("painting in the bedroom", lines["closing"])
         # Answers go onto AgentRelay as they arrive; the call end is announced too.
         deadline = time.monotonic() + 3
         kinds = []

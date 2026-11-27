@@ -21,8 +21,9 @@ signal consent_confirmed
 signal consent_back
 signal consent_declined
 signal answer_here
+signal transcript_confirmed(text: String)
 
-enum Mode { HIDDEN, RINGING, CONNECTED, CONSENT, REMOTE }
+enum Mode { HIDDEN, RINGING, CONNECTED, CONSENT, REMOTE, REVIEW }
 
 var mode: Mode = Mode.HIDDEN
 var input: LineEdit
@@ -37,6 +38,9 @@ var _hang: Button
 var _status: Label
 var _input_row: HBoxContainer
 var _alt: Button
+var _review: PanelContainer
+var transcript_edit: TextEdit
+var _use_transcript: Button
 # Consent
 var _consent: PanelContainer
 var _consent_title: Label
@@ -54,6 +58,7 @@ var _confirm_label: Label
 var confirm_button: Button
 var _back: Button
 var remote_simulated: bool = false
+var _opening_call: bool = false
 
 
 func _ready() -> void:
@@ -63,12 +68,14 @@ func _ready() -> void:
 	_set_mode(Mode.HIDDEN)
 
 
-func show_ringing(caller: String) -> void:
-	_ring_label.text = "The telephone is ringing.\n%s\n[E] Answer    [X] Let it ring" % caller
+func show_ringing(caller: String, opening: bool = false) -> void:
+	_ring_label.text = "Telephone ringing\n[E] Answer    [X] Let it ring" if opening else \
+		"The telephone is ringing.\n%s\n[E] Answer    [X] Let it ring" % caller
 	_set_mode(Mode.RINGING)
 
 
 func show_connected(caller: String) -> void:
+	_layout_call(false)
 	_caller_label.text = "On the line: %s" % caller
 	_log.text = ""
 	input.text = ""
@@ -76,19 +83,32 @@ func show_connected(caller: String) -> void:
 	_set_mode(Mode.CONNECTED)
 
 
+func show_opening_call(question: String) -> void:
+	show_connected("")
+	_layout_call(true)
+	_caller_label.text = question
+	input.placeholder_text = "A place, with one detail that matters"
+	_status.text = ""
+
+
 func hide_all() -> void:
 	_set_mode(Mode.HIDDEN)
+
+
+func show_transcript_review(transcript: String) -> void:
+	_set_mode(Mode.REVIEW)
+	transcript_edit.text = transcript
+	_update_transcript_action()
+	_use_transcript.grab_focus()
 
 
 ## Real-telephone opt-in. `info`: {"max_call_seconds", "simulated"}.
 func show_consent(caller: String, info: Dictionary) -> void:
 	var minutes := maxi(1, int(ceil(float(info.get("max_call_seconds", 180)) / 60.0)))
-	_consent_title.text = "%s would like to call your telephone." % caller
-	_consent_body.text = ("If you agree, the voice will place ONE real call to the number you enter, right now, "
-		+ "lasting at most %d minutes. Answer it and describe a place out loud.\n\n" % minutes
-		+ "The number is used for this call only. It is not saved and will not be called again "
-		+ "without asking you. Your phone plan's normal charges for incoming calls may apply. "
-		+ "You can cancel at any time.")
+	_consent_title.text = "%s can call your phone." % caller
+	_consent_body.text = ("Answer on your phone and describe a place out loud. Your words become a place you can visit.\n\n"
+		+ "One call, up to %d minutes. You can hang up anytime. " % minutes
+		+ "The number is used for this call only and is never saved. Standard incoming-call charges may apply.")
 	if bool(info.get("simulated", false)):
 		_consent_body.text += "\n\n(Simulated telephone: no real call is placed. Any valid number works.)"
 	number_input.text = ""
@@ -148,6 +168,7 @@ func _update_consent(_v: Variant = null) -> void:
 
 ## The call is on the player's real phone.
 func show_remote(caller: String, simulated: bool) -> void:
+	_layout_call(false)
 	remote_simulated = simulated
 	_caller_label.text = "On your telephone: %s" % caller
 	_log.text = ""
@@ -191,12 +212,22 @@ func set_input_enabled(on: bool) -> void:
 		input.grab_focus()
 
 
+func _layout_call(opening: bool) -> void:
+	_opening_call = opening
+	_log.visible = not opening
+	_call_panel.offset_top = -72 if opening else -210
+	_call_panel.offset_bottom = 72 if opening else 210
+
+
 func _set_mode(m: Mode) -> void:
 	mode = m
 	_ring_card.visible = m == Mode.RINGING
 	_call_panel.visible = m == Mode.CONNECTED or m == Mode.REMOTE
 	_consent.visible = m == Mode.CONSENT
-	_dim.visible = m == Mode.CONNECTED or m == Mode.CONSENT or m == Mode.REMOTE
+	_review.visible = m == Mode.REVIEW
+	_dim.visible = m in [Mode.CONNECTED, Mode.CONSENT, Mode.REMOTE, Mode.REVIEW]
+	if m != Mode.REVIEW:
+		transcript_edit.clear()
 	if m != Mode.REMOTE:
 		_input_row.visible = true
 		input.placeholder_text = "Describe it..."
@@ -211,7 +242,8 @@ func _input(event: InputEvent) -> void:
 	if not (event is InputEventKey) or not event.pressed or event.echo:
 		return
 	var key := (event as InputEventKey).physical_keycode
-	if key == KEY_ESCAPE and (mode == Mode.CONSENT or mode == Mode.REMOTE):
+	if key == KEY_ESCAPE and (mode == Mode.CONSENT or mode == Mode.REMOTE or mode == Mode.REVIEW \
+			or (mode == Mode.CONNECTED and _opening_call)):
 		if mode == Mode.CONSENT:
 			consent_declined.emit()
 		else:
@@ -292,11 +324,6 @@ func _build() -> void:
 	_send.text = "Say it"
 	_send.pressed.connect(_submit)
 	row.add_child(_send)
-	var mic := Button.new()
-	mic.text = "Mic"
-	mic.disabled = true
-	mic.tooltip_text = "Microphone input is not available yet (PhoneInputSource extension point)."
-	row.add_child(mic)
 	var bottom := HBoxContainer.new()
 	box.add_child(bottom)
 	_status = Label.new()
@@ -314,6 +341,43 @@ func _build() -> void:
 	_hang.pressed.connect(func() -> void: hung_up.emit())
 	bottom.add_child(_hang)
 	_build_consent(root)
+	_build_transcript_review(root)
+
+
+func _build_transcript_review(root: Control) -> void:
+	_review = _panel(Color(0.05, 0.05, 0.06, 0.96))
+	_review.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_review.offset_left = -310
+	_review.offset_right = 310
+	_review.offset_top = -130
+	_review.offset_bottom = 130
+	root.add_child(_review)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override(&"separation", 12)
+	_review.add_child(box)
+	box.add_child(UiStyle.label("Is this the place you described?", 22))
+	transcript_edit = TextEdit.new()
+	transcript_edit.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	transcript_edit.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	transcript_edit.text_changed.connect(_update_transcript_action)
+	box.add_child(transcript_edit)
+	var actions := HBoxContainer.new()
+	actions.alignment = BoxContainer.ALIGNMENT_END
+	actions.add_theme_constant_override(&"separation", 8)
+	box.add_child(actions)
+	var discard := Button.new()
+	discard.text = "Discard"
+	discard.pressed.connect(func() -> void: hung_up.emit())
+	actions.add_child(discard)
+	_use_transcript = Button.new()
+	_use_transcript.text = "Make memory"
+	_use_transcript.pressed.connect(func() -> void:
+		transcript_confirmed.emit(transcript_edit.text.strip_edges().left(3000)))
+	actions.add_child(_use_transcript)
+
+
+func _update_transcript_action() -> void:
+	_use_transcript.disabled = transcript_edit.text.strip_edges().is_empty()
 
 
 func _build_consent(root: Control) -> void:

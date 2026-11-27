@@ -43,4 +43,4 @@ extends Resource
 
 @export_group("Debug")
 ## Initial visibility of the F3 debug overlay (debug builds only).
-@export var debug_overlay_visible: bool = true
+@export var debug_overlay_visible: bool = false

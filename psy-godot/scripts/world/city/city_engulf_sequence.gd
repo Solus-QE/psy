@@ -76,7 +76,9 @@ func memory_count() -> int:
 func can_engulf() -> bool:
 	return not busy and GameState.watch_active and not GameState.is_ending() \
 		and GameState.phase != GameState.Phase.AWAKENING and GameState.current_world == GameState.WORLD_ROOM \
-		and not (memory_system and memory_system.is_inside()) and memory_count() >= 1
+			and not (memory_system and memory_system.is_inside()) \
+			and not (memory_system and memory_system.current and memory_system.current.opening_memory) \
+			and memory_count() >= 1
 
 
 func is_in_city() -> bool:

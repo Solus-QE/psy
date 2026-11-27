@@ -50,7 +50,7 @@ static func style_material(ctx: MemoryBuildContext, slot: int) -> String:
 
 static func _build_interior(ctx: MemoryBuildContext, r: Node3D) -> void:
 	var arch: Dictionary = ctx.d.architecture
-	var wall_mat := MemoryMaterials.get_mat(arch.wall_material, style_material(ctx, 0))
+	var wall_mat := MemoryMaterials.get_mat(arch.wall_material, style_material(ctx, 0), arch.wall_color)
 	var floor_mat := MemoryMaterials.get_mat(arch.floor_material, style_material(ctx, 1))
 	var hx := ctx.half.x
 	var hz := ctx.half.y
@@ -518,8 +518,11 @@ static func _build_zones(ctx: MemoryBuildContext, r: Node3D) -> void:
 		var h := zs.y
 		var floor_mat := MemoryMaterials.get_mat(str(z.get("floor_material", "default")),
 				ctx.d.architecture.floor_material if ctx.d.architecture.floor_material != "default" else style_material(ctx, 1))
+		var wall_color := str(z.get("wall_color", ""))
+		if wall_color == "":
+			wall_color = ctx.d.architecture.wall_color
 		var wall_mat := MemoryMaterials.get_mat(str(z.get("wall_material", "default")),
-				ctx.d.architecture.wall_material if ctx.d.architecture.wall_material != "default" else style_material(ctx, 0))
+				ctx.d.architecture.wall_material if ctx.d.architecture.wall_material != "default" else style_material(ctx, 0), wall_color)
 		var ceil_mat := MemoryMaterials.get_mat(str(z.get("ceiling_material", "default")), style_material(ctx, 2))
 		var zr := ProcGeo.node(r, "Zone_%s" % zid)
 

@@ -14,11 +14,15 @@ var perception_studio: PerceptionStudio
 var perception_legend: PerceptionLegend
 var city_engulf: CityEngulfSequence
 var _automated_test: bool = false
+var _imagine_earned: bool = false
+var _opening_memory: StringName
 
 
 func _ready() -> void:
 	world_manager.setup(player)
 	player.prompt_changed.connect(hud.set_prompt)
+	memory_system.memory_loaded.connect(_on_memory_loaded)
+	memory_system.memory_collapsed.connect(_on_memory_collapsed)
 	capture_mouse()
 	perception_studio = PerceptionStudio.new()
 	perception_studio.name = "PerceptionStudio"
@@ -113,6 +117,30 @@ func _wake_up() -> void:
 		lucid_overlay.open()
 
 
+## Studio mode starts with access to the overlay. In the story it unlocks
+## when the first memory forms, usually after the phone call.
+func imagine_unlocked() -> bool:
+	return GameState.lucid_imagine_mode or _imagine_earned
+
+
+func _on_memory_loaded(world: MemoryWorld) -> void:
+	if _imagine_earned:
+		return
+	_imagine_earned = true
+	if not GameState.lucid_imagine_mode and not _automated_test:
+		if world.opening_memory:
+			_opening_memory = world.world_id
+		else:
+			hud.show_hint("G  imagine a place of your own", 9.0, 6.0)
+
+
+func _on_memory_collapsed(world_id: StringName, _reason: String) -> void:
+	if world_id == _opening_memory and GameState.current_world == GameState.WORLD_ROOM:
+		_opening_memory = &""
+		var hint := "G  imagine a place of your own" if GameState.watch_active else "Q  check your watch"
+		hud.show_hint(hint, 9.0, 2.0)
+
+
 func capture_mouse() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
@@ -124,12 +152,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_G \
-			and not get_tree().paused and not GameState.is_ending() and lucid_overlay:
+			and not get_tree().paused and not GameState.is_ending() and lucid_overlay and imagine_unlocked():
 		var phone_ui := get_node_or_null("PhoneCallUI") as PhoneCallUI
 		if phone_ui == null or phone_ui.mode == PhoneCallUI.Mode.HIDDEN:
 			if lucid_overlay.is_open():
 				lucid_overlay.close()
-			else:
+			elif GameState.phase != GameState.Phase.AWAKENING and not blink_controller.busy \
+					and player.movement_enabled:
 				lucid_overlay.open()
 			get_viewport().set_input_as_handled()
 			return

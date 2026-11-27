@@ -36,6 +36,13 @@ func _wait(seconds: float) -> void:
 	await get_tree().create_timer(seconds).timeout
 
 
+func _press_key(keycode: Key) -> void:
+	var event := InputEventKey.new()
+	event.keycode = keycode
+	event.pressed = true
+	get_viewport().push_input(event)
+
+
 func _shot(label: String) -> void:
 	if _shots_dir == "":
 		return
@@ -88,14 +95,14 @@ func _test_main_menu(player: Player) -> void:
 	add_child(menu)
 	await get_tree().process_frame
 	_check(menu.state == MainMenu.State.INTRO, "title menu starts in the intro sequence")
-	_check(menu._pre_layer != null and menu._pre_layer.visible, "pre-title sequence layer (headphones / ce|sure / overture) is active")
-	_check(menu._cesure_mat != null and menu._cesure_mat.get_shader_parameter(&"logo_tex") != null, "ce|sure studio ident shader loaded with logo texture")
+	_check(menu._pre_layer != null and menu._pre_layer.visible, "pre-title sequence layer (headphones / studio ident / overture) is active")
+	_check(menu._cesure_mat != null and menu._cesure_mat.get_shader_parameter(&"logo_tex") != null, "studio ident shader loaded with logo texture")
 	_check(menu._overture_mat != null, "game overture shader (watch & prairie figure) initialized")
 	menu._skip_intro()
 	await get_tree().process_frame
 	_check(menu.state == MainMenu.State.MENU, "skipping intro enters interactive title menu")
-	_check(menu._items.size() == 4 and menu._items[0].button.text == "Wake" and menu._items[1].button.text == "Imagine",
-			"title menu has Wake / Imagine / Settings / Quit items")
+	_check(menu._items.size() == 4 and menu._items[0].button.text == "Wake" and menu._items[1].button.text == "Studio",
+			"title menu has Wake / Studio / Settings / Quit items")
 	menu._open_settings()
 	await _wait(0.6)
 	_check(menu.state == MainMenu.State.SETTINGS and menu._settings_view.visible, "title menu opens Settings panel")
@@ -120,27 +127,42 @@ func _test_lucid_and_telephone(player: Player) -> void:
 	var active_world: Node = _main.world_manager.active
 	var phone_prop: Node = active_world.find_child("DeskTelephone", true, false) if active_world else null
 	_check(phone_prop != null, "rotary DeskTelephone prop is mounted in the Victorian room")
-	var lucid := _main.get_node_or_null("LucidImagineOverlay") as LucidImagineOverlay
-	_check(lucid != null, "LucidImagineOverlay is mounted on Main")
-	if lucid:
-		lucid.open("A late-night neon diner on the highway with espresso bar and booths")
-		_check(lucid.is_open() and not player.movement_enabled, "LucidImagineOverlay opens and holds player")
-		lucid._auto_enter.button_pressed = false
-		var done_flag := {"ok": false}
-		lucid.manifested.connect(func(ok: bool, _info: Dictionary) -> void: done_flag.ok = ok, CONNECT_ONE_SHOT)
-		lucid._on_visualize_pressed()
-		var t := 0.0
-		while lucid.is_open() and t < 8.0:
-			await get_tree().process_frame
-			t += get_process_delta_time()
-		_check(done_flag.ok and _main.memory_system.is_portal_armed(), "LucidImagineOverlay manifests prompt into armed painting")
-		_check(_main.memory_system.enter(true), "entering lucid-imagined diner memory")
-		await _wait(0.3)
-		_check(_main.hud._memory_badge.visible and _main.hud._memory_badge.text.contains("Memory Core"),
-				"HUD displays memory title and Core objective inside memory")
-		_main.memory_system.leave()
-		await _wait(1.6)
-		_check(GameState.current_world == GameState.WORLD_ROOM, "returned cleanly from lucid memory before story test")
+	var lucid: LucidImagineOverlay = _main.lucid_overlay
+	_press_key(KEY_G)
+	_check(not lucid.is_open(), "G is locked before the first story memory")
+	GameState.lucid_imagine_mode = true
+	_press_key(KEY_G)
+	_check(lucid.is_open() and not player.movement_enabled, "G opens Studio and holds the player")
+	if not lucid.is_open():
+		GameState.lucid_imagine_mode = false
+		return
+
+	lucid._prompt_edit.text = "A late-night neon diner on the highway with espresso bar and booths"
+	lucid._auto_enter.button_pressed = true
+	var done_flag := {"ok": false}
+	lucid.manifested.connect(func(ok: bool, _info: Dictionary) -> void: done_flag.ok = ok, CONNECT_ONE_SHOT)
+	lucid._generate_btn.pressed.emit()
+	_press_key(KEY_ESCAPE)
+	_check(not lucid.is_open() and player.movement_enabled, "Esc closes Studio and restores movement while generating")
+	_press_key(KEY_G)
+	GameState.lucid_imagine_mode = false
+
+	var t := 0.0
+	while lucid._busy and t < 8.0:
+		await get_tree().process_frame
+		t += get_process_delta_time()
+	_check(done_flag.ok and _main.memory_system.is_portal_armed(), "the diner forms behind the painting")
+	_check(lucid.is_open() and GameState.current_world == GameState.WORLD_ROOM,
+			"completion leaves a reopened Studio open without entering the memory")
+	if lucid.is_open():
+		_press_key(KEY_ESCAPE)
+	_check(_main.memory_system.enter(true), "entering lucid-imagined diner memory")
+	await _wait(0.3)
+	_check(_main.hud._memory_badge.visible and _main.hud._memory_badge.text.contains("Memory Core"),
+			"HUD displays memory title and Core objective inside memory")
+	_main.memory_system.leave()
+	await _wait(1.6)
+	_check(GameState.current_world == GameState.WORLD_ROOM, "returned cleanly from lucid memory before story test")
 
 
 func _run() -> void:
@@ -149,6 +171,13 @@ func _run() -> void:
 	var player: Player = _main.player
 	# Ignore the real mouse so the scripted camera angles stay put.
 	player.look_enabled = false
+
+	var studio_mode := GameState.lucid_imagine_mode
+	GameState.lucid_imagine_mode = true
+	_press_key(KEY_G)
+	_check(not _main.lucid_overlay.is_open(), "G cannot open Studio during wake-up")
+	_main.lucid_overlay.close()
+	GameState.lucid_imagine_mode = studio_mode
 
 	while GameState.phase == GameState.Phase.AWAKENING:
 		await get_tree().process_frame
@@ -213,6 +242,8 @@ func _run() -> void:
 	var shifts := 0
 	var mid_shot_taken := false
 	while not GameState.is_ending() and shifts < expected_shifts + 3:
+		if shifts == expected_shifts - 1:
+			_main.hud.show_hint("G  imagine a place of your own", 9.0, 6.0)
 		var world_before := GameState.current_world
 		await _blink()
 		shifts += 1
@@ -253,6 +284,7 @@ func _run() -> void:
 	await _blink()
 	_check(GameState.current_world == GameState.WORLD_PLAINS, "blinking in the ending no longer escapes")
 	await _wait(4.5)
+	_check(is_zero_approx(_main.hud._hint.modulate.a), "a pending Studio hint stays hidden in the ending")
 	await _shot("ending_late")
 	_check(MemoryStore.events_of_kind("entity_arrived").size() > 0, "MemoryStore recorded the arrival")
 	_check(GameState.ending_outcome == &"caught", "late entity arrival resolves caught outcome (got %s)" % GameState.ending_outcome)

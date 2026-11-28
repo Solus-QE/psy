@@ -140,7 +140,10 @@ class DailyCapsTest(unittest.TestCase):
     def test_memory_proxy_daily_cap(self):
         cfg = mp.Config(mock=False, daily_memory_cap=1)
         orig = mp.generate_spec
-        mp.generate_spec = lambda c, desc: ({"schema_version": 1, "title": "t", "layout": {"kind": "room"}, "objects": []}, "fake")
+        mp.generate_spec = lambda c, desc, *, compact=False: (
+            {"schema_version": 1, "title": "t", "layout": {"kind": "room"}, "objects": []},
+            "fake",
+        )
         server = mp.make_server(cfg, "127.0.0.1", 0)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         url = f"http://127.0.0.1:{server.server_address[1]}/v1/memory"

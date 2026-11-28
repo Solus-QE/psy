@@ -55,6 +55,7 @@ var last_consent_error: String = ""
 var _ring: AudioStreamPlayer
 var _hiss: AudioStreamPlayer
 var _opening_voice: AudioStreamPlayer
+var _opening_streamer: VoiceAudioStreamer
 var _opening_call: bool = false
 var _ring_started: int = 0
 var _consent_started: int = 0
@@ -188,6 +189,7 @@ func answer() -> void:
 	if state != State.RINGING:
 		return
 	_ring.stop()
+	refresh_remote_caps()
 	if _caps_pending:
 		state = State.CONNECTING
 		while _caps_pending and state == State.CONNECTING:
@@ -214,20 +216,46 @@ func _answer_opening_call() -> void:
 	state = State.WAITING_FOR_PLAYER
 	call_id = "opening-%s-%d" % [MemoryStore.playthrough_id, Time.get_ticks_msec()]
 	_set_player_free(false)
-	var persona: VoicePersona = voice_system.personas.get(agent)
 	if ui:
 		ui.show_opening_call(OPENING_QUESTION)
 	input_source.start()
-	if voice_system.config.enabled and not voice_system.muted.has(agent):
-		_opening_voice.stream = VoiceSynth.generate(OPENING_QUESTION, persona.synth if persona else {})
-		_opening_voice.play()
+	_play_opening_voice(call_id, agent)
 	call_started.emit("in-game")
+
+
+func _play_opening_voice(ref: String, caller: StringName) -> void:
+	if not voice_system.config.enabled or voice_system.muted.has(caller):
+		return
+	var audio := {}
+	if voice_system.backend == voice_system.director:
+		audio = await voice_system.director.typed_phone_opening(caller)
+	var streamer := audio.get("streamer") as VoiceAudioStreamer
+	if call_id != ref or not voice_system.config.enabled or voice_system.muted.has(caller):
+		if is_instance_valid(streamer):
+			streamer.queue_free()
+		return
+	var persona: VoicePersona = voice_system.personas.get(caller)
+	_opening_voice.stream = audio.get("stream")
+	if _opening_voice.stream == null:
+		_opening_voice.stream = VoiceSynth.generate(OPENING_QUESTION, persona.synth if persona else {})
+	_opening_voice.play()
+	if is_instance_valid(streamer):
+		_opening_streamer = streamer
+		streamer.attach(_opening_voice)
+		streamer.finished.connect(_stop_opening_voice, CONNECT_ONE_SHOT)
+
+
+func _stop_opening_voice() -> void:
+	_opening_voice.stop()
+	if is_instance_valid(_opening_streamer):
+		_opening_streamer.queue_free()
+	_opening_streamer = null
 
 
 func _finish_opening_call(text: String = "") -> void:
 	var ref := call_id
 	input_source.stop()
-	_opening_voice.stop()
+	_stop_opening_voice()
 	if ui:
 		ui.hide_all()
 	_reset()

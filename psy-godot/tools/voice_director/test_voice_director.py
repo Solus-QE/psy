@@ -303,6 +303,12 @@ class DirectorTest(unittest.TestCase):
         d.poll_once()  # the relay copy must reuse the job, not synthesise twice
         self.assertEqual(d.tts.wait(c["line"]["id"], 5).status, "ready")
         self.assertEqual(len(d.tts.provider.calls), 1)
+
+        opening = d.typed_phone_opening()["line"]
+        self.assertEqual(opening["subtitle"], "What place can you picture?")
+        self.assertEqual(opening["agent"], "the_operator")
+        self.assertEqual(d.tts.wait(opening["id"], 5).status, "ready")
+        self.assertEqual(d.call.id, c["call_id"])
         d.tts.close()
 
     def test_bad_events(self):
@@ -748,6 +754,11 @@ class HttpApiTest(unittest.TestCase):
         self.assertTrue(r["done"])
         s, e = self.call("POST", "/v1/call/end", {"call_id": c["call_id"]})
         self.assertIn("orchard", e["transcript"])
+        self.assertTrue(h["typed_phone_opening"])
+        s, opening = self.call("POST", "/v1/call/start", {"opening_only": True})
+        self.assertEqual(s, 200)
+        self.assertEqual(opening["line"]["agent"], "the_operator")
+        self.assertIsNone(self.d.call)
         s, lg = self.call("GET", "/v1/log?n=50")
         self.assertTrue(any(rec["type"] == "call_end" for rec in lg["records"]))
 

@@ -29,13 +29,13 @@ static func form(host: Node, memory_system: MemorySystem, text: String, origin: 
 	if voice_system != null and bool(origin.get("council_enabled", true)):
 		council_id = voice_system.start_council(text)
 	var gens: Array[MemoryGenerator] = []
-	if prefer_llm and llm_timeout > 0.0:
-		# Try the generation endpoint directly so the first memory has one HTTP deadline.
+	if prefer_llm and (llm_timeout > 0.0 or await proxy_alive(host)):
+		# A first memory has one HTTP deadline; telephone memories use a smaller scene request.
 		var llm := LlmMemoryGenerator.new()
-		llm.timeout_seconds = llm_timeout
+		if llm_timeout > 0.0:
+			llm.timeout_seconds = llm_timeout
+		llm.compact = bool(origin.get("opening", false)) or origin.get("medium") == "telephone"
 		gens.append(llm)
-	elif prefer_llm and await proxy_alive(host):
-		gens.append(LlmMemoryGenerator.new())
 	gens.append(HeuristicMemoryGenerator.new())
 	var errors := PackedStringArray()
 	var council := {"done": true, "contributions": [], "struck": []}
@@ -48,6 +48,9 @@ static func form(host: Node, memory_system: MemorySystem, text: String, origin: 
 			errors.append("%s: %s" % [gen.name(), r.error])
 			continue
 		if gen is LlmMemoryGenerator and r.raw is Dictionary:
+			if HeuristicMemoryGenerator.missing_place(r.raw, text):
+				errors.append("LLM proxy: scene omitted the requested interior.")
+				continue
 			HeuristicMemoryGenerator.preserve_prompt_details(r.raw, text)
 		if council_id != "" and not asked_council:
 			asked_council = true

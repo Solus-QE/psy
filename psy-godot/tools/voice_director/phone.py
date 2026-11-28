@@ -427,11 +427,11 @@ class PhoneService:
             raise PhoneError("confirmation failed", 400, "bad_token")
         if pr.session_id != session_id:
             raise PhoneError("the request belongs to another game session", 409, "stale_session")
-        self._check_limits()
         call = PhoneCall(f"pc-{uuid.uuid4().hex[:10]}", session_id, self.director._caller(""), pr.number, pr.masked,
                          secrets.token_urlsafe(24),
                          scenario=pr.sim_scenario or (self.settings.sim_scenario if self.settings.provider == "sim" else "ok"))
         with self.lock:
+            self._check_limits()
             self.active = call
             self.calls[call.id] = call
             self.by_token[call.token] = call

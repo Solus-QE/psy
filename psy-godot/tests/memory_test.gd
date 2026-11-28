@@ -382,6 +382,49 @@ func _test_prompt_fidelity() -> void:
 	_check(world.objects_of_kind("candle").size() == 1 and revised.spec.architecture.wall_color == "#2b5e9e",
 			"an omitted candle and wall color are recovered in the model draft")
 	world.free()
+
+	var school_prompt := "A school both during the daytime and at night, with a really big clock on the wall."
+	var field_draft := {"schema_version": 2, "layout": {"kind": "field"}, "objects": [{"kind": "grandfather_clock"}]}
+	_check(HeuristicMemoryGenerator.missing_place(field_draft, school_prompt),
+			"an outdoor model draft cannot replace the requested school")
+	_check(not HeuristicMemoryGenerator.missing_place(field_draft, "A field with a cabin in the distance"),
+			"a distant building does not turn an outdoor setting into an interior")
+	var room_draft := field_draft.duplicate(true)
+	room_draft.layout.kind = "room"
+	HeuristicMemoryGenerator.preserve_prompt_details(room_draft, school_prompt)
+	_check(room_draft.objects.size() == 1 and room_draft.objects[0].get("asset") == "wall_clock"
+			and room_draft.objects[0].get("anchor") == "wall", "a wrong model clock is replaced with a mounted clock")
+
+	var school := HeuristicMemoryGenerator.build_spec(school_prompt)
+	# A live model returned a corridor half a metre inside the classroom wall.
+	school.layout.zones[1].center[0] -= 0.5
+	var loaded := _ms.load_spec(school, {"check_room_routes": true})
+	if not _check(loaded.ok, "the offline school builds and its classroom and corridor are connected"):
+		return
+	world = _ms.current
+	_check(is_equal_approx(float(loaded.spec.layout.zones[1].center[0]), 7.1),
+			"a small overlap at the shared wall is corrected before building")
+	var clocks := world.objects.filter(func(o: MemoryObject) -> bool: return o.display_name == "Wall clock")
+	var desks := world.objects.filter(func(o: MemoryObject) -> bool: return o.display_name == "Student desk")
+	_check(desks.size() >= 8 and int(world.manifest.object_counts.get("chalkboard", 0)) == 1,
+			"the classroom contains a chalkboard and rows of desks")
+	_check(clocks.size() == 1 and clocks[0].anchored and clocks[0].position.y > 2.4
+			and absf(clocks[0].position.z + 6.0) < 0.2 and world.objects_of_kind("grandfather_clock").is_empty(),
+			"the clock is above eye level on the classroom wall")
+	var day_sky := (world.env.sky.sky_material as ProceduralSkyMaterial).sky_top_color
+	var daylight := world.sun.light_energy
+	var phase := MemoryWorld.LIGHT_PHASE_SECONDS + MemoryWorld.LIGHT_TRANSITION_SECONDS
+	world._advance_day_night(phase)
+	world.instability.advance(0.0)
+	_check(world.night_amount == 1.0 and world.sun.light_energy < daylight * 0.5
+			and (world.env.sky.sky_material as ProceduralSkyMaterial).sky_top_color.get_luminance() < day_sky.get_luminance() * 0.25,
+			"the same school switches to a dark sky and dimmer moonlight")
+	world._advance_day_night(phase)
+	world.instability.advance(0.0)
+	_check(world.night_amount == 0.0 and is_equal_approx(world.sun.light_energy, daylight),
+			"the cycle returns to daylight")
+	_check(not HeuristicMemoryGenerator.build_spec("A school at daytime with a wall clock").lighting.get("day_night_cycle", false),
+			"a daytime-only school stays in daylight")
 	_completed["prompt_fidelity"] = true
 
 

@@ -39,6 +39,45 @@ static func _part(shape: String, pos: Array, size: Array, mat: String, col: Stri
 	return p
 
 
+static func school(tod: String, weather: String, mood: String) -> Dictionary:
+	var objects: Array = [
+		{"kind": "custom", "prefab": "chalkboard", "name": "Chalkboard", "zone": "classroom",
+			"anchor": "wall", "wall": "north", "y_offset": 1.65},
+		{"kind": "asset", "asset": "fluorescent_lamp", "zone": "classroom", "anchor": "ceiling", "count": 3},
+		{"kind": "asset", "asset": "fluorescent_lamp", "zone": "school_hall", "anchor": "ceiling", "count": 2},
+		{"kind": "asset", "asset": "study_desk", "name": "Teacher's desk", "zone": "classroom",
+			"placement": "explicit", "position": [-3.1, 0, -3.9]},
+	]
+	# Keep a central aisle from the painting to the front of the class.
+	for z: float in [-1.7, 0.7, 3.1]:
+		for x: float in [-3.3, -1.5, 1.5, 3.3]:
+			objects.append({"kind": "asset", "asset": "study_desk", "name": "Student desk", "zone": "classroom",
+				"placement": "explicit", "position": [x, 0, z], "scale": 0.82})
+			objects.append({"kind": "asset", "asset": "chair_simple", "zone": "classroom",
+				"placement": "explicit", "position": [x, 0, z + 0.9]})
+	return {
+		"layout": {"kind": "room", "zones": [
+			{"id": "classroom", "name": "Classroom", "center": [0, 0, 0], "size": [11, 3.8, 12],
+				"floor_material": "tile", "wall_material": "plaster", "wall_color": "#c7cbb4",
+				"windows_per_wall": 2, "portals": [
+					{"to_zone": "school_hall", "wall": "east", "offset": -4.1, "width": 1.7, "height": 2.5}]},
+			{"id": "school_hall", "name": "School corridor", "center": [7.1, 0, 0], "size": [3.2, 3.8, 12],
+				"floor_material": "tile", "wall_material": "plaster", "windows_per_wall": 0},
+		]},
+		"architecture": {"style": "modern"},
+		"lighting": {"time_of_day": tod if tod != "" else "day", "ambient_energy": 0.7},
+		"weather": {"kind": weather if weather != "" else "none"},
+		"mood": mood if mood != "" else "nostalgic",
+		"prefabs": [{"id": "chalkboard", "footprint": 2.1, "height": 1.4, "parts": [
+			_part("box", [0, 0, 0.03], [4.2, 1.4, 0.08], "dark_wood"),
+			_part("box", [0, 0, 0.08], [4.05, 1.25, 0.04], "plaster", "#203e32"),
+			_part("box", [0, -0.68, 0.13], [4.2, 0.06, 0.15], "oak"),
+			_part("sign_text", [-0.65, 0.21, 0.12], [2.2, 0.2, 0.03], "plaster", "#c4ccba", {"text": "Date:"}),
+		]}],
+		"objects": objects,
+	}
+
+
 static func _diner(tod: String, weather: String, mood: String) -> Dictionary:
 	return {
 		"layout": {

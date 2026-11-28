@@ -15,6 +15,7 @@ const MAX_RESPONSE_BYTES := 262144
 
 var url: String = ""
 var timeout_seconds: float = 150.0
+var compact: bool = false
 
 
 func _init(p_url: String = "") -> void:
@@ -44,7 +45,8 @@ func generate(description: String, host: Node) -> Dictionary:
 	http.body_size_limit = MAX_RESPONSE_BYTES
 	http.process_mode = Node.PROCESS_MODE_ALWAYS
 	host.add_child(http)
-	var body := JSON.stringify({"description": description.left(MAX_DESCRIPTION), "schema_version": MemorySchema.VERSION})
+	var body := JSON.stringify({"description": description.left(MAX_DESCRIPTION), "schema_version": MemorySchema.VERSION,
+		"compact": compact})
 	var headers := PackedStringArray(["Content-Type: application/json"])
 	headers.append_array(ServiceEndpoints.auth_headers())
 	var err := http.request(url, headers, HTTPClient.METHOD_POST, body)

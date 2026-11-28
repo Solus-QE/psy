@@ -7,6 +7,7 @@ const MAX_PORTALS := 4
 const WALL_MARGIN := 0.35
 # The zone floor slabs extend 0.28 m beyond each wall and overlap across this gap.
 const MAX_GAP := 0.5
+const MAX_WALL_OVERLAP := 0.6
 const MIN_WIDTH := 1.15
 
 
@@ -19,6 +20,8 @@ static func prepare(spec: Dictionary) -> String:
 	for zone: Dictionary in zones:
 		by_id[zone.id] = zone
 		doors[zone.id] = []
+	if zones.size() == 2:
+		_snap_two_rooms(zones[0], zones[1])
 
 	for zone: Dictionary in zones:
 		for requested: Dictionary in zone.portals:
@@ -44,6 +47,36 @@ static func prepare(spec: Dictionary) -> String:
 		zone.portals = aligned
 	_keep_spawn_and_props_inside(spec, zones)
 	return ""
+
+
+## Models often offset a doorway by half a metre even when they declare a
+## shared wall. With only two rooms we can move the second without breaking a
+## connection to a third. Keep its dimensions and zone-local furnishings.
+static func _snap_two_rooms(entry: Dictionary, room: Dictionary) -> void:
+	var wall := ""
+	for portal: Dictionary in entry.portals:
+		if portal.to_zone == room.id and portal.style != "window":
+			wall = portal.wall
+			break
+	if wall == "":
+		for portal: Dictionary in room.portals:
+			if portal.to_zone == entry.id and portal.style != "window":
+				wall = OPPOSITE[portal.wall]
+				break
+	if wall == "":
+		return
+	var a := MemorySpec.vec3(entry.center)
+	var b := MemorySpec.vec3(room.center)
+	var ah := MemorySpec.vec3(entry.size) * 0.5
+	var bh := MemorySpec.vec3(room.size) * 0.5
+	var axis := 2 if wall in ["north", "south"] else 0
+	var span := 2 - axis
+	var direction := -1.0 if wall in ["north", "west"] else 1.0
+	var gap := direction * (b[axis] - a[axis]) - ah[axis] - bh[axis]
+	var shared := minf(a[span] + ah[span], b[span] + bh[span]) - maxf(a[span] - ah[span], b[span] - bh[span])
+	if absf(b.y - a.y) <= 0.01 and shared >= MIN_WIDTH + 2.0 * WALL_MARGIN \
+			and gap >= -MAX_WALL_OVERLAP and gap < -0.05:
+		room.center[axis] = b[axis] - direction * gap
 
 
 static func _keep_spawn_and_props_inside(spec: Dictionary, zones: Array) -> void:

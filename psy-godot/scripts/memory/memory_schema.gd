@@ -296,6 +296,7 @@ static func root() -> Dictionary:
 		}, "Built structure (interiors and courtyards)."),
 		"lighting": f_obj({
 			"time_of_day": f_enum(TIMES, "dusk", "Sun/sky preset. void is a black sky with no sun.", "time_of_day"),
+			"day_night_cycle": f_bool(false, "Alternate daylight and night in the same place."),
 			"ambient_color": f_color("", "Fill-light colour."),
 			"ambient_energy": f_float(0.0, 2.0, 0.4, "Fill-light strength."),
 			"sun_color": f_color("", "Override the sun/moon colour."),

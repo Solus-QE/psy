@@ -457,7 +457,9 @@ func _blend_light() -> void:
 	var amb_energy: float = lerpf(_from("ambient_energy", env.ambient_light_energy, _base.ambient_energy), ROOM_AMBIENT_ENERGY, m * 0.7)
 	env.ambient_light_energy = amb_energy
 	_written["ambient_energy"] = amb_energy
-	env.ambient_light_color = (_base.ambient as Color).lerp(ROOM_AMBIENT, m)
+	var ambient: Color = _base.ambient
+	ambient = ambient.lerp(MemoryLightingBuilder.TIMES.night[5], world.night_amount)
+	env.ambient_light_color = ambient.lerp(ROOM_AMBIENT, m)
 	env.tonemap_exposure = lerpf(_base.exposure, ROOM_EXPOSURE, m)
 	env.volumetric_fog_albedo = (_base.vol_albedo as Color).lerp(ROOM_FOG_ALBEDO, m)
 	# FogEffect writes these every frame first; blend from what it wrote. The
@@ -469,7 +471,8 @@ func _blend_light() -> void:
 	_room_light.light_energy = lerpf(0.0, 1.1, smoothstep(0.0, 0.6, m)) * (0.92 + 0.08 * sin(Time.get_ticks_msec() * 0.0013))
 	env.adjustment_saturation = lerpf(env.adjustment_saturation, ROOM_SATURATION, m)
 	if world.sun:
-		world.sun.light_energy = lerpf(_base.sun, _base.sun * 0.15, m)
+		var sun_energy: float = world.sun.light_energy if world.spec.data.lighting.day_night_cycle else _base.sun
+		world.sun.light_energy = lerpf(sun_energy, sun_energy * 0.15, m)
 
 
 func _blend_audio() -> void:

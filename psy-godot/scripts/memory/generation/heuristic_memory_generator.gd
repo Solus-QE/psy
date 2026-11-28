@@ -7,6 +7,7 @@ extends MemoryGenerator
 
 ## [keywords, layout, style, roof, terrain]
 const PLACES := [
+	[["school", "schoolhouse", "classroom", "lecture hall", "gymnasium", "office", "bookstore", "shop"], "room", "modern", "flat", "flat"],
 	[["cathedral", "church", "chapel", "abbey", "temple", "nave", "monastery"], "hall", "gothic", "vaulted", "flat"],
 	[["library", "ballroom", "museum", "theatre", "theater", "great hall", "manor", "parlor"], "hall", "victorian", "flat", "flat"],
 	[["cave", "cavern", "grotto", "mine"], "cave", "natural", "none", "flat"],
@@ -18,6 +19,9 @@ const PLACES := [
 	[["hill", "hills", "mountain", "valley", "orchard"], "field", "natural", "none", "hills"],
 	[["forest", "woods", "meadow", "field", "prairie", "plain", "plains", "farm", "park"], "field", "natural", "none", "flat"],
 ]
+const SCHOOL_WORDS := ["school", "schoolhouse", "classroom"]
+const DAY_WORDS := ["daytime", "daylight", "noon", "afternoon"]
+const NIGHT_WORDS := ["nighttime", "night", "midnight"]
 
 ## [keywords, kind, count, placement, behaviours, interaction type]
 const OBJECTS := [
@@ -110,7 +114,8 @@ static func build_spec(description: String) -> Dictionary:
 		title = "An empty memory"
 
 	# 1. Focused rich archetypes (diner, subway, greenhouse, kitchen, arcade, observatory), enriched with any extra prompt nouns.
-	var arch_spec := HeuristicMemoryArchetypes.match_archetype(text, explicit_tod, explicit_weather, explicit_mood)
+	var arch_spec := HeuristicMemoryArchetypes.school(explicit_tod, explicit_weather, explicit_mood) \
+			if _has(text, SCHOOL_WORDS) else HeuristicMemoryArchetypes.match_archetype(text, explicit_tod, explicit_weather, explicit_mood)
 	if not arch_spec.is_empty():
 		arch_spec["schema_version"] = MemorySchema.VERSION
 		arch_spec["title"] = title
@@ -404,11 +409,17 @@ static func preserve_prompt_details(spec: Dictionary, description: String) -> vo
 	var zones: Array = layout.get("zones", []) if layout.get("zones") is Array else []
 	var zone: Dictionary = zones[0] if zones.size() == 1 and zones[0] is Dictionary else {}
 	var text := description.to_lower()
+	_preserve_time_of_day(spec, text)
+	var wall_clock := _requests_wall_clock(text)
+	if wall_clock:
+		_preserve_wall_clock(layout, objects, text)
 	var corridor := str(layout.get("kind", "")).to_lower() in ["corridor", "hallway", "passage"]
 	var far_door := corridor and zones.size() <= 1 and _regex(
 		"\\bdoor\\s+(?:is\\s+)?at\\s+(?:the\\s+)?(?:far\\s+)?end\\b").search(text) != null
 	for definition: Array in OBJECTS:
 		var kind: String = definition[1]
+		if kind == "grandfather_clock" and wall_clock:
+			continue
 		var keywords: Array = definition[0].duplicate()
 		var kind_name := kind.replace("_", " ")
 		if not kind_name in keywords:
@@ -453,6 +464,98 @@ static func preserve_prompt_details(spec: Dictionary, description: String) -> vo
 					spec["architecture"] = {}
 				spec.architecture["wall_color"] = COLOR_HEX[wall_color.get_string(1)]
 	_preserve_sign(spec, layout, objects, description)
+
+
+## A syntactically valid scene can still omit the requested building.
+static func missing_place(spec: Dictionary, description: String) -> bool:
+	var text := description.to_lower()
+	var layout: Dictionary = spec.get("layout", {}) if spec.get("layout") is Dictionary else {}
+	if not _primary_place_is_interior(text) or _has(text, ["outside", "exterior"]):
+		return false
+	var zones: Variant = layout.get("zones", [])
+	if zones is Array and not zones.is_empty():
+		return not zones.any(func(z: Variant) -> bool:
+			return z is Dictionary and not bool(z.get("open_sky", false)) and z.get("roof_kind") != "open")
+	return not _interior_layout(str(layout.get("kind", "")))
+
+
+static func _interior_layout(kind: String) -> bool:
+	var key := kind.strip_edges().to_lower().replace(" ", "_").replace("-", "_")
+	return MemorySchema.is_interior(str(MemorySchema.ALIASES.layout.get(key, key)))
+
+
+static func _primary_place_is_interior(text: String) -> bool:
+	var first := text.length()
+	var interior := false
+	for place: Array in PLACES:
+		for word: String in place[0]:
+			var hit := _regex("\\b" + word + "(?:s|es)?\\b").search(text)
+			if hit and hit.get_start() < first:
+				first = hit.get_start()
+				interior = MemorySchema.is_interior(place[1])
+	return interior
+
+
+static func _preserve_time_of_day(spec: Dictionary, text: String) -> void:
+	var day := _explicit_daylight(text)
+	var night := _has(text, NIGHT_WORDS)
+	if not day and not night:
+		return
+	if not spec.get("lighting") is Dictionary:
+		spec["lighting"] = {}
+	var lighting: Dictionary = spec.lighting
+	lighting["time_of_day"] = "day" if day else "night"
+	lighting["day_night_cycle"] = day and night
+
+
+static func _explicit_daylight(text: String) -> bool:
+	return _has(text, DAY_WORDS) or _regex(
+		"\\b(?:by day|during (?:the )?day|day and night|night and day)\\b").search(text) != null
+
+
+static func _requests_wall_clock(text: String) -> bool:
+	return _regex("\\bwall(?:[- ]mounted)? clocks?\\b").search(text) != null or _clock_wall(text) != null
+
+
+static func _clock_wall(text: String) -> RegExMatch:
+	return _regex("\\bclocks? (?:is |are )?(?:hanging |mounted )?(?:on|above) (?:the |a )?(?:(north|south|east|west|classroom) )?wall\\b").search(text)
+
+
+static func _preserve_wall_clock(layout: Dictionary, objects: Array, text: String) -> void:
+	var zones: Variant = layout.get("zones", [])
+	var room: String = ""
+	var enclosed: Array[String] = []
+	if zones is Array and not zones.is_empty():
+		for zone: Variant in zones:
+			if zone is Dictionary and not bool(zone.get("open_sky", false)) and zone.get("roof_kind") != "open":
+				var id := str(zone.get("id", ""))
+				enclosed.append(id)
+				if room == "" or _has(str(zone.get("name", "")).to_lower(), ["classroom"]):
+					room = id
+	elif not _interior_layout(str(layout.get("kind", ""))):
+		return
+	if zones is Array and not zones.is_empty() and room == "":
+		return
+	var clock: Dictionary = {}
+	for object: Variant in objects.duplicate():
+		if not object is Dictionary:
+			continue
+		if object.get("kind") == "asset" and MemoryAssetCatalog.resolve_id(str(object.get("asset", ""))) == "wall_clock":
+			clock = object
+		elif object.get("kind") == "grandfather_clock" and not _has(text, ["grandfather clock"]):
+			objects.erase(object)
+	if clock.is_empty():
+		clock = {"kind": "asset", "asset": "wall_clock", "name": "Wall clock", "zone": room, "wall": "north",
+			"y_offset": 2.75, "interaction": {"type": "inspect"}}
+		objects.push_front(clock)
+	elif room != "" and str(clock.get("zone", "")) not in enclosed:
+		clock["zone"] = room
+	clock["anchor"] = "wall"
+	var mount := _clock_wall(text)
+	if mount and mount.get_string(1) in ["north", "south", "east", "west"]:
+		clock["wall"] = mount.get_string(1)
+	if _regex("\\b(?:large|big|huge|oversized) (?:wall )?clock\\b").search(text) != null:
+		clock["scale"] = maxf(1.6, float(clock.get("scale", 1.0)))
 
 
 static func _explicit_attributes(text: String, keywords: Array) -> Dictionary:
@@ -616,11 +719,11 @@ static func _detect_weather(text: String) -> String:
 
 
 static func _detect_tod(text: String) -> Dictionary:
-	if _has(text, ["night", "midnight", "moon", "stars", "dark"]):
+	if _has(text, NIGHT_WORDS + ["moon", "stars", "dark"]):
 		return {"tod": "night", "explicit": "night"}
 	if _has(text, ["dawn", "sunrise", "morning"]):
 		return {"tod": "dawn", "explicit": "dawn"}
-	if _has(text, ["noon", "sunlit", "sunny", "afternoon", "bright", "summer", "daylight"]):
+	if _explicit_daylight(text) or _has(text, ["sunlit", "sunny", "bright", "summer"]):
 		return {"tod": "day", "explicit": "day"}
 	if _has(text, ["dusk", "sunset", "evening", "twilight"]):
 		return {"tod": "dusk", "explicit": "dusk"}

@@ -72,8 +72,9 @@ When the in-game phone rings, answer with **E**, enter your number, and confirm 
 
 ## Team
 
-*Add each team member's name and contribution here.*
+Alexander Jameson - Created a large part of the memory system, city system, and the main room.
+Guru Anish Agneeswaran - Developed Git & GitHub workflow, worked on storyline, helped develop and fix memory system, created the plains.
 
 ## Demo
 
-Demo video: *Link to be added.*
+Demo video: https://www.youtube.com/watch?v=HY9-voPocy8

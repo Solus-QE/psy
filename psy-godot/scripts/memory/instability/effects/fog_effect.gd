@@ -26,5 +26,6 @@ func apply(level: float, _delta: float) -> void:
 	var env := world.env
 	env.fog_density = _fog * (1.0 + 1.1 * s * s)
 	env.volumetric_fog_density = _vol * (1.0 + 0.5 * s * s)
-	env.fog_light_color = _fog_color.lerp(Color(0.5, 0.48, 0.55), s * 0.5)
+	var phase_fog := _fog_color.lerp(MemoryLightingBuilder.TIMES.night[4], world.night_amount)
+	env.fog_light_color = phase_fog.lerp(Color(0.5, 0.48, 0.55), s * 0.5)
 	env.adjustment_saturation = _sat * (1.0 - 0.45 * s)

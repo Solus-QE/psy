@@ -39,7 +39,7 @@ const MAX_EXTERIOR_FOG := 0.06
 static func build_environment(ctx: MemoryBuildContext) -> Environment:
 	var lt: Dictionary = ctx.d.lighting
 	var at: Dictionary = ctx.d.atmosphere
-	var p: Array = TIMES.get(lt.time_of_day, TIMES.dusk)
+	var p: Array = TIMES.day if lt.day_night_cycle else TIMES.get(lt.time_of_day, TIMES.dusk)
 	var m: Array = MOODS.get(ctx.d.mood, MOODS.uneasy)
 	var env := Environment.new()
 	var sky_mat := ProceduralSkyMaterial.new()
@@ -93,10 +93,10 @@ static func build_environment(ctx: MemoryBuildContext) -> Environment:
 
 static func build_lights(ctx: MemoryBuildContext) -> void:
 	var lt: Dictionary = ctx.d.lighting
-	var p: Array = TIMES.get(lt.time_of_day, TIMES.dusk)
+	var p: Array = TIMES.day if lt.day_night_cycle else TIMES.get(lt.time_of_day, TIMES.dusk)
 	var root := ProcGeo.node(ctx.world, "Lights")
 	# Sun or moon. It comes from the far end so the player first sees the memory backlit.
-	var sun_energy: float = lt.sun_energy if float(lt.sun_energy) >= 0.0 else float(p[2])
+	var sun_energy: float = lt.sun_energy if float(lt.sun_energy) >= 0.0 and not lt.day_night_cycle else float(p[2])
 	if sun_energy > 0.0:
 		var sun := DirectionalLight3D.new()
 		sun.name = "Sun"

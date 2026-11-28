@@ -47,6 +47,7 @@ REAL_PHONE_LINES = {
     "silence": "Still there? Tell me what you see in that place.",
     "goodbye": "The line's gone quiet. Pick up the handset in the bedroom if you want to try again.",
 }
+TYPED_PHONE_OPENING = "What place can you picture?"
 
 KIND_RE = re.compile(r"^[a-z][a-z0-9_]{1,31}$")
 IMPORTANCE = {
@@ -714,17 +715,28 @@ class Director:
         utt["call_id"] = call.id
         utt["phone_stage"] = stage
         utt["medium"] = call.medium
+        self._queue_phone_audio(utt, reserved=call.medium == "telephone")
+        call.lines.append(utt["subtitle"])
+        self._relay_send(self.workers[call.agent].relay_name, utt["subtitle"], {"kind": "utterance", "utterance": utt})
+        return utt
+
+    def _queue_phone_audio(self, utt: dict, *, reserved: bool = False) -> None:
         # Start the voice now: the game asks for this line's audio as soon as the
         # call request returns, before the relay has delivered the line.
         if self.tts is not None:
-            job = self.tts.submit(utt, self.personas[call.agent], reserved=call.medium == "telephone")
+            job = self.tts.submit(utt, self.personas[utt["agent"]], reserved=reserved)
             utt["audio"] = job.status if job.status != "running" else "pending"
             utt["tts_model"] = job.model
         else:
             utt["audio"] = "none"
-        call.lines.append(utt["subtitle"])
-        self._relay_send(self.workers[call.agent].relay_name, utt["subtitle"], {"kind": "utterance", "utterance": utt})
-        return utt
+
+    def typed_phone_opening(self, agent: str = "") -> dict:
+        """Voice the first typed prompt without opening a director call session."""
+        speaker = self._caller(agent)
+        line = {"text": TYPED_PHONE_OPENING, "to": "player", "delivery": "speak", "source": "phone script"}
+        utt = self._make_utterance(speaker, line, None, "phone", tier="flash")
+        self._queue_phone_audio(utt)
+        return {"line": utt}
 
     def call_start(self, agent: str = "", medium: str = "game") -> dict:
         with self.lock:
@@ -951,6 +963,7 @@ class Director:
                 "tts": self.tts.status() if self.tts else {"provider": "none", "ready": False},
                 "conversations": convs,
                 "call": self.call.id if self.call else "",
+                "typed_phone_opening": True,
                 "silenced": self.now() < self.silence_until,
                 "suppressed_events": self.suppressed,
                 "limits": {"max_conversations": self.limits.max_conversations, "max_turns": self.limits.max_turns,

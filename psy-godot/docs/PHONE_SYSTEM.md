@@ -21,7 +21,7 @@ Everything here is optional and opt-in. Without it, the phone call happens insid
 3. **The call.** Their phone rings. The Operator's short spoken prompt is prepared while it rings. She asks for a place and one detail they would recognize. A short answer gets one follow-up question. She directs them to the bedroom painting and hangs up.
 4. **On screen** a call panel shows the status (*Dialling… / Your phone is ringing / On the line: listening / the caller is speaking*), captions for both sides, and **Cancel call** / **Hang up** (Esc). The player can't move during the call, but the game isn't paused.
 5. **Check the transcript.** After the call, correct any words the game misheard, then choose **Make memory**. **Discard** closes the review without generating a memory.
-6. **The painting.** Confirming the first description returns control immediately. Its model request has up to 25 seconds to build the place before the game uses its local generator. A chime signals that the painting is ready. Later calls keep the brief blackout and let the [Voice Council](VOICE_COUNCIL.md) add to the memory.
+6. **The painting.** Confirming the first description returns control immediately. While the player explores, the model has up to 90 seconds to compose the place before the game uses its local generator. A chime signals that the painting is ready. Later calls keep the brief blackout and let the [Voice Council](VOICE_COUNCIL.md) add to the memory.
 7. **If something goes wrong** (no answer, busy, a dropped line, the director stopping), the panel says what happened and offers **Answer here instead** or **Close**.
 
 ---
@@ -90,7 +90,7 @@ completed ─▶ transcript ─▶ memory generator ─▶ blackout ─▶ paint
 - **Consent for every call.** A call takes two explicit steps: a request, which returns a one-time token valid for 90 s, and a confirmation. Each token works once.
 - **The number is never kept.** The player types it for one call. It goes only to the local director and is held in memory for that call alone. It is erased when the call ends, masked everywhere else (`+1••••••0100`), never written to logs and never reused. The game clears the field whenever the consent screen closes.
 - **Limits.** One call at a time, at least `PHONE_MIN_INTERVAL` (300 s) between calls, at most `PHONE_MAX_CALLS_PER_HOUR` (3), at most `PHONE_MAX_CALL_SECONDS` (180 s) per call. It stops ringing after `PHONE_RING_TIMEOUT` (20 s), before most carriers' voicemail answers.
-- **Allowlists.** `PHONE_ALLOWED_NUMBERS` limits who can be called. Set it to your own number. `PHONE_ALLOWED_COUNTRY_CODES` limits countries.
+- **Optional allowlists.** Leave `PHONE_ALLOWED_NUMBERS` empty or unset to accept any valid international number. Set it to restrict calls to specific numbers. `PHONE_ALLOWED_COUNTRY_CODES` can separately restrict countries.
 - **Nothing is exposed.** Over Bluetooth, nothing listens on the network beyond the director on `127.0.0.1`. The game never sees a full number or call id.
 - **No recording.** The call audio is never saved. Only the transcript of the answers is kept, as the memory and as context for the voices.
 - **Remembered across launches (Milestone 5).** The description is stored once per call in the narrative history (`phone_description`), after numbers and e-mail addresses are scrubbed from it. Esc → *Forget everything that happened here...* erases it, together with the director's session logs (`POST /v1/forget`). Consent is not part of the history: every real call asks again, and a remembered player is never called because of their history. See [`NARRATIVE_SYSTEM.md`](NARRATIVE_SYSTEM.md).
@@ -104,7 +104,7 @@ All in `tools/voice_director/.env`, all optional except the provider.
 | Setting | Default | What it does |
 |---|---|---|
 | `VOICE_PHONE_PROVIDER` | `none` | `bluetooth` for real calls, `sim` for the simulator. Same as `--phone`. |
-| `PHONE_ALLOWED_NUMBERS` | | Comma-separated numbers the game may call. Set it to your own. |
+| `PHONE_ALLOWED_NUMBERS` | | Optional comma-separated list of numbers the game may call. |
 | `PHONE_ALLOWED_COUNTRY_CODES` | | e.g. `1` |
 | `PHONE_MIN_INTERVAL` | 300 | Seconds between calls |
 | `PHONE_MAX_CALLS_PER_HOUR` | 3 | |

@@ -177,6 +177,7 @@ class ConsentAndLimitsTest(unittest.TestCase):
             self.s.request(NUMBER, self.sid)
         self.assertEqual(e.exception.status, 403)
         self.s.settings.allowed_numbers = ()
+        self.assertIn("request_id", self.s.request("+442079460000", self.sid))
         self.s.settings.allowed_country_codes = ("44",)
         with self.assertRaises(ph.PhoneError):
             self.s.request(NUMBER, self.sid)

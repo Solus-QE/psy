@@ -98,12 +98,16 @@ static func _build_interior(ctx: MemoryBuildContext, r: Node3D) -> void:
 
 static func _glass_material(ctx: MemoryBuildContext) -> Material:
 	var win: Dictionary = ctx.d.architecture.windows
-	var tod: String = ctx.d.lighting.time_of_day
+	var tod: String = "day" if ctx.d.lighting.day_night_cycle else ctx.d.lighting.time_of_day
 	var bright := {"dawn": 1.2, "day": 2.0, "dusk": 1.0, "night": 0.25, "void": 0.08}.get(tod, 1.0) as float
-	if win.stained:
-		var c := MemorySpec.col(win.glow_color, Color(0.55, 0.25, 0.65))
-		return MemoryMaterials.glow(c, 1.6 * bright, true)
-	return MemoryMaterials.glow(Color(0.55, 0.6, 0.68), 0.6 * bright, false)
+	var color := MemorySpec.col(win.glow_color, Color(0.55, 0.25, 0.65)) if win.stained else Color(0.55, 0.6, 0.68)
+	var energy := (1.6 if win.stained else 0.6) * bright
+	var glass := MemoryMaterials.glow(color, energy, win.stained)
+	if ctx.d.lighting.day_night_cycle:
+		glass = glass.duplicate() as ShaderMaterial
+		ctx.world.cycling_glass = glass
+		ctx.world.day_glass_energy = energy
+	return glass
 
 
 ## Wall running along z on the given side (x = ±half), with window openings.

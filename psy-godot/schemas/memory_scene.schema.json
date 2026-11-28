@@ -1023,6 +1023,11 @@
           "default": "dusk",
           "description": "Sun/sky preset. void is a black sky with no sun."
         },
+        "day_night_cycle": {
+          "type": "boolean",
+          "default": false,
+          "description": "Alternate daylight and night in the same place."
+        },
         "ambient_color": {
           "type": "string",
           "pattern": "^#[0-9a-fA-F]{6}$",

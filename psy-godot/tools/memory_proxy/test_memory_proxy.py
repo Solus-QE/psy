@@ -236,6 +236,15 @@ class ProxyTest(unittest.TestCase):
         self.assertEqual(mp.DEFAULT_MODEL, "google/gemini-2.5-flash")
         self.assertTrue(mp.Config.from_env().two_stage)
 
+    def test_compact_memory_uses_single_scene_request(self):
+        self.cfg.two_stage = True
+        self.up.replies.append(self.up.chat(json.dumps(SPEC)))
+        status, body, _ = self.post({"description": "A school with a wall clock", "compact": True})
+        self.assertEqual(status, 200)
+        self.assertEqual(body["spec"]["source_description"], "A school with a wall clock")
+        self.assertEqual(len(self.up.requests), 1)
+        self.assertIn("Prioritize the requested place", self.up.requests[0]["messages"][-1]["content"])
+
     def test_v2_mock_diner_spec(self):
         self.cfg.mock = True
         status, body, _ = self.post({"description": "A rainy neon diner at midnight with coffee"})

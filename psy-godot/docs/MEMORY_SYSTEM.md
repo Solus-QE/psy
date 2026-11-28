@@ -6,6 +6,8 @@ The phone and Studio preserve supported details explicitly named by the player. 
 
 When a generated memory has several zones, the game aligns door openings on both sides, connects adjacent rooms where a doorway is missing, and keeps loose props away from the thresholds. It rejects layouts with no walkable route to every room so generation can fall back before the painting opens.
 
+If a description includes both daytime and nighttime, `lighting.day_night_cycle` lets the same place pass between them as the player explores. When the model leaves an explicitly requested interior out of the layout, the game uses its local generator. That generator can build a school with a furnished classroom and a connected corridor, and both paths preserve a requested wall clock as a wall fixture.
+
 ```
 text ─▶ MemoryGenerator ──────────────▶ raw JSON (untrusted)
          ├ HeuristicMemoryGenerator     (offline keywords)

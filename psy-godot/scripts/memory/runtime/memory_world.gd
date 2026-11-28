@@ -6,6 +6,8 @@ extends GameWorld
 ## WorldManager) while the player is elsewhere.
 
 const OPENING_QUIET_SECONDS := 8.0
+const LIGHT_PHASE_SECONDS := 18.0
+const LIGHT_TRANSITION_SECONDS := 4.0
 
 var spec: MemorySpec
 var opening_memory: bool = false
@@ -17,6 +19,12 @@ var lights: Array[Light3D] = []
 var ambient_players: Array[AudioStreamPlayer] = []
 var env: Environment
 var sun: DirectionalLight3D
+var night_amount: float = 0.0
+var cycling_glass: ShaderMaterial
+var day_glass_energy: float = 0.0
+var _cycle_time: float = 0.0
+var _day_sky_top: Color
+var _day_horizon: Color
 var instability: MemoryInstability
 var spawn_transform := Transform3D.IDENTITY
 var bounds_half: Vector2 = Vector2(20, 20)
@@ -42,6 +50,10 @@ func _init() -> void:
 func finalize(ctx: MemoryBuildContext, fall_limit: float) -> void:
 	_ctx = ctx
 	_fall_limit = fall_limit
+	if spec.data.lighting.day_night_cycle:
+		var sky := env.sky.sky_material as ProceduralSkyMaterial
+		_day_sky_top = sky.sky_top_color
+		_day_horizon = sky.sky_horizon_color
 	_active_objects.clear()
 	for o in objects:
 		o.capture_base()
@@ -95,6 +107,8 @@ func is_opening_quiet() -> bool:
 
 
 func _process(delta: float) -> void:
+	if spec.data.lighting.day_night_cycle:
+		_advance_day_night(delta)
 	if is_opening_quiet():
 		_opening_grace -= delta
 		return
@@ -102,6 +116,26 @@ func _process(delta: float) -> void:
 		for b in o.behaviors:
 			b.tick(o, delta, self)
 		o.apply_transform()
+
+
+func _advance_day_night(delta: float) -> void:
+	var phase_length := LIGHT_PHASE_SECONDS + LIGHT_TRANSITION_SECONDS
+	_cycle_time = fposmod(_cycle_time + delta, 2.0 * phase_length)
+	var t := fposmod(_cycle_time, phase_length)
+	var amount := smoothstep(LIGHT_PHASE_SECONDS, phase_length, t)
+	if _cycle_time >= phase_length:
+		amount = 1.0 - amount
+	if is_equal_approx(amount, night_amount):
+		return
+	night_amount = amount
+	var night: Array = MemoryLightingBuilder.TIMES.night
+	var sky := env.sky.sky_material as ProceduralSkyMaterial
+	sky.sky_top_color = _day_sky_top.lerp(night[3], amount)
+	sky.sky_horizon_color = _day_horizon.lerp(night[4], amount)
+	sky.ground_horizon_color = sky.sky_horizon_color.darkened(0.3)
+	sky.ground_bottom_color = sky.sky_top_color.darkened(0.6)
+	if cycling_glass:
+		cycling_glass.set_shader_parameter("emission_energy", day_glass_energy * lerpf(1.0, 0.125, amount))
 
 
 func interactables() -> Array[MemoryInteractable]:

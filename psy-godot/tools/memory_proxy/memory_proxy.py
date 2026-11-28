@@ -189,6 +189,7 @@ Plan ONE cohesive JSON blueprint with:
 (outdoor/street/mountain/beach/forest/station/alley memories MUST be "exterior" or "hybrid_street" with open_sky zones—NEVER trap outdoor prompts indoors!)
 - "mood": one of calm, melancholy, uneasy, dread, nostalgic, serene, feverish
 - "time_of_day": dawn, day, dusk, night, or void
+- If the same place is explicitly described in daylight and at night, plan the same geometry +with a day/night cycle. Include both times in required_elements.
 - "weather": none, rain, drizzle, storm, snow, ash, dust, or leaves
 - "required_elements": concise JSON array listing EVERY specific noun, colour, material, \
 exact counts, positions/relationships, quoted or spoken sign text, and weather/lighting details \
@@ -260,6 +261,8 @@ Vignette Composition, Layering & Memory Core (NO RANDOM SCRAMBLES):
   - Anchor a focal furniture piece with an `"id"` (`study_desk`, `dining_table`, `coffee_table`, `tv_stand`, `kitchen_counter`, `wooden_altar`), seat chairs/stools/sofas around it via `"anchor": "around_object", "target_id": "<id>"`, and layer 2-5 small `[surface]` props on top via `"anchor": "on_object", "target_id": "<id>"`.
   - Reserve `"placement": "scatter"` strictly for outdoor foliage, rocks, grass debris, or graveyards — NEVER scatter indoor furniture randomly! Place indoor pieces with `"placement": "center" | "corner" | "along_walls"` (with explicit `"wall"`) or `"anchor": "around_object"` / explicit zone-local `"position"`.
   - Dress every enclosed room with `[ceiling]` lighting (`ceiling_fan_light`, `pendant_lamp`, `fluorescent_lamp`, `ceiling_lamp_panel`) and `[wall]` details (`framed_painting`, `wall_clock`, `wall_sconce`, `exit_sign`, `light_switch`).
+  - A building named as the setting needs recognizable built spaces. For example, a school needs a fitted classroom or school corridor. Trees or empty grounds alone do not satisfy a school setting. Prefer the requested mount and shape over loose associations: a clock on the wall is `wall_clock` with `anchor: "wall"`.
+  - For the same place at both day and night, set `lighting.time_of_day` to `day` and `lighting.day_night_cycle` to `true`.
 - Address EVERY item in `required_elements`. Designate ONE deeply poignant object far from spawn as `"memory_core": true` with `"interaction": {"type": "inspect"|"toggle_light"|"read", "message": "...", "readable_text": "..."}`.
 - Lighting & budgets: `ambient_energy >= 0.35`, `fog_density 0.015-0.06`, max 8 zones, 32 custom prefabs, 96 object entries, 480 total instances, 20 lights.
 
@@ -890,22 +893,30 @@ def _sanitize_spec_v2(spec: dict, description: str) -> dict:
     return spec
 
 
-def generate_spec(cfg: Config, description: str) -> tuple[dict, str]:
+def generate_spec(cfg: Config, description: str, *, compact: bool = False) -> tuple[dict, str]:
     """Ask the LLM for a specification (with optional Stage 1 planner & Stage 2 audit/repair)."""
-    plan = _plan_spatial_layout(cfg, description) if cfg.two_stage else None
+    staged = cfg.two_stage and not compact
+    plan = _plan_spatial_layout(cfg, description) if staged else None
     user_content = "The player's memory, in their own words:\n\n" + description
     if plan is not None:
         user_content += "\n\nApproved Spatial Director blueprint (implement faithfully in Compositional v2 JSON):\n" + json.dumps(plan, separators=(",", ":"))
 
+    if compact:
+        user_content += (
+            "\n\nBuild this directly as a compact playable scene. Prioritize the requested place and details. "
+            "Use as few zones as the description needs, group repetitions with count, use catalog assets, "
+            "and omit properties that use schema defaults. Leave out incidental scenery before dropping any "
+            "requested element. Return complete JSON in roughly 2000 output tokens or fewer."
+        )
     messages = [
         {"role": "system", "content": system_prompt(cfg)},
         {"role": "user", "content": user_content},
     ]
-    spec, model = _call_json_chat(cfg, messages, max_tokens=8000, temperature=0.7)
+    spec, model = _call_json_chat(cfg, messages, max_tokens=8000, temperature=0.4 if compact else 0.7)
     if len(json.dumps(spec)) > MAX_SPEC_BYTES:
         raise ProxyError(502, "model returned an oversized specification")
 
-    if cfg.two_stage:
+    if staged:
         issues = audit_spec_v2(spec, plan)
         if issues:
             log.info("Stage 2 audit found %d issue(s); requesting targeted repair: %s", len(issues), "; ".join(issues[:4]))
@@ -1373,7 +1384,10 @@ class Handler(BaseHTTPRequestHandler):
             self._send(429, {"ok": False, "error": "daily memory limit reached; the game uses its offline generator"})
             return
         try:
-            spec, model = mock_spec(description) if self.cfg.mock else generate_spec(self.cfg, description)
+            if self.cfg.mock:
+                spec, model = mock_spec(description)
+            else:
+                spec, model = generate_spec(self.cfg, description, compact=req.get("compact") is True)
         except ProxyError as e:
             log.warning("generation failed: %s", self.cfg.scrub(e.message))
             self._send(502 if e.status >= 400 else e.status, {"ok": False, "error": self.cfg.scrub(e.message)})

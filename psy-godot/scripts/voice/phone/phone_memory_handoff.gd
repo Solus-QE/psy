@@ -21,8 +21,7 @@ var last_result: Dictionary = {}
 var _queued: String = ""
 var _queued_origin: Dictionary = {}
 
-const OPENING_BUILD_TIMEOUT := 4.0
-const SPOKEN_OPENING_BUILD_TIMEOUT := 25.0
+const OPENING_BUILD_TIMEOUT := 90.0
 
 
 ## `origin` is passed to MemorySystem.load_spec for the narrative history
@@ -63,8 +62,7 @@ func _generate_and_load(text: String, origin: Dictionary = {}) -> Dictionary:
 	if bool(origin.get("opening", false)):
 		var opening_origin := origin.duplicate()
 		opening_origin["opening_description"] = text
-		var deadline := SPOKEN_OPENING_BUILD_TIMEOUT if origin.get("medium") == "telephone" else OPENING_BUILD_TIMEOUT
 		return await MemoryFormation.form(self, memory_system, text, opening_origin, prefer_llm, null,
-			Callable(), deadline)
+			Callable(), OPENING_BUILD_TIMEOUT)
 	return await MemoryFormation.form(self, memory_system, text, origin, prefer_llm,
 		voice_system if council_enabled else null)

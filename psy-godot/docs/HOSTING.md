@@ -26,7 +26,7 @@ downloaded game ─────────────▶ secret.cesure.xyz/dap
 - **Your bill:**
   - one game at a time holds the AI voices; another game plays with the offline voices until they are free;
   - daily caps (`tools/hosting/hosting.env`), plus the director's per-session caps;
-  - real phone calls (`VOICE_PHONE=bluetooth` in `hosting.env`; `none` turns them off): the spare phone paired with this computer dials out, and only numbers in `PHONE_ALLOWED_NUMBERS` (`tools/voice_director/.env`) can ever be called. One call at a time, at most 180 s each (`PHONE_MAX_CALL_SECONDS`), after the player confirms twice; no hourly cap (`PHONE_MAX_CALLS_PER_HOUR=0`). Invitees can only call those numbers: add theirs there (comma-separated) and run `psy-services.sh up`. Your spare phone's number shows as the caller, and the calls use its plan.
+  - real phone calls (`VOICE_PHONE=bluetooth` in `hosting.env`; `none` turns them off): the spare phone paired with this computer dials out. Invitees enter a valid international number and confirm twice. To restrict destinations, set the optional comma-separated `PHONE_ALLOWED_NUMBERS` in `tools/voice_director/.env` and run `psy-services.sh up`. The default hosted settings allow one call at a time, up to 180 s each (`PHONE_MAX_CALL_SECONDS`), with no hourly cap (`PHONE_MAX_CALLS_PER_HOUR=0`). Your spare phone's number shows as the caller, and the calls use its plan.
 
 Without internet, with your services off, or with the daily cap reached, the game silently uses its own offline voices and memory generator.
 

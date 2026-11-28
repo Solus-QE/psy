@@ -397,7 +397,9 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(200, {"ok": True, "conversation": d.address(str(body.get("agent", "")),
                                                                        str(body.get("prompt", "")))})
             elif path == "/v1/call/start":
-                self._send(200, {"ok": True, **d.call_start(str(body.get("agent", "")))})
+                agent = str(body.get("agent", ""))
+                result = d.typed_phone_opening(agent) if body.get("opening_only") is True else d.call_start(agent)
+                self._send(200, {"ok": True, **result})
             elif path == "/v1/call/reply":
                 self._send(200, {"ok": True, **d.call_reply(str(body.get("call_id", "")), str(body.get("text", "")))})
             elif path == "/v1/call/end":

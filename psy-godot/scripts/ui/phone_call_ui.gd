@@ -356,6 +356,7 @@ func _build_transcript_review(root: Control) -> void:
 	box.add_theme_constant_override(&"separation", 12)
 	_review.add_child(box)
 	box.add_child(UiStyle.label("Is this the place you described?", 22))
+	box.add_child(UiStyle.label("Correct any misheard words and add any details the call missed.", 16))
 	transcript_edit = TextEdit.new()
 	transcript_edit.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
 	transcript_edit.size_flags_vertical = Control.SIZE_EXPAND_FILL

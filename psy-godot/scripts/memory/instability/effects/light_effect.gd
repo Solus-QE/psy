@@ -33,7 +33,13 @@ func apply(level: float, delta: float) -> void:
 		if not is_instance_valid(l):
 			continue
 		var b: Array = _base[l]
-		var e: float = b[0] * (1.0 - 0.45 * s)
+		var base_energy: float = b[0]
+		var base_color: Color = b[1]
+		if l == world.sun:
+			var night: Array = MemoryLightingBuilder.TIMES.night
+			base_energy = lerpf(base_energy, night[2], world.night_amount)
+			base_color = base_color.lerp(night[1], world.night_amount)
+		var e := base_energy * (1.0 - 0.45 * s)
 		var safe := PerceptionSettings.limit_flashes()
 		if delta > 0.0 and _rng.randf() < s * s * delta * 1.5:
 			_off_until[l] = _time + (_rng.randf_range(0.6, 1.4) if safe else _rng.randf_range(0.08, 0.5))
@@ -50,7 +56,7 @@ func apply(level: float, delta: float) -> void:
 		else:
 			l.light_energy = e
 		var merge := world.instability.channel("merge_light") if world.instability else 0.0
-		l.light_color = (b[1] as Color).lerp(Color(0.78, 0.9, 0.72), s * 0.5 * (1.0 - merge)).lerp(ROOM_LAMP, merge * 0.7)
+		l.light_color = base_color.lerp(Color(0.78, 0.9, 0.72), s * 0.5 * (1.0 - merge)).lerp(ROOM_LAMP, merge * 0.7)
 
 
 func suspend() -> void:

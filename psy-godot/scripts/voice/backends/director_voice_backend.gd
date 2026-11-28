@@ -233,6 +233,16 @@ func call_start(agent: StringName = &"") -> Dictionary:
 		"line": VoiceUtterance.from_dict(r.data.get("line", {}))}
 
 
+func typed_phone_opening(agent: StringName) -> Dictionary:
+	if not bool(health.get("typed_phone_opening", false)):
+		return {}
+	var r := await request(HTTPClient.METHOD_POST, "/v1/call/start",
+		{"agent": String(agent), "opening_only": true}, 3.0)
+	if not r.ok or not r.data.has("line"):
+		return {}
+	return await fetch_audio(VoiceUtterance.from_dict(r.data.line))
+
+
 func call_reply(call_id: String, text: String) -> Dictionary:
 	var r := await request(HTTPClient.METHOD_POST, "/v1/call/reply", {"call_id": call_id, "text": text}, 40.0)
 	if not r.ok:

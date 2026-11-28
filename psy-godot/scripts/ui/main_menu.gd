@@ -937,12 +937,11 @@ func _apply_lids() -> void:
 
 # --- Input & actions ----------------------------------------------------------------------
 
-## Any key, click or button during the intro skips to the menu.
+## Press Space during the intro to skip to the menu.
 func _input(event: InputEvent) -> void:
 	if state != State.INTRO:
 		return
-	if (event is InputEventKey or event is InputEventMouseButton or event is InputEventJoypadButton) \
-			and event.is_pressed() and not event.is_echo():
+	if event is InputEventKey and event.keycode == KEY_SPACE and event.pressed and not event.echo:
 		_skip_intro()
 		get_viewport().set_input_as_handled()
 

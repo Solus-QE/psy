@@ -31,12 +31,7 @@ install_units() {
 	local python mem mock="" phone; python="$(py)"; mem="$(memory_env)"
 	phone="$(sed -n 's/^VOICE_PHONE=//p' "$ROOT/tools/hosting/hosting.env" | tail -1)"; phone="${phone:-none}"
 	case "$phone" in
-		none) ;;
-		bluetooth)
-			if ! grep -qs '^PHONE_ALLOWED_NUMBERS=.\+' "$VOICE_ENV"; then
-				echo "VOICE_PHONE=bluetooth needs PHONE_ALLOWED_NUMBERS in tools/voice_director/.env (who may be called); phone left off."
-				phone=none
-			fi ;;
+		none|bluetooth) ;;
 		*) echo "VOICE_PHONE must be none or bluetooth (got '$phone'); phone left off."; phone=none ;;
 	esac
 	[ -n "$mem" ] || { mem="$ROOT/tools/memory_proxy/.env"; mock=" --mock"; }  # no key: scripted memories
